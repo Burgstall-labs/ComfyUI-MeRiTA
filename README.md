@@ -18,7 +18,7 @@ The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishe
 
 Tested on Linux with Python 3.12, PyTorch 2.9.1 (CUDA 13.0) and an RTX 5090 (32 GB). See [DEPENDENCIES.md](DEPENDENCIES.md) for the exact versions. Other systems are untested. Generate and Full also need a desktop session (X display) with OpenGL 3.3 on the same machine, because UltraTex renders with it.
 
-1. Update ComfyUI. It must have the *Pixal3D*, *SAM3D Body*, *Remesh Mesh* and *Unwrap Mesh* nodes (tested: 0.44.0).
+1. Update ComfyUI. It must have the *Pixal3D*, *SAM3D Body*, *Remesh Mesh* and *Unwrap Mesh* nodes (tested: 0.44.0). `torch`, `torchvision` and `torchaudio` must come from the same release (tested: 2.9.1, 0.24.1, 2.9.1); a mismatched `torchaudio` stops Generate at the Hi3D step.
 2. Unpack this package to `ComfyUI/custom_nodes/ComfyUI-MeRiTA` and install its requirements with ComfyUI's Python:
 
    ```
@@ -81,7 +81,13 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 - Faces do not animate, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
 - Fingers follow the video only as well as SAM 3D Body sees them.
-- Generate needs about 32 GB of VRAM in the tested form. Less has not been tested.
+- Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
+- Feet can leave the floor by a few centimetres in deep bends (measured: 4 to 6 cm in a squat), because body height is estimated from one camera.
+- Arm joints can lie outside the arm surface (measured: up to 6 cm at a wrist). The delivered animation is not affected, but it matters if you retarget or repose the skeleton.
+- Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
+- Repeating a run gives the same motion to about a millimetre, not the same bytes.
+
+Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 12. Most of Animate is CPU work.
 
 ## Tests and workflow files
 
