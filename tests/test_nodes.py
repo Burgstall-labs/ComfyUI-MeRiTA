@@ -48,12 +48,17 @@ def test_hi3d_direct_pass_uses_the_unmodified_handle(merita, monkeypatch):
     assert handle.pipeline.progress_callback == "seen" and "_load" not in vars(handle)
 
 
-@pytest.mark.parametrize("landmarker, reason", [(True, "mediapipe is not usable"), (False, "face_landmarker.task is missing")])
-def test_missing_eyelid_dependencies_are_reported_as_skipped(merita, folders, monkeypatch, caplog, landmarker, reason):
+@pytest.mark.parametrize("landmarker, broken, reason", [(True, None, "mediapipe is not usable"), (True, OSError("libGLESv2.so.2"), "libGLESv2.so.2"),
+                                                        (False, None, "face_landmarker.task is missing")])
+def test_missing_eyelid_dependencies_are_reported_as_skipped(merita, folders, monkeypatch, caplog, landmarker, broken, reason):
     from comfy_api.latest import Types
     from rig_fixture import _write
     nodes = merita.animate_nodes
     monkeypatch.setitem(sys.modules, "mediapipe", None)
+    if broken:
+        def unloadable(*_):
+            raise broken
+        monkeypatch.setattr(nodes, "relax_eyelids", unloadable)
     monkeypatch.setattr(nodes, "FACE_LANDMARKER", str(folders / "face.task"))
     if landmarker:
         (folders / "face.task").write_bytes(b"")

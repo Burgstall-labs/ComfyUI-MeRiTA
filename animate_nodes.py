@@ -245,7 +245,7 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
                     try:
                         metrics["eyelid_relax"], _ = relax_eyelids(current, Path(directory, "eyelid.glb"), FACE_LANDMARKER)
                         current = Path(directory, "eyelid.glb")
-                    except ImportError as error:
+                    except (ImportError, OSError) as error:  # OSError: its C library needs libGLESv2 and libEGL
                         metrics["eyelid_relax"] = {"status": "skipped", "reason": f"mediapipe is not usable: {error}"}
                 if metrics["eyelid_relax"]["status"] != "accepted":
                     logging.warning("MeRiTA: eyelid relaxation not applied: %s", metrics["eyelid_relax"]["reason"])

@@ -16,7 +16,7 @@ The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishe
 
 ## Install
 
-Tested on Linux with Python 3.12, PyTorch 2.9.1 (CUDA 13.0) and an RTX 5090 (32 GB). See [DEPENDENCIES.md](DEPENDENCIES.md) for the exact versions. Other systems are untested.
+Tested on Linux with Python 3.12, PyTorch 2.9.1 (CUDA 13.0) and an RTX 5090 (32 GB). See [DEPENDENCIES.md](DEPENDENCIES.md) for the exact versions. Other systems are untested. Generate and Full also need a desktop session (X display) with OpenGL 3.3 on the same machine, because UltraTex renders with it.
 
 1. Update ComfyUI. It must have the *Pixal3D*, *SAM3D Body*, *Remesh Mesh* and *Unwrap Mesh* nodes (tested: 0.44.0).
 2. Unpack this package to `ComfyUI/custom_nodes/ComfyUI-MeRiTA` and install its requirements with ComfyUI's Python:
@@ -66,7 +66,7 @@ One person, whole body and feet in view, one uncut shot. The GLB keeps the frame
 
 ```
 output/merita/character_00001/
-  character.glb    static textured mesh, 1.0 unit = 1 metre, Y up, facing +Z
+  character.glb    static textured mesh, about 1 unit tall, Y up, facing +Z
   front.png        front view used to fit the body
   character.json   format version, checksums, recipe and model names
 ```
@@ -75,7 +75,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 ## Output
 
-`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation. `animated_00001_.json` beside it reports what the finishing steps did.
+`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did.
 
 ## Known limits
 

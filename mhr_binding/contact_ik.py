@@ -119,11 +119,12 @@ def _two_bone(h, k, a, target, pole, eps=1e-6):
 
 
 def _knee_pole(pos, rot, leg, min_flex_deg=20.0):
-    """Knee-forward direction in the knee's local frame, averaged over clearly bent frames."""
+    """Knee-forward direction in the knee's local frame, averaged over clearly bent frames, or the most bent ones."""
     h, k, a = (leg[n] + 1 for n in ("hip", "knee", "ankle"))
     thigh, shin = pos[:, k] - pos[:, h], pos[:, a] - pos[:, k]
     cos = (thigh * shin).sum(1) / np.linalg.norm(thigh, axis=1) / np.linalg.norm(shin, axis=1)
-    bent = np.flatnonzero(np.degrees(np.arccos(np.clip(cos, -1, 1))) > min_flex_deg)
+    flex = np.degrees(np.arccos(np.clip(cos, -1, 1)))
+    bent = np.flatnonzero(flex > min(min_flex_deg, .9 * flex.max()))
     u = pos[bent, a] - pos[bent, h]
     u /= np.linalg.norm(u, axis=1, keepdims=True)
     off = thigh[bent] - (thigh[bent] * u).sum(1, keepdims=True) * u

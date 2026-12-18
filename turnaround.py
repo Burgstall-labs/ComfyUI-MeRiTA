@@ -32,7 +32,7 @@ def split_sheet(rgb):
     if height < 256 or width < 256:
         raise ValueError(f"The character sheet is too small ({width}x{height}).")
     background = _background(rgb)
-    white = bool(np.all(background >= 235))
+    white = bool(np.all(background >= 250))
     if white:
         foreground = rgb.min(axis=2) < 235
         runs = _column_runs(foreground.any(axis=0), 21)

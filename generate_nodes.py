@@ -170,7 +170,7 @@ class MeRiTA_SaveCharacter(io.ComfyNode):
             inputs=[io.File3DGLB.Input("character_glb"),
                     io.Image.Input("front", tooltip="The front view from Split Character Sheet."),
                     io.String.Input("alignment", force_input=True),
-                    io.String.Input("filename_prefix", default="merita/character", tooltip="Folder under ComfyUI output; every run gets a new number.")],
+                    io.String.Input("filename_prefix", default="merita/character", tooltip="Keep it under merita/: Load Character lists that folder. Every run gets a new number.")],
             outputs=[io.File3DGLB.Output("character_glb", tooltip="Read back from the saved folder."),
                      io.Image.Output("front", tooltip="Read back from the saved folder."),
                      io.String.Output("character", tooltip="Name to pick in Load Character.")],
