@@ -7,6 +7,8 @@ from scipy.ndimage import gaussian_filter1d
 BRIDGE_METADATA_KEY = "merita_bridge"
 GROUNDING_METADATA_KEY = "merita_ground_motion"
 ROOT_TRANSLATION_KEY = "merita_root_translation_mhr"
+# pred_joint_coords is the MHR skeleton (contact_ik.LEGS): l_foot and r_foot. 13 and 14 are ankles only in the mhr70 keypoints.
+ANKLE_JOINTS = (4, 20)
 
 
 def resolve_grounding_settings(ground_motion_preset, camera_translation_cue="preset", contact_lock="preset"):
@@ -87,12 +89,12 @@ def _sole_tracks(people, motion_start):
     first = people[motion_start]
     first_vertices = _unflip(first["pred_vertices"])
     first_joints = _unflip(first["pred_joint_coords"])
-    if len(first_joints) <= 14:
-        raise ValueError("Ground MHR Motion requires MHR ankle joints 13 and 14")
+    if len(first_joints) <= max(ANKLE_JOINTS):
+        raise ValueError("Ground MHR Motion requires MHR ankle joints 4 and 20")
     body_height = float(np.ptp(first_vertices[:, 1]))
     if not np.isfinite(body_height) or body_height <= 1e-6:
         raise ValueError("Ground MHR Motion could not determine body height")
-    masks = _foot_masks(first_vertices, first_joints[[13, 14]], body_height)
+    masks = _foot_masks(first_vertices, first_joints[list(ANKLE_JOINTS)], body_height)
     tracks = np.empty((2, len(people), 3), dtype=np.float64)
     for frame_index, person in enumerate(people):
         vertices = _unflip(person["pred_vertices"])
@@ -131,19 +133,37 @@ def _clean_contacts(mask, minimum_length=3, maximum_gap=2):
     return mask
 
 
-def _contact_masks(sole_tracks, body_height, motion_start, strength, fps):
+def _grounded_frames(sole_tracks, body_height, motion_start, strength, camera, camera_available):
+    """Motion frames in which the lower sole stands on the floor.
+
+    Soles are relative to the pelvis, so a crouch and a jump with tucked legs look the same in them. Only the
+    camera cue tells them apart: in a jump the pelvis and the lower sole both rise in the camera frame."""
+    if strength == "off":
+        return np.zeros(sole_tracks.shape[1], dtype=bool)
+    grounded = np.ones(sole_tracks.shape[1], dtype=bool)
+    if camera_available:
+        lift = sole_tracks[:, :, 1].min(axis=0) + camera[:, 1]
+        height_ratio = 0.04 if strength == "conservative" else 0.06
+        airborne = (camera[:, 1] > 0.0) & (lift > np.percentile(lift[motion_start:], 5) + body_height * height_ratio)
+        grounded = ~_clean_contacts(airborne)
+    grounded[:motion_start] = False
+    return grounded
+
+
+def _contact_masks(sole_tracks, body_height, motion_start, strength, fps, grounded):
     if strength == "off":
         return np.zeros(sole_tracks.shape[:2], dtype=bool)
     height_ratio = 0.04 if strength == "conservative" else 0.06
     vertical_speed_ratio = 0.16 if strength == "conservative" else 0.24
+    support = sole_tracks[:, :, 1].min(axis=0)
     contacts = np.zeros(sole_tracks.shape[:2], dtype=bool)
     for side in range(2):
-        heights = sole_tracks[side, :, 1]
-        reference = float(np.percentile(heights[motion_start:], 5))
+        heights = sole_tracks[side, :, 1] - support
         vertical_speed = np.zeros(len(heights), dtype=np.float64)
         vertical_speed[1:] = np.abs(np.diff(heights)) * fps
         candidate = (
-            (heights <= reference + body_height * height_ratio)
+            grounded
+            & (heights <= body_height * height_ratio)
             & (vertical_speed <= body_height * vertical_speed_ratio)
         )
         candidate[:motion_start] = False
@@ -236,9 +256,10 @@ def _least_squares_root(sole_tracks, contacts, camera, camera_available, ground_
     return root
 
 
-def _motion_metrics(root, sole_tracks, contacts, ground_height, body_height, fps):
+def _motion_metrics(root, sole_tracks, contacts, grounded, ground_height, body_height, fps):
     world = sole_tracks + root[None]
     penetration = np.maximum(ground_height - np.min(world[:, :, 1], axis=0), 0.0)
+    floating = (np.min(world[:, :, 1], axis=0) - ground_height)[grounded]
     sliding = []
     for side in range(2):
         stable = contacts[side, 1:] & contacts[side, :-1]
@@ -253,6 +274,7 @@ def _motion_metrics(root, sole_tracks, contacts, ground_height, body_height, fps
         "contact_frame_count": int(contacts.sum()),
         "penetrating_frame_count": int(np.sum(penetration > 0.001)),
         "max_penetration_m": float(penetration.max(initial=0.0)),
+        "max_floating_m": float(floating.max(initial=0.0)),
         "planted_foot_speed_p50_m_s": float(np.percentile(sliding, 50)) if len(sliding) else 0.0,
         "planted_foot_speed_p95_m_s": float(np.percentile(sliding, 95)) if len(sliding) else 0.0,
         "root_speed_p95_m_s": float(np.percentile(velocity, 95)) if len(velocity) else 0.0,
@@ -267,6 +289,7 @@ def _accept_candidate(preset, baseline, candidate, root, body_height, motion_sta
         "finite": bool(np.isfinite(root).all()),
         "prefix_locked": bool(np.max(np.abs(root[:motion_start + 1]), initial=0.0) <= 1e-7),
         "no_floor_penetration": candidate["max_penetration_m"] <= 0.001,
+        "feet_on_floor": candidate["max_floating_m"] <= body_height * 0.01,
         "bounded_displacement": candidate["max_root_displacement_over_height"] <= (2.0 if preset == "safe_auto" else 3.0),
         "bounded_acceleration": candidate["root_acceleration_p99_m_s2"] <= body_height * 14.0,
     }
@@ -275,11 +298,12 @@ def _accept_candidate(preset, baseline, candidate, root, body_height, motion_sta
         gates["contact_not_worse"] = candidate["planted_foot_speed_p95_m_s"] <= baseline_slide + 0.003
         improvements = {
             "penetration": candidate["max_penetration_m"] < baseline["max_penetration_m"] - 0.001,
+            "floating": candidate["max_floating_m"] < baseline["max_floating_m"] - 0.001,
             "planted_foot_sliding": candidate["planted_foot_speed_p95_m_s"] < baseline_slide * 0.8 - 1e-6,
         }
     else:
         gates["contact_not_worse"] = True
-        improvements = {"penetration": False, "planted_foot_sliding": False}
+        improvements = {"penetration": False, "floating": False, "planted_foot_sliding": False}
     if preset == "strong":
         accepted = all(gates.values())
         reason = "strong candidate passed hard ground-motion gates" if accepted else "strong candidate failed hard ground-motion gates"
@@ -312,13 +336,6 @@ def solve_ground_motion(
     if fps <= 0.0:
         raise ValueError("Ground MHR Motion fps must be positive")
     sole_tracks, body_height, foot_vertex_counts = _sole_tracks(people, motion_start)
-    contacts = _contact_masks(
-        sole_tracks,
-        body_height,
-        motion_start,
-        settings["resolved"]["contact_lock"],
-        fps,
-    )
     prefix_soles = sole_tracks[:, :motion_start + 1, 1]
     ground_height = float(prefix_soles.min(initial=float(np.min(sole_tracks[:, motion_start, 1]))))
     sigma = 2.0 if ground_motion_preset == "safe_auto" else 1.0
@@ -327,6 +344,22 @@ def solve_ground_motion(
         motion_start,
         settings["resolved"]["camera_translation_cue"],
         sigma,
+    )
+    grounded = _grounded_frames(
+        sole_tracks,
+        body_height,
+        motion_start,
+        settings["resolved"]["contact_lock"],
+        camera,
+        camera_available,
+    )
+    contacts = _contact_masks(
+        sole_tracks,
+        body_height,
+        motion_start,
+        settings["resolved"]["contact_lock"],
+        fps,
+        grounded,
     )
     root = _least_squares_root(
         sole_tracks,
@@ -337,8 +370,8 @@ def solve_ground_motion(
         motion_start,
         settings["resolved"],
     )
-    baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, ground_height, body_height, fps)
-    candidate_metrics = _motion_metrics(root, sole_tracks, contacts, ground_height, body_height, fps)
+    baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, grounded, ground_height, body_height, fps)
+    candidate_metrics = _motion_metrics(root, sole_tracks, contacts, grounded, ground_height, body_height, fps)
     decision = _accept_candidate(
         ground_motion_preset,
         baseline_metrics,
@@ -356,6 +389,7 @@ def solve_ground_motion(
         "foot_vertex_counts": foot_vertex_counts,
         "camera_cue_available": camera_available,
         "contact_frames": {"left": int(contacts[0].sum()), "right": int(contacts[1].sum())},
+        "airborne_frames": int((~grounded[motion_start:]).sum()),
         "baseline_metrics": baseline_metrics,
         "candidate_metrics": candidate_metrics,
         "decision": decision,

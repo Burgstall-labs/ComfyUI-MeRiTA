@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import numpy as np
+import pytest
 
 from mhr_binding.grounding import (
     GROUNDING_METADATA_KEY,
@@ -16,6 +17,54 @@ def _flip(values):
     return result
 
 
+ANKLES = (4, 20)  # l_foot, r_foot of the MHR skeleton
+
+
+def _mhr_like_joints():
+    """MHR skeleton stub. Joints 13 and 14 are twist joints at the left hip, as in the real rig, not ankles."""
+    joints = np.zeros((127, 3), dtype=np.float32)
+    joints[1] = (0.0, 0.92, 0.0)
+    joints[13] = (0.09, 0.90, 0.0)
+    joints[14] = (0.10, 0.80, 0.01)
+    return joints
+
+
+def _standing_pose(sole_heights, camera_heights=None, first_motion_frame=5):
+    """Pelvis-relative pose of a person standing in place. sole_heights (frames, 2): how far each sole is pulled up
+    toward the pelvis. camera_heights (frames,): height of the pelvis in the camera frame, None for a fixed camera value."""
+    sole_heights = np.asarray(sole_heights, dtype=np.float64)
+    frames = []
+    for frame_index, heights in enumerate(sole_heights):
+        joints = _mhr_like_joints()
+        vertices = []
+        for side, side_x in enumerate((0.12, -0.12)):
+            joints[ANKLES[side]] = (side_x, heights[side] + 0.06, 0.0)
+            for across in range(6):
+                for forward in range(5):
+                    vertices.append((side_x + (across - 2.5) * 0.012, heights[side], (forward - 2) * 0.025))
+        for y in np.linspace(0.55, 1.0, 10):  # hips and thighs: the surface around joints 13 and 14
+            vertices.extend((x, y, 0.05) for x in np.linspace(-0.17, 0.17, 8))
+        vertices.extend((0.0, y, 0.0) for y in np.linspace(1.0, 1.8, 20))
+        camera_y = 0.0 if camera_heights is None else camera_heights[frame_index]
+        frames.append([{
+            "pred_global_rots": np.repeat(np.eye(3, dtype=np.float32)[None], len(joints), axis=0),
+            "pred_joint_coords": _flip(joints),
+            "pred_vertices": _flip(vertices),
+            "pred_cam_t": _flip((0.0, camera_y, 4.0)),
+        }])
+    return {"frames": frames, "merita_bridge": {"first_motion_frame": first_motion_frame}}
+
+
+def _bump(frame_count, start, end, height):
+    frames = np.arange(frame_count)
+    return height * np.sin(np.pi * np.clip((frames - start) / (end - start), 0.0, 1.0)) ** 2
+
+
+def _world_soles(grounded, sole_heights):
+    root_y = np.array([frame[0].get(ROOT_TRANSLATION_KEY, np.zeros(3))[1] for frame in grounded["frames"]])  # rolled back: no root
+    return np.asarray(sole_heights) + root_y[:, None]
+
+
 def _walking_pose(frame_count=84, first_motion_frame=5, camera_scale=1.0):
     frames = []
     anchors = [-0.12, 0.12]
@@ -25,20 +74,20 @@ def _walking_pose(frame_count=84, first_motion_frame=5, camera_scale=1.0):
         phase = max(0, frame_index - first_motion_frame) % 24
         contacts = [phase < 15 or phase >= 23, phase >= 11]
         vertices = []
-        joints = np.zeros((15, 3), dtype=np.float32)
+        joints = _mhr_like_joints()
         for side, side_x in enumerate((-0.12, 0.12)):
             if frame_index == 0 or (contacts[side] and (frame_index == first_motion_frame or not previous_contacts[side])):
                 anchors[side] = root_x + side_x
             x = anchors[side] - root_x if contacts[side] else side_x
             y = 0.0 if contacts[side] else 0.1 * np.sin(np.pi * (phase % 12) / 12) + 0.03
-            joints[13 + side] = (x, y + 0.06, 0.0)
+            joints[ANKLES[side]] = (x, y + 0.06, 0.0)
             for across in range(6):
                 for forward in range(5):
                     vertices.append((x + (across - 2.5) * 0.012, y, (forward - 2) * 0.025))
         previous_contacts = contacts
         vertices.extend((0.0, y, 0.0) for y in np.linspace(0.15, 1.8, 30))
         person = {
-            "pred_global_rots": np.repeat(np.eye(3, dtype=np.float32)[None], 15, axis=0),
+            "pred_global_rots": np.repeat(np.eye(3, dtype=np.float32)[None], len(joints), axis=0),
             "pred_joint_coords": _flip(joints),
             "pred_vertices": _flip(vertices),
             "pred_cam_t": _flip((root_x * camera_scale, 0.0, 0.0)),
@@ -98,3 +147,53 @@ def test_export_adapter_replaces_camera_track_without_mutating_input():
     np.testing.assert_array_equal(exported["frames"][8][0]["pred_cam_t"], [1.0, -2.0, -3.0])
     np.testing.assert_array_equal(exported["frames"][0][0]["pred_cam_t"], np.zeros(3, dtype=np.float32))
     np.testing.assert_array_equal(pose["frames"][8][0]["pred_cam_t"], _flip((0.018, 0.0, 0.0)))
+
+
+def test_soles_are_measured_at_the_feet():
+    pose = _standing_pose(np.zeros((40, 2)))
+
+    _, report = solve_ground_motion(pose, fps=24.0)
+
+    assert abs(report["baseline_metrics"]["ground_height_m"]) < 1e-3
+    assert report["foot_vertex_counts"] == [30, 30]
+
+
+@pytest.mark.parametrize("camera_sees_the_pelvis_drop", [True, False])
+def test_planted_feet_stay_on_the_floor_through_a_squat(camera_sees_the_pelvis_drop):
+    # Both soles come 25 cm closer to the pelvis and go back: a squat when the pelvis drops, as here.
+    depth = _bump(90, 20, 70, 0.25)
+    sole_heights = np.stack([depth, depth], axis=1)
+    pose = _standing_pose(sole_heights, -depth if camera_sees_the_pelvis_drop else None)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted"
+    assert np.abs(_world_soles(grounded, sole_heights)).max() < 0.01
+    assert report["contact_frames"] == {"left": 85, "right": 85}
+    assert report["candidate_metrics"]["max_floating_m"] < 0.01
+
+
+def test_a_jump_with_tucked_legs_is_not_pulled_down_to_the_floor():
+    tuck = _bump(90, 30, 46, 0.2)
+    sole_heights = np.stack([tuck, tuck], axis=1)
+    pose = _standing_pose(sole_heights, _bump(90, 28, 48, 0.35))
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["airborne_frames"] >= 8
+    assert _world_soles(grounded, sole_heights)[38].min() > 0.1
+    assert np.abs(_world_soles(grounded, sole_heights)[[10, 80]]).max() < 0.01
+
+
+def test_a_raised_foot_does_not_lift_the_standing_foot():
+    raised = _bump(90, 20, 70, 0.3)
+    sole_heights = np.stack([raised, np.zeros(90)], axis=1)
+    pose = _standing_pose(sole_heights)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    world = _world_soles(grounded, sole_heights)
+    assert np.abs(world[:, 1]).max() < 0.01
+    assert world[45, 0] > 0.25
+    assert report["contact_frames"]["right"] == 85
+    assert report["contact_frames"]["left"] < 60
