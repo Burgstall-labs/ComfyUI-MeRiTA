@@ -237,3 +237,17 @@ def test_a_rejected_horizontal_root_keeps_the_feet_on_the_floor():
     root = _root(grounded)
     assert not root[:, [0, 2]].any()
     assert np.abs(depth + root[:, 1]).max() < 0.01
+
+
+def test_the_feet_stay_on_the_floor_while_the_rest_pose_turns_into_the_motion():
+    # The legs straighten by 3 cm during the transition, so a locked pelvis would push the feet through the floor or leave them above it.
+    reach = -0.03 * np.clip(np.arange(90) / 20.0, 0.0, 1.0)
+    pose = _standing_pose(np.stack([reach, reach], axis=1), first_motion_frame=20)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted"
+    root = _root(grounded)
+    np.testing.assert_allclose(root[0], 0.0, atol=1e-7)
+    assert np.abs(reach + root[:, 1]).max() < 0.002
+    assert not root[:21, [0, 2]].any()

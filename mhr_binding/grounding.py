@@ -214,8 +214,9 @@ def _camera_track(people, motion_start, cue, sigma):
     return camera, True
 
 
-def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, ground_height, motion_start, settings):
+def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, ground_height, prefix, settings):
     frame_count = sole_tracks.shape[1]
+    motion_start = len(prefix) - 1
     contact_weight = 16.0 if settings["contact_lock"] == "conservative" else 28.0
     acceleration_weight = 1.5 if settings["contact_lock"] == "conservative" else 1.0
     camera_weight = 0.08 if settings["contact_lock"] == "conservative" else 0.16
@@ -230,7 +231,7 @@ def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, g
             row = np.zeros(frame_count)
             row[frame] = 1.0
             rows.append(row)
-            values.append(0.0)
+            values.append(prefix[frame, axis])
             weights.append(100.0)
         for frame in range(motion_start + 1, frame_count - 1):
             row = np.zeros(frame_count)
@@ -243,7 +244,7 @@ def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, g
                 row = np.zeros(frame_count)
                 row[frame] = 1.0
                 rows.append(row)
-                values.append(camera[frame, axis])
+                values.append(prefix[-1, axis] + camera[frame, axis])
                 weights.append(camera_weight)
         if axis == 1:
             for side in range(2):
@@ -268,7 +269,7 @@ def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, g
         return np.linalg.lstsq(matrix * weight[:, None], target * weight, rcond=None)[0]
 
     root = np.stack([solve_axis(axis) for axis in range(3)], axis=1)
-    root[:motion_start + 1] = 0.0
+    root[:motion_start + 1] = prefix
     minimum_height = np.min(sole_tracks[:, :, 1] + root[None, :, 1], axis=0)
     correction = np.maximum(ground_height - minimum_height, 0.0)
     correction[:motion_start + 1] = 0.0
@@ -276,7 +277,7 @@ def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, g
         correction = gaussian_filter1d(correction, sigma=0.75, mode="nearest")
         correction = np.maximum(correction, np.maximum(ground_height - minimum_height, 0.0))
         root[:, 1] += correction
-    root[:motion_start + 1] = 0.0
+    root[:motion_start + 1] = prefix
     return root
 
 
@@ -310,7 +311,7 @@ def _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, 
 def _accept_candidate(preset, baseline, candidate, root, body_height, motion_start):
     gates = {
         "finite": bool(np.isfinite(root).all()),
-        "prefix_locked": bool(np.max(np.abs(root[:motion_start + 1]), initial=0.0) <= 1e-7),
+        "prefix_locked": bool(np.max(np.abs(root[:motion_start + 1, [0, 2]]), initial=0.0) <= 1e-7),
         "no_floor_penetration": candidate["max_penetration_m"] <= 0.001,
         "feet_on_floor": candidate["max_floating_m"] <= body_height * 0.01,
         "bounded_displacement": candidate["max_root_displacement_over_height"] <= (2.0 if preset == "safe_auto" else 3.0),
@@ -359,8 +360,10 @@ def solve_ground_motion(
     if fps <= 0.0:
         raise ValueError("Ground MHR Motion fps must be positive")
     sole_tracks, body_height, foot_vertex_counts = _sole_tracks(people, motion_start)
-    prefix_soles = sole_tracks[:, :motion_start + 1, 1]
-    ground_height = float(prefix_soles.min(initial=float(np.min(sole_tracks[:, motion_start, 1]))))
+    support = sole_tracks[:, :, 1].min(axis=0)
+    ground_height = float(support[0])  # the character stands on the floor in the first frame
+    prefix = np.zeros((motion_start + 1, 3))  # no travel before the motion starts, only the height that keeps the soles down
+    prefix[:, 1] = ground_height - support[:motion_start + 1]
     sigma = 2.0 if ground_motion_preset == "safe_auto" else 1.0
     camera, camera_available = _camera_track(
         people,
@@ -392,7 +395,7 @@ def solve_ground_motion(
         camera,
         camera_available,
         ground_height,
-        motion_start,
+        prefix,
         settings["resolved"],
     )
     baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, held, grounded, ground_height, body_height, fps)
