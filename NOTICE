@@ -1,0 +1,18 @@
+ComfyUI-MeRiTA
+Copyright 2026 Burgstall Labs
+
+This package contains its own code only. It includes no model weights and no
+code from the projects below; it calls them when they are installed.
+
+  ComfyUI (GPL-3.0)                 https://github.com/Comfy-Org/ComfyUI
+  Hi3D (Hi3D Open License 1.0)      https://huggingface.co/hi3d-official/Hi3Dv1.0
+  Comfyui-Hi3d-T8 (MIT, see NOTICE) https://github.com/T8mars/Comfyui-Hi3d-T8
+  UltraTex (MIT)                    https://www.modelscope.ai/models/Yibo-Zhang/UltraTex
+  ComfyUI-UltraTex (MIT)            https://github.com/visualbruno/ComfyUI-UltraTex
+  ComfyUI-SAM3D-BodyMod (Apache-2.0) https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod
+  SAM 3D Body (SAM License)         https://huggingface.co/facebook/sam-3d-body-dinov3
+  MediaPipe (Apache-2.0)            https://github.com/google-ai-edge/mediapipe
+
+Powered by Hi3D 1.0 - http://hi3d.ai/
+
+See DEPENDENCIES.md for versions, checksums and licence notes.

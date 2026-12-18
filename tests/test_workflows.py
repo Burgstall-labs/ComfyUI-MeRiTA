@@ -1,0 +1,80 @@
+import json
+from pathlib import Path
+import re
+
+import pytest
+
+WORKFLOWS = Path(__file__).parents[1] / "example_workflows"
+NAMES = ("01_MeRiTA_Generate", "02_MeRiTA_Animate", "03_MeRiTA_Full")
+GENERATION_ONLY = re.compile(r"Pixal|Trellis|Hi3D|UltraTex|KSampler|UNETLoader|VAELoader|CLIPLoader|CLIPVision|BackgroundRemoval", re.I)
+
+
+def api(name):
+    return json.loads((WORKFLOWS / "api" / f"{name}_api.json").read_text())
+
+
+def nodes_of(graph, class_type):
+    return [n["inputs"] for n in graph.values() if n["class_type"] == class_type]
+
+
+def shape(graph, skip=()):
+    """The graph without node numbers: every node as its class, values and recursively its sources."""
+    def expand(key):
+        node = graph[key]
+        if node["class_type"] in skip:
+            return "character"
+        return node["class_type"], tuple(sorted((k, (expand(v[0]), v[1]) if isinstance(v, list) else repr(v)) for k, v in node["inputs"].items()))
+    return {expand(k) for k, n in graph.items() if n["class_type"] not in skip}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_ui_and_api_files_hold_the_same_nodes(name):
+    ui = json.loads((WORKFLOWS / f"{name}.json").read_text())
+    assert sorted((str(n["id"]), n["type"]) for n in ui["nodes"] if n["type"] != "MarkdownNote") == sorted((k, n["class_type"]) for k, n in api(name).items())
+    assert all(n["mode"] == 0 for n in ui["nodes"])
+    titles = [g["title"] for g in ui["groups"]]
+    assert any(t.startswith("INPUT") for t in titles) and any(t.startswith("RESULT") for t in titles)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_files_hold_no_local_paths(name):
+    for path in (WORKFLOWS / f"{name}.json", WORKFLOWS / "api" / f"{name}_api.json"):
+        assert not re.search(r"/home/|[A-Z]:\\\\|BodyTEX|https?://(?!docs\.comfy\.org)", path.read_text())
+
+
+def test_animate_needs_no_generation_node():
+    assert not [n["class_type"] for n in api("02_MeRiTA_Animate").values() if GENERATION_ONLY.search(n["class_type"])]
+
+
+def test_full_is_exactly_generate_plus_animate():
+    full = api("03_MeRiTA_Full")
+    character = ("MeRiTA_SaveCharacter", "MeRiTA_LoadCharacter")
+    generate, animate = api("01_MeRiTA_Generate"), api("02_MeRiTA_Animate")
+    assert len(full) == len(generate) + len(animate) - 1
+    assert shape(full, character) == shape(generate, character) | shape(animate, character)
+    assert nodes_of(full, "MeRiTA_SaveCharacter")[0].keys() == nodes_of(generate, "MeRiTA_SaveCharacter")[0].keys()
+
+
+def test_the_video_frame_rate_drives_the_animation():
+    for name in NAMES[1:]:
+        graph = api(name)
+        source = [k for k, n in graph.items() if n["class_type"] == "GetVideoComponents"][0]
+        for node in ("MeRiTA_GroundMotion", "MeRiTA_BindCharacter"):
+            assert nodes_of(graph, node)[0]["fps"] == [source, 2]
+
+
+def test_the_saved_front_view_is_the_split_view_and_the_saved_mesh_is_aligned():
+    graph = api("01_MeRiTA_Generate")
+    saved = nodes_of(graph, "MeRiTA_SaveCharacter")[0]
+    assert graph[saved["front"][0]]["class_type"] == "MeRiTA_SplitCharacterSheet" and saved["front"][1] == 0
+    assert graph[saved["character_glb"][0]]["class_type"] == "MeRiTA_AlignTexturedMesh" and saved["character_glb"][1] == 0
+
+
+def test_recipe_seeds_and_steps():
+    graph = api("01_MeRiTA_Generate")
+    assert sorted((n["seed"], n["steps"], n["cfg"], n["scheduler"]) for n in nodes_of(graph, "KSampler")) == [
+        (42, 12, 7.5, "simple"), (42, 20, 7.5, "normal"), (56, 12, 7.5, "normal")]
+    refine, paint = nodes_of(graph, "MeRiTA_Hi3DDirectRefine")[0], nodes_of(graph, "UltraTexSampler")[0]
+    assert (refine["resolution"], refine["steps"], refine["seed"]) == ("1536", 25, 0)
+    assert (paint["resolution"], paint["steps"], paint["seed"], paint["guidance"]) == (2048, 25, 42, 2)
+    assert nodes_of(graph, "Hi3DModelLoader")[0]["download_missing"] is False

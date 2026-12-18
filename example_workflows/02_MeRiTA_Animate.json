@@ -1,0 +1,2070 @@
+{
+ "id": "fb70c971-2f8b-4e41-9ee6-61b82c661507",
+ "revision": 0,
+ "last_node_id": 14,
+ "last_link_id": 22,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MeRiTA_LoadCharacter",
+   "pos": [
+    20,
+    350
+   ],
+   "size": [
+    340,
+    78
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character",
+     "locked": null,
+     "name": "character",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "character"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_glb",
+     "locked": null,
+     "name": "character_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      17
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "front",
+     "locked": null,
+     "name": "front",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      3
+     ]
+    }
+   ],
+   "title": "Saved character",
+   "properties": {
+    "Node name for S&R": "MeRiTA_LoadCharacter"
+   },
+   "widgets_values": [
+    "merita/character_00001/character.json [output]"
+   ],
+   "widgets_values_named": {
+    "character": "merita/character_00001/character.json [output]"
+   }
+  },
+  {
+   "id": 2,
+   "type": "LoadVideo",
+   "pos": [
+    20,
+    488
+   ],
+   "size": [
+    340,
+    82
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "file",
+     "locked": null,
+     "name": "file",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "file"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "choose file to upload",
+     "locked": null,
+     "name": "upload",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGEUPLOAD",
+     "widget": {
+      "name": "upload"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "VIDEO",
+     "locked": null,
+     "name": "VIDEO",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "VIDEO",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      1
+     ]
+    }
+   ],
+   "title": "Motion video (one person, full body)",
+   "properties": {
+    "Node name for S&R": "LoadVideo"
+   },
+   "widgets_values": [
+    "motion.mp4",
+    "image"
+   ],
+   "widgets_values_named": {
+    "file": "motion.mp4",
+    "upload": "image"
+   }
+  },
+  {
+   "id": 3,
+   "type": "GetVideoComponents",
+   "pos": [
+    540,
+    60
+   ],
+   "size": [
+    340,
+    106
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "video",
+     "locked": null,
+     "name": "video",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "VIDEO",
+     "pos": null,
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "images",
+     "locked": null,
+     "name": "images",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      5
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "audio",
+     "locked": null,
+     "name": "audio",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "AUDIO",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      16,
+      21
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bit_depth",
+     "locked": null,
+     "name": "bit_depth",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "color_space",
+     "locked": null,
+     "name": "color_space",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "GetVideoComponents",
+   "properties": {
+    "Node name for S&R": "GetVideoComponents"
+   }
+  },
+  {
+   "id": 4,
+   "type": "SAM3DBody_Loader",
+   "pos": [
+    540,
+    226
+   ],
+   "size": [
+    340,
+    58
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "model_file",
+     "locked": null,
+     "name": "model_file",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "model_file"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      2,
+      4,
+      6,
+      10,
+      12,
+      18
+     ]
+    }
+   ],
+   "title": "SAM3DBody_Loader",
+   "properties": {
+    "Node name for S&R": "SAM3DBody_Loader"
+   },
+   "widgets_values": [
+    "sam_3d_body_dinov3_int8_convrot.safetensors"
+   ],
+   "widgets_values_named": {
+    "model_file": "sam_3d_body_dinov3_int8_convrot.safetensors"
+   }
+  },
+  {
+   "id": 5,
+   "type": "SAM3DBodyMod_DetectShape",
+   "pos": [
+    540,
+    344
+   ],
+   "size": [
+    340,
+    310
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 2
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image",
+     "locked": null,
+     "name": "image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 3
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "foreground_mask",
+     "locked": null,
+     "name": "foreground_mask",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "MASK",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "preset",
+     "locked": null,
+     "name": "preset",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "preset"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "person_index",
+     "locked": null,
+     "name": "person_index",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "person_index"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fit_strength",
+     "locked": null,
+     "name": "fit_strength",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "fit_strength"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fit_iterations",
+     "locked": null,
+     "name": "fit_iterations",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "fit_iterations"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fov",
+     "locked": null,
+     "name": "fov",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "fov"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "batch_size",
+     "locked": null,
+     "name": "batch_size",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "batch_size"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mask_polarity",
+     "locked": null,
+     "name": "mask_polarity",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "mask_polarity"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "auto_mask_threshold",
+     "locked": null,
+     "name": "auto_mask_threshold",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "auto_mask_threshold"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "recognition_exaggeration",
+     "locked": null,
+     "name": "recognition_exaggeration",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "recognition_exaggeration"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "shape_profile",
+     "locked": null,
+     "name": "shape_profile",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_SHAPE_PROFILE",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      8
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fitted_reference_pose",
+     "locked": null,
+     "name": "fitted_reference_pose",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      13,
+      19
+     ]
+    }
+   ],
+   "title": "Body shape and rest pose from the front view",
+   "properties": {
+    "Node name for S&R": "SAM3DBodyMod_DetectShape"
+   },
+   "widgets_values": [
+    "real_human",
+    0,
+    1,
+    24,
+    0,
+    16,
+    "auto",
+    0.08,
+    1
+   ],
+   "widgets_values_named": {
+    "preset": "real_human",
+    "person_index": 0,
+    "fit_strength": 1,
+    "fit_iterations": 24,
+    "fov": 0,
+    "batch_size": 16,
+    "mask_polarity": "auto",
+    "auto_mask_threshold": 0.08,
+    "recognition_exaggeration": 1
+   }
+  },
+  {
+   "id": 6,
+   "type": "SAM3DBody_Predict",
+   "pos": [
+    920,
+    60
+   ],
+   "size": [
+    340,
+    166
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 4
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image",
+     "locked": null,
+     "name": "image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 5
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "track_data",
+     "locked": null,
+     "name": "track_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "SAM3_TRACK_DATA",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "run_hand_refinement",
+     "locked": null,
+     "name": "run_hand_refinement",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "run_hand_refinement"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fov",
+     "locked": null,
+     "name": "fov",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "fov"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "batch_size",
+     "locked": null,
+     "name": "batch_size",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "batch_size"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mhr_pose_data",
+     "locked": null,
+     "name": "mhr_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      7
+     ]
+    }
+   ],
+   "title": "SAM3DBody_Predict",
+   "properties": {
+    "Node name for S&R": "SAM3DBody_Predict"
+   },
+   "widgets_values": [
+    true,
+    0,
+    64
+   ],
+   "widgets_values_named": {
+    "run_hand_refinement": true,
+    "fov": 0,
+    "batch_size": 64
+   }
+  },
+  {
+   "id": 7,
+   "type": "SAM3DBodyMod_ApplyShape",
+   "pos": [
+    920,
+    286
+   ],
+   "size": [
+    340,
+    194
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 6
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mhr_pose_data",
+     "locked": null,
+     "name": "mhr_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 7
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "shape_profile",
+     "locked": null,
+     "name": "shape_profile",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_SHAPE_PROFILE",
+     "pos": null,
+     "link": 8
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "shape_strength",
+     "locked": null,
+     "name": "shape_strength",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "shape_strength"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "proportion_strength",
+     "locked": null,
+     "name": "proportion_strength",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "proportion_strength"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "person_index",
+     "locked": null,
+     "name": "person_index",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "person_index"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "anchor",
+     "locked": null,
+     "name": "anchor",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "anchor"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "batch_size",
+     "locked": null,
+     "name": "batch_size",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "batch_size"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mhr_pose_data",
+     "locked": null,
+     "name": "mhr_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      9
+     ]
+    }
+   ],
+   "title": "SAM3DBodyMod_ApplyShape",
+   "properties": {
+    "Node name for S&R": "SAM3DBodyMod_ApplyShape"
+   },
+   "widgets_values": [
+    1,
+    1,
+    -1,
+    "pelvis",
+    16
+   ],
+   "widgets_values_named": {
+    "shape_strength": 1,
+    "proportion_strength": 1,
+    "person_index": -1,
+    "anchor": "pelvis",
+    "batch_size": 16
+   }
+  },
+  {
+   "id": 8,
+   "type": "SAM3DBody_Smooth",
+   "pos": [
+    920,
+    540
+   ],
+   "size": [
+    340,
+    130
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mhr_pose_data",
+     "locked": null,
+     "name": "mhr_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 9
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "strength",
+     "locked": null,
+     "name": "strength",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "strength"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "method",
+     "locked": null,
+     "name": "method",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "method"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "window",
+     "locked": null,
+     "name": "window",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "window"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rotation_threshold_degrees",
+     "locked": null,
+     "name": "rotation_threshold_degrees",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "rotation_threshold_degrees"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mhr_pose_data",
+     "locked": null,
+     "name": "mhr_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      11
+     ]
+    }
+   ],
+   "title": "SAM3DBody_Smooth",
+   "properties": {
+    "Node name for S&R": "SAM3DBody_Smooth"
+   },
+   "widgets_values": [
+    1,
+    "gaussian",
+    7,
+    30
+   ],
+   "widgets_values_named": {
+    "strength": 1,
+    "method": "gaussian",
+    "window": 7,
+    "rotation_threshold_degrees": 30
+   }
+  },
+  {
+   "id": 9,
+   "type": "MeRiTA_LevelPoseToGravity",
+   "pos": [
+    1300,
+    60
+   ],
+   "size": [
+    340,
+    78
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 10
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "pose_data",
+     "locked": null,
+     "name": "pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 11
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "reference",
+     "locked": null,
+     "name": "reference",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "reference"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "leveled_pose_data",
+     "locked": null,
+     "name": "leveled_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      14
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "MeRiTA_LevelPoseToGravity",
+   "properties": {
+    "Node name for S&R": "MeRiTA_LevelPoseToGravity"
+   },
+   "widgets_values": [
+    "clip_median"
+   ],
+   "widgets_values_named": {
+    "reference": "clip_median"
+   }
+  },
+  {
+   "id": 10,
+   "type": "MeRiTA_TPoseBridge",
+   "pos": [
+    1300,
+    198
+   ],
+   "size": [
+    340,
+    122
+   ],
+   "flags": {},
+   "order": 10,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 12
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rest_pose_data",
+     "locked": null,
+     "name": "rest_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 13
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "motion_pose_data",
+     "locked": null,
+     "name": "motion_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 14
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "hold_frames",
+     "locked": null,
+     "name": "hold_frames",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "hold_frames"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bridge_frames",
+     "locked": null,
+     "name": "bridge_frames",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "bridge_frames"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bridged_pose_data",
+     "locked": null,
+     "name": "bridged_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      15
+     ]
+    }
+   ],
+   "title": "MeRiTA_TPoseBridge",
+   "properties": {
+    "Node name for S&R": "MeRiTA_TPoseBridge"
+   },
+   "widgets_values": [
+    12,
+    24
+   ],
+   "widgets_values_named": {
+    "hold_frames": 12,
+    "bridge_frames": 24
+   }
+  },
+  {
+   "id": 11,
+   "type": "MeRiTA_GroundMotion",
+   "pos": [
+    1300,
+    380
+   ],
+   "size": [
+    340,
+    78
+   ],
+   "flags": {},
+   "order": 11,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "pose_data",
+     "locked": null,
+     "name": "pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 15
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "pos": null,
+     "link": 16
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "strength",
+     "locked": null,
+     "name": "strength",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "strength"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "grounded_pose_data",
+     "locked": null,
+     "name": "grounded_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      20
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "MeRiTA_GroundMotion",
+   "properties": {
+    "Node name for S&R": "MeRiTA_GroundMotion"
+   },
+   "widgets_values": [
+    "safe_auto"
+   ],
+   "widgets_values_named": {
+    "strength": "safe_auto"
+   }
+  },
+  {
+   "id": 12,
+   "type": "MeRiTA_BindCharacter",
+   "pos": [
+    1740,
+    60
+   ],
+   "size": [
+    340,
+    106
+   ],
+   "flags": {},
+   "order": 12,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_glb",
+     "locked": null,
+     "name": "character_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "link": 17
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 18
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rest_pose_data",
+     "locked": null,
+     "name": "rest_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 19
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "motion_pose_data",
+     "locked": null,
+     "name": "motion_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 20
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "pos": null,
+     "link": 21
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "animated_glb",
+     "locked": null,
+     "name": "animated_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      22
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rigged_rest_glb",
+     "locked": null,
+     "name": "rigged_rest_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "MeRiTA_BindCharacter",
+   "properties": {
+    "Node name for S&R": "MeRiTA_BindCharacter"
+   }
+  },
+  {
+   "id": 13,
+   "type": "MeRiTA_FinishCharacter",
+   "pos": [
+    1740,
+    226
+   ],
+   "size": [
+    340,
+    174
+   ],
+   "flags": {},
+   "order": 13,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "animated_glb",
+     "locked": null,
+     "name": "animated_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "link": 22
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "contact_ik",
+     "locked": null,
+     "name": "contact_ik",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "contact_ik"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "neck_blend",
+     "locked": null,
+     "name": "neck_blend",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "neck_blend"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "hem_fix",
+     "locked": null,
+     "name": "hem_fix",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "hem_fix"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "eyelid_relax",
+     "locked": null,
+     "name": "eyelid_relax",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "eyelid_relax"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "filename_prefix",
+     "locked": null,
+     "name": "filename_prefix",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "widget": {
+      "name": "filename_prefix"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "animated_glb",
+     "locked": null,
+     "name": "animated_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "RESULT: animated GLB",
+   "properties": {
+    "Node name for S&R": "MeRiTA_FinishCharacter"
+   },
+   "widgets_values": [
+    true,
+    true,
+    true,
+    true,
+    "merita/animated"
+   ],
+   "widgets_values_named": {
+    "contact_ik": true,
+    "neck_blend": true,
+    "hem_fix": true,
+    "eyelid_relax": true,
+    "filename_prefix": "merita/animated"
+   }
+  },
+  {
+   "id": 14,
+   "type": "MarkdownNote",
+   "pos": [
+    20,
+    60
+   ],
+   "size": [
+    420,
+    230
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [],
+   "outputs": [],
+   "title": "Read me",
+   "properties": {},
+   "widgets_values": [
+    "## Motion\nOne person, whole body and feet in view, one uncut shot.\n\nThe animation keeps the video's frame rate and speed. It starts with 12 frames of rest pose and 24 frames of transition."
+   ],
+   "widgets_values_named": {
+    "text": "## Motion\nOne person, whole body and feet in view, one uncut shot.\n\nThe animation keeps the video's frame rate and speed. It starts with 12 frames of rest pose and 24 frames of transition."
+   },
+   "color": "#432",
+   "bgcolor": "#653"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   3,
+   0,
+   "VIDEO"
+  ],
+  [
+   2,
+   4,
+   0,
+   5,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   3,
+   1,
+   1,
+   5,
+   1,
+   "IMAGE"
+  ],
+  [
+   4,
+   4,
+   0,
+   6,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   5,
+   3,
+   0,
+   6,
+   1,
+   "IMAGE"
+  ],
+  [
+   6,
+   4,
+   0,
+   7,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   7,
+   6,
+   0,
+   7,
+   1,
+   "MHR_POSE_DATA"
+  ],
+  [
+   8,
+   5,
+   0,
+   7,
+   2,
+   "SAM3D_BODY_SHAPE_PROFILE"
+  ],
+  [
+   9,
+   7,
+   0,
+   8,
+   0,
+   "MHR_POSE_DATA"
+  ],
+  [
+   10,
+   4,
+   0,
+   9,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   11,
+   8,
+   0,
+   9,
+   1,
+   "MHR_POSE_DATA"
+  ],
+  [
+   12,
+   4,
+   0,
+   10,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   13,
+   5,
+   1,
+   10,
+   1,
+   "MHR_POSE_DATA"
+  ],
+  [
+   14,
+   9,
+   0,
+   10,
+   2,
+   "MHR_POSE_DATA"
+  ],
+  [
+   15,
+   10,
+   0,
+   11,
+   0,
+   "MHR_POSE_DATA"
+  ],
+  [
+   16,
+   3,
+   2,
+   11,
+   1,
+   "FLOAT"
+  ],
+  [
+   17,
+   1,
+   0,
+   12,
+   0,
+   "FILE_3D_GLB"
+  ],
+  [
+   18,
+   4,
+   0,
+   12,
+   1,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   19,
+   5,
+   1,
+   12,
+   2,
+   "MHR_POSE_DATA"
+  ],
+  [
+   20,
+   11,
+   0,
+   12,
+   3,
+   "MHR_POSE_DATA"
+  ],
+  [
+   21,
+   3,
+   2,
+   12,
+   4,
+   "FLOAT"
+  ],
+  [
+   22,
+   12,
+   0,
+   13,
+   0,
+   "FILE_3D_GLB"
+  ]
+ ],
+ "floatingLinks": null,
+ "groups": [
+  {
+   "id": 1,
+   "title": "INPUT: motion",
+   "bounding": [
+    0,
+    0,
+    460,
+    610
+   ],
+   "color": "#3f789e",
+   "flags": {}
+  },
+  {
+   "id": 2,
+   "title": "Motion (SAM 3D Body)",
+   "bounding": [
+    520,
+    0,
+    1140,
+    710
+   ],
+   "color": "#3f789e",
+   "flags": {}
+  },
+  {
+   "id": 3,
+   "title": "RESULT: rig and animation",
+   "bounding": [
+    1720,
+    0,
+    380,
+    440
+   ],
+   "color": "#3f789e",
+   "flags": {}
+  }
+ ],
+ "definitions": null,
+ "config": {},
+ "extra": {},
+ "version": 0.4
+}

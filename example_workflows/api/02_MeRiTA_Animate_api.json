@@ -1,0 +1,227 @@
+{
+ "1": {
+  "class_type": "MeRiTA_LoadCharacter",
+  "inputs": {
+   "character": "merita/character_00001/character.json [output]"
+  },
+  "_meta": {
+   "title": "Saved character"
+  }
+ },
+ "2": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "motion.mp4"
+  },
+  "_meta": {
+   "title": "Motion video (one person, full body)"
+  }
+ },
+ "3": {
+  "class_type": "GetVideoComponents",
+  "inputs": {
+   "video": [
+    "2",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "GetVideoComponents"
+  }
+ },
+ "4": {
+  "class_type": "SAM3DBody_Loader",
+  "inputs": {
+   "model_file": "sam_3d_body_dinov3_int8_convrot.safetensors"
+  },
+  "_meta": {
+   "title": "SAM3DBody_Loader"
+  }
+ },
+ "5": {
+  "class_type": "SAM3DBodyMod_DetectShape",
+  "inputs": {
+   "preset": "real_human",
+   "person_index": 0,
+   "fit_strength": 1,
+   "fit_iterations": 24,
+   "fov": 0,
+   "batch_size": 16,
+   "mask_polarity": "auto",
+   "auto_mask_threshold": 0.08,
+   "recognition_exaggeration": 1,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "image": [
+    "1",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Body shape and rest pose from the front view"
+  }
+ },
+ "6": {
+  "class_type": "SAM3DBody_Predict",
+  "inputs": {
+   "run_hand_refinement": true,
+   "fov": 0,
+   "batch_size": 64,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "image": [
+    "3",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBody_Predict"
+  }
+ },
+ "7": {
+  "class_type": "SAM3DBodyMod_ApplyShape",
+  "inputs": {
+   "shape_strength": 1,
+   "proportion_strength": 1,
+   "person_index": -1,
+   "anchor": "pelvis",
+   "batch_size": 16,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "mhr_pose_data": [
+    "6",
+    0
+   ],
+   "shape_profile": [
+    "5",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBodyMod_ApplyShape"
+  }
+ },
+ "8": {
+  "class_type": "SAM3DBody_Smooth",
+  "inputs": {
+   "strength": 1,
+   "method": "gaussian",
+   "window": 7,
+   "rotation_threshold_degrees": 30,
+   "mhr_pose_data": [
+    "7",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBody_Smooth"
+  }
+ },
+ "9": {
+  "class_type": "MeRiTA_LevelPoseToGravity",
+  "inputs": {
+   "reference": "clip_median",
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "pose_data": [
+    "8",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_LevelPoseToGravity"
+  }
+ },
+ "10": {
+  "class_type": "MeRiTA_TPoseBridge",
+  "inputs": {
+   "hold_frames": 12,
+   "bridge_frames": 24,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "rest_pose_data": [
+    "5",
+    1
+   ],
+   "motion_pose_data": [
+    "9",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_TPoseBridge"
+  }
+ },
+ "11": {
+  "class_type": "MeRiTA_GroundMotion",
+  "inputs": {
+   "strength": "safe_auto",
+   "pose_data": [
+    "10",
+    0
+   ],
+   "fps": [
+    "3",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_GroundMotion"
+  }
+ },
+ "12": {
+  "class_type": "MeRiTA_BindCharacter",
+  "inputs": {
+   "character_glb": [
+    "1",
+    0
+   ],
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "rest_pose_data": [
+    "5",
+    1
+   ],
+   "motion_pose_data": [
+    "11",
+    0
+   ],
+   "fps": [
+    "3",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_BindCharacter"
+  }
+ },
+ "13": {
+  "class_type": "MeRiTA_FinishCharacter",
+  "inputs": {
+   "contact_ik": true,
+   "neck_blend": true,
+   "hem_fix": true,
+   "eyelid_relax": true,
+   "filename_prefix": "merita/animated",
+   "animated_glb": [
+    "12",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RESULT: animated GLB"
+  }
+ }
+}

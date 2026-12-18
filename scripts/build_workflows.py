@@ -58,7 +58,7 @@ def generate():
                                                "resolution": "1536", "steps": 25, "seed": 0}, None, "detail"),
         "decimate": ("DecimateMesh", {"mesh": ["refine", 0], "target_face_count": 700000, "placement_mode": "midpoint"}, None, "detail"),
         "normals": ("MeshSmoothNormals", {"mesh": ["decimate", 0], "crease_angle": 180.0}, None, "detail"),
-        "unwrap": ("UnwrapMesh", {"mesh": ["normals", 0], "segmenter": "pec", "resolution": 4096, "padding": 1, "weld_distance": 1e-06}, None, "detail"),
+        "unwrap": ("UnwrapMesh", {"mesh": ["normals", 0], "segmenter": "pec", "resolution": 4096, "padding": 1, "weld_distance": 0.0}, None, "detail"),
         # texture
         "flux": ("UNETLoader", {"unet_name": "flux-2-klein-base-9b-fp8.safetensors", "weight_dtype": "default"}, None, "texture"),
         "lora": ("UltraTexLoraLoader", {"model": ["flux", 0], "lora_name": "ultratex_flux2.safetensors", "strength": 1.0}, None, "texture"),
@@ -127,11 +127,12 @@ ARRANGE = """async ([api, plan, notes]) => {
   await window.app.loadApiJson(api, 'merita');
   await new Promise(r => setTimeout(r, 500));
   const graph = window.app.graph, G = window.LiteGraph;
-  let x = 0;
+  let x = 0, row = 0, lowest = 0;
   for (const {title, columns, nodes} of plan) {
+    if (title === 'INPUT: motion' && x) { x = 0; row = lowest + 100; }
     let per = Math.ceil(nodes.length / columns), width = 0, bottom = 0, left = x + 20;
     const note = notes[title];
-    let top = 60;
+    let top = row + 60;
     if (note) {
       const n = G.createNode('MarkdownNote'); graph.add(n);
       n.widgets[0].value = note.text; n.pos = [left, top]; n.size = [note.width, note.height]; n.title = 'Read me';
@@ -149,7 +150,7 @@ ARRANGE = """async ([api, plan, notes]) => {
       cx += w + 40;
     }
     width = Math.max(width, cx - 40 - left);
-    const g = new G.LGraphGroup(title); g.pos = [x, 0]; g.size = [width + 40, bottom - 20]; graph.add(g);
+    const g = new G.LGraphGroup(title); g.pos = [x, row]; g.size = [width + 40, bottom - 20 - row]; lowest = Math.max(lowest, bottom); graph.add(g);
     x += width + 100;
   }
   const ui = graph.serialize();
@@ -170,6 +171,28 @@ def comparable(prompt):
     return {k: (n["class_type"], n["inputs"]) for k, n in prompt.items()}
 
 
+def defaults(info):
+    found = {}
+    for section in ("required", "optional"):
+        for name, spec in info["input"].get(section, {}).items():
+            options = spec[1] if len(spec) > 1 else {}
+            found[name] = options.get("default", spec[0][0] if isinstance(spec[0], list) and spec[0] else None)
+    return found
+
+
+def with_defaults(api, prompt, object_info):
+    """The frontend's prompt, after checking that it only added inputs this script left at the node's default."""
+    if set(api) != set(prompt):
+        raise SystemExit(f"the frontend changed the nodes: {set(api) ^ set(prompt)}")
+    for key, node in api.items():
+        saved, default = prompt[key]["inputs"], defaults(object_info[node["class_type"]])
+        wrong = {k: (v, saved.get(k)) for k, v in node["inputs"].items() if k not in saved or saved[k] != v}
+        wrong |= {k: ("default", v) for k, v in saved.items() if k not in node["inputs"] and (k not in default or v != default[k])}
+        if wrong or prompt[key]["class_type"] != node["class_type"]:
+            raise SystemExit(f"{node['class_type']}: the frontend changed the inputs (expected, saved): {wrong}")
+    return {key: {"class_type": n["class_type"], "inputs": prompt[key]["inputs"], "_meta": n["_meta"]} for key, n in api.items()}
+
+
 def main(server):
     from playwright.sync_api import sync_playwright
     TARGET.mkdir(exist_ok=True)
@@ -178,16 +201,15 @@ def main(server):
         browser = p.chromium.launch(args=["--disable-gpu"])
         page = browser.new_page(viewport={"width": 1600, "height": 900})
         page.goto(server)
-        page.wait_for_function("window.app?.graph && window.LiteGraph?.registered_node_types?.MeRiTA_SaveCharacter", timeout=120_000)
+        page.wait_for_function("!!(window.app?.graph && window.LiteGraph?.registered_node_types?.MeRiTA_SaveCharacter)", timeout=120_000)
+        object_info = page.evaluate("async () => (await fetch('/object_info')).json()")
         for name, nodes in workflows().items():
             api = api_graph(nodes)
             ids = {key: i + 1 for i, key in enumerate(nodes)}
             plan = [{"title": title, "columns": COLUMNS[group], "nodes": [[ids[k], n[2]] for k, n in nodes.items() if n[3] == group]}
                     for group, title in GROUPS.items() if any(n[3] == group for n in nodes.values())]
             ui, prompt = page.evaluate(ARRANGE, [api, plan, NOTES])
-            if comparable(prompt) != comparable(api):
-                raise SystemExit(f"{name}: the frontend changed the graph: " + json.dumps({k: [comparable(api).get(k), comparable(prompt).get(k)] for k in set(api) | set(prompt)
-                                                                                           if comparable(api).get(k) != comparable(prompt).get(k)}, indent=1)[:3000])
+            api = with_defaults(api, prompt, object_info)
             again, reloaded = page.evaluate(RELOAD, ui)
             if comparable(reloaded) != comparable(api) or len(again["nodes"]) != len(ui["nodes"]) or len(again["groups"]) != len(ui["groups"]):
                 raise SystemExit(f"{name}: save and reload changed the graph")

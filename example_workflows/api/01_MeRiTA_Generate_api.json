@@ -1,0 +1,791 @@
+{
+ "1": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "character_sheet.png"
+  },
+  "_meta": {
+   "title": "1. Character sheet (front, right, back, left)"
+  }
+ },
+ "2": {
+  "class_type": "MeRiTA_SplitCharacterSheet",
+  "inputs": {
+   "sheet": [
+    "1",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_SplitCharacterSheet"
+  }
+ },
+ "3": {
+  "class_type": "LoadBackgroundRemovalModel",
+  "inputs": {
+   "bg_removal_name": "birefnet.safetensors"
+  },
+  "_meta": {
+   "title": "LoadBackgroundRemovalModel"
+  }
+ },
+ "4": {
+  "class_type": "RemoveBackground",
+  "inputs": {
+   "bg_removal_model": [
+    "3",
+    0
+   ],
+   "image": [
+    "2",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Mask front"
+  }
+ },
+ "5": {
+  "class_type": "RemoveBackground",
+  "inputs": {
+   "bg_removal_model": [
+    "3",
+    0
+   ],
+   "image": [
+    "2",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Mask right"
+  }
+ },
+ "6": {
+  "class_type": "RemoveBackground",
+  "inputs": {
+   "bg_removal_model": [
+    "3",
+    0
+   ],
+   "image": [
+    "2",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "Mask back"
+  }
+ },
+ "7": {
+  "class_type": "RemoveBackground",
+  "inputs": {
+   "bg_removal_model": [
+    "3",
+    0
+   ],
+   "image": [
+    "2",
+    3
+   ]
+  },
+  "_meta": {
+   "title": "Mask left"
+  }
+ },
+ "8": {
+  "class_type": "MeRiTA_FrameCharacterViews",
+  "inputs": {
+   "canvas_size": 1024,
+   "top_margin": 104,
+   "front": [
+    "2",
+    0
+   ],
+   "right": [
+    "2",
+    1
+   ],
+   "back": [
+    "2",
+    2
+   ],
+   "left": [
+    "2",
+    3
+   ],
+   "front_mask": [
+    "4",
+    0
+   ],
+   "right_mask": [
+    "5",
+    0
+   ],
+   "back_mask": [
+    "6",
+    0
+   ],
+   "left_mask": [
+    "7",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_FrameCharacterViews"
+  }
+ },
+ "9": {
+  "class_type": "InvertMask",
+  "inputs": {
+   "mask": [
+    "4",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Front background mask"
+  }
+ },
+ "10": {
+  "class_type": "CLIPVisionLoader",
+  "inputs": {
+   "clip_name": "dino_v3_L_naf_fp32.safetensors"
+  },
+  "_meta": {
+   "title": "CLIPVisionLoader"
+  }
+ },
+ "11": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "pixal3d_multiview_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "UNETLoader"
+  }
+ },
+ "12": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "trellis_2_shape_vae_bf16.safetensors"
+  },
+  "_meta": {
+   "title": "VAELoader"
+  }
+ },
+ "13": {
+  "class_type": "Pixal3DMultiViewConditioning",
+  "inputs": {
+   "fov": 20,
+   "clip_vision_model": [
+    "10",
+    0
+   ],
+   "front": [
+    "8",
+    0
+   ],
+   "left": [
+    "8",
+    3
+   ],
+   "back": [
+    "8",
+    2
+   ],
+   "right": [
+    "8",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Pixal3DMultiViewConditioning"
+  }
+ },
+ "14": {
+  "class_type": "CFGOverride",
+  "inputs": {
+   "cfg": 1,
+   "start_percent": 0.667,
+   "end_percent": 1,
+   "model": [
+    "11",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "CFGOverride"
+  }
+ },
+ "15": {
+  "class_type": "RescaleCFG",
+  "inputs": {
+   "multiplier": 0.7,
+   "model": [
+    "14",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RescaleCFG"
+  }
+ },
+ "16": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "shift": 5,
+   "model": [
+    "15",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "ModelSamplingSD3"
+  }
+ },
+ "17": {
+  "class_type": "CFGOverride",
+  "inputs": {
+   "cfg": 1,
+   "start_percent": 0.769,
+   "end_percent": 1,
+   "model": [
+    "11",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "CFGOverride"
+  }
+ },
+ "18": {
+  "class_type": "RescaleCFG",
+  "inputs": {
+   "multiplier": 0.5,
+   "model": [
+    "17",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RescaleCFG"
+  }
+ },
+ "19": {
+  "class_type": "EmptyTrellis2LatentStructure",
+  "inputs": {
+   "batch_size": 1
+  },
+  "_meta": {
+   "title": "EmptyTrellis2LatentStructure"
+  }
+ },
+ "20": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 56,
+   "steps": 12,
+   "cfg": 7.5,
+   "sampler_name": "euler",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "16",
+    0
+   ],
+   "positive": [
+    "13",
+    0
+   ],
+   "negative": [
+    "13",
+    1
+   ],
+   "latent_image": [
+    "19",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Sample structure"
+  }
+ },
+ "21": {
+  "class_type": "VaeDecodeStructureTrellis2",
+  "inputs": {
+   "resolution": "32",
+   "samples": [
+    "20",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "VaeDecodeStructureTrellis2"
+  }
+ },
+ "22": {
+  "class_type": "Trellis2ShapeStage",
+  "inputs": {
+   "positive": [
+    "13",
+    0
+   ],
+   "negative": [
+    "13",
+    1
+   ],
+   "voxel": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Trellis2ShapeStage"
+  }
+ },
+ "23": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 42,
+   "steps": 20,
+   "cfg": 7.5,
+   "sampler_name": "euler",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "18",
+    0
+   ],
+   "positive": [
+    "22",
+    0
+   ],
+   "negative": [
+    "22",
+    1
+   ],
+   "latent_image": [
+    "22",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "Sample shape"
+  }
+ },
+ "24": {
+  "class_type": "Trellis2UpsampleStage",
+  "inputs": {
+   "target_resolution": 1536,
+   "positive": [
+    "22",
+    0
+   ],
+   "negative": [
+    "22",
+    1
+   ],
+   "shape_latent": [
+    "23",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Trellis2UpsampleStage"
+  }
+ },
+ "25": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 42,
+   "steps": 12,
+   "cfg": 7.5,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1,
+   "model": [
+    "18",
+    0
+   ],
+   "positive": [
+    "24",
+    0
+   ],
+   "negative": [
+    "24",
+    1
+   ],
+   "latent_image": [
+    "24",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "Sample fine shape"
+  }
+ },
+ "26": {
+  "class_type": "VaeDecodeShapeTrellis",
+  "inputs": {
+   "samples": [
+    "25",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "VaeDecodeShapeTrellis"
+  }
+ },
+ "27": {
+  "class_type": "GetMeshInfo",
+  "inputs": {
+   "mesh": [
+    "26",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "GetMeshInfo"
+  }
+ },
+ "28": {
+  "class_type": "RemeshMesh",
+  "inputs": {
+   "resolution": 768,
+   "sign_mode": "udf",
+   "sign_mode.qef": false,
+   "sign_mode.drop_inverted_components": false,
+   "sign_mode.drop_enclosed_components": false,
+   "band": 1,
+   "project_back": 0,
+   "fix_poles": false,
+   "smooth_iters": 20,
+   "drop_small_components": 0.01,
+   "precluster_max_verts": 20000000,
+   "mesh": [
+    "27",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RemeshMesh"
+  }
+ },
+ "29": {
+  "class_type": "DecimateMesh",
+  "inputs": {
+   "target_face_count": 700000,
+   "placement_mode": "midpoint",
+   "mesh": [
+    "28",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Coarse mesh"
+  }
+ },
+ "30": {
+  "class_type": "Hi3DModelLoader",
+  "inputs": {
+   "model_root": "",
+   "cpu_offload": true,
+   "attention": "sdpa",
+   "keep_model_loaded": false,
+   "download_missing": false
+  },
+  "_meta": {
+   "title": "Hi3D model loader"
+  }
+ },
+ "31": {
+  "class_type": "MeRiTA_Hi3DDirectRefine",
+  "inputs": {
+   "resolution": "1536",
+   "steps": 25,
+   "seed": 0,
+   "model": [
+    "30",
+    0
+   ],
+   "image": [
+    "2",
+    0
+   ],
+   "background_mask": [
+    "9",
+    0
+   ],
+   "mesh": [
+    "29",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_Hi3DDirectRefine"
+  }
+ },
+ "32": {
+  "class_type": "DecimateMesh",
+  "inputs": {
+   "target_face_count": 700000,
+   "placement_mode": "midpoint",
+   "mesh": [
+    "31",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "DecimateMesh"
+  }
+ },
+ "33": {
+  "class_type": "MeshSmoothNormals",
+  "inputs": {
+   "crease_angle": 180,
+   "mesh": [
+    "32",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeshSmoothNormals"
+  }
+ },
+ "34": {
+  "class_type": "UnwrapMesh",
+  "inputs": {
+   "segmenter": "pec",
+   "resolution": 4096,
+   "padding": 1,
+   "weld_distance": 0,
+   "mesh": [
+    "33",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UnwrapMesh"
+  }
+ },
+ "35": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "flux-2-klein-base-9b-fp8.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "UNETLoader"
+  }
+ },
+ "36": {
+  "class_type": "UltraTexLoraLoader",
+  "inputs": {
+   "lora_name": "ultratex_flux2.safetensors",
+   "strength": 1,
+   "model": [
+    "35",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UltraTexLoraLoader"
+  }
+ },
+ "37": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "flux2-vae.safetensors"
+  },
+  "_meta": {
+   "title": "VAELoader"
+  }
+ },
+ "38": {
+  "class_type": "UltraTexForegroundDecoder",
+  "inputs": {
+   "decoder_name": "ultratex_flux2_decoder.pt",
+   "vae": [
+    "37",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UltraTexForegroundDecoder"
+  }
+ },
+ "39": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_8b_fp8mixed.safetensors",
+   "type": "flux2",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "CLIPLoader"
+  }
+ },
+ "40": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": "",
+   "clip": [
+    "39",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Empty prompt (leave empty)"
+  }
+ },
+ "41": {
+  "class_type": "MeRiTA_MeshToTrimesh",
+  "inputs": {
+   "mesh": [
+    "34",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_MeshToTrimesh"
+  }
+ },
+ "42": {
+  "class_type": "UltraTexPrep",
+  "inputs": {
+   "mesh_path": "",
+   "render_size": 4096,
+   "atlas_size": 4096,
+   "uv_mode": "keep_existing",
+   "reference_alignment": "fit_front_silhouette",
+   "mask_meaning": "background (LoadImage)",
+   "reference_image": [
+    "2",
+    0
+   ],
+   "reference_mask": [
+    "9",
+    0
+   ],
+   "trimesh": [
+    "41",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UltraTexPrep"
+  }
+ },
+ "43": {
+  "class_type": "UltraTexSampler",
+  "inputs": {
+   "resolution": 2048,
+   "steps": 25,
+   "seed": 42,
+   "guidance": 2,
+   "drop_background_tokens": true,
+   "memory_factor": 0,
+   "attention": "ultratex_sparse",
+   "sparse_topk": 0.2,
+   "token_chunk": 8192,
+   "denoise": 1,
+   "model": [
+    "36",
+    0
+   ],
+   "vae": [
+    "38",
+    0
+   ],
+   "positive": [
+    "40",
+    0
+   ],
+   "prep": [
+    "42",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UltraTexSampler"
+  }
+ },
+ "44": {
+  "class_type": "UltraTexBake",
+  "inputs": {
+   "texture_size": 4096,
+   "filename_prefix": "merita/textured",
+   "view_weight_power": 4,
+   "best_view_mix": 0.5,
+   "edge_feather_px": 6,
+   "views_2_use": "all",
+   "fusion": "two_band",
+   "detail_sharpness": 32,
+   "exposure_match": true,
+   "hole_fill": "mesh",
+   "views_2_weight": 0.6,
+   "prep": [
+    "42",
+    0
+   ],
+   "albedo_views": [
+    "43",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "UltraTexBake"
+  }
+ },
+ "45": {
+  "class_type": "MeRiTA_AlignTexturedMesh",
+  "inputs": {
+   "reference_mesh": [
+    "29",
+    0
+   ],
+   "textured_glb": [
+    "44",
+    4
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_AlignTexturedMesh"
+  }
+ },
+ "46": {
+  "class_type": "MeRiTA_SaveCharacter",
+  "inputs": {
+   "filename_prefix": "merita/character",
+   "character_glb": [
+    "45",
+    0
+   ],
+   "front": [
+    "2",
+    0
+   ],
+   "alignment": [
+    "45",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "RESULT: reusable character folder"
+  }
+ }
+}
