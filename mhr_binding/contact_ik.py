@@ -15,7 +15,7 @@ from scipy.spatial.transform import Rotation, Slerp
 # MHR joint indices -> glTF nodes are joint+1 (node 0 is the track root carrying root motion).
 LEGS = {"left": dict(hip=2, knee=3, ankle=4, heel=6, ball=7, toe=8, sole=(4, 5, 6, 7, 8)),
         "right": dict(hip=18, knee=19, ankle=20, heel=22, ball=23, toe=24, sole=(20, 21, 22, 23, 24))}
-MAX_CORRECTION, HEIGHT_TOL, SPEED_MAX, FADE = .1, .035, .7, 3
+MAX_CORRECTION, HEIGHT_TOL, SPEED_MAX, FADE = .1, .035, .35, 3
 
 
 def _accessor(raw, gltf, binoff, index):
@@ -90,6 +90,11 @@ def _contacts(sole_y, sole_xz, floor, fps):
         if b - a < 3:
             mask[a:b] = False
     return mask
+
+
+def _sole_lift(ankle, sole, turn, flat_heights):
+    """How much turning the foot about the ankle raises its lowest sole joint, measured from each joint's height in a flat foot."""
+    return (ankle[1] + turn.apply(sole - ankle)[:, 1] - flat_heights).min() - (sole[:, 1] - flat_heights).min()
 
 
 def _blend_weights(mask):
@@ -239,18 +244,21 @@ def apply_contact_ik(data):
         hip, knee, ankle = leg["hip"] + 1, leg["knee"] + 1, leg["ankle"] + 1
         targets, flat_weight, flat_lock, leg_report = _leg_targets(pos, rot, leg, contacts[side], sole_tracks[side], floor, fps, n)
         pole_local = _knee_pole(pos, rot, leg)
+        sole_joints = [j + 1 for j in leg["sole"]]
+        flat_heights = np.percentile(pos[:, sole_joints, 1], 5, axis=0)
         corrections = []
         for f, target in sorted(targets.items()):
             H, K, A = pos[f, hip], pos[f, knee], pos[f, ankle]
-            K2, A2 = _two_bone(H, K, A, target, rot[knee][f].apply(pole_local))
-            corrections.append(float(np.linalg.norm(A2 - A)))
-            residuals.append(float(np.linalg.norm(A2 - target)))
             r_ankle_world = rot[ankle][f]
             if flat_weight[f] > 0 and f in flat_lock:
                 heel_now = rot[leg["heel"] + 1][f]
                 pair = Rotation.from_quat(np.stack([heel_now.as_quat(), flat_lock[f]]))
                 heel_target = Slerp([0.0, 1.0], pair)([flat_weight[f]])[0]
                 r_ankle_world = heel_target * (r_ankle_world.inv() * heel_now).inv()
+                target = target - (0.0, _sole_lift(A, pos[f, sole_joints], r_ankle_world * rot[ankle][f].inv(), flat_heights), 0.0)
+            K2, A2 = _two_bone(H, K, A, target, rot[knee][f].apply(pole_local))
+            corrections.append(float(np.linalg.norm(A2 - A)))
+            residuals.append(float(np.linalg.norm(A2 - target)))
             d_hip = _align(K - H, K2 - H)
             r_hip_new = d_hip * rot[hip][f]
             d_knee = _align(d_hip.apply(A - K), A2 - K2)

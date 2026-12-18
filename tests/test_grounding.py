@@ -60,9 +60,18 @@ def _bump(frame_count, start, end, height):
     return height * np.sin(np.pi * np.clip((frames - start) / (end - start), 0.0, 1.0)) ** 2
 
 
+def _root(grounded):
+    return np.array([frame[0].get(ROOT_TRANSLATION_KEY, np.zeros(3)) for frame in grounded["frames"]])  # rolled back: no root
+
+
 def _world_soles(grounded, sole_heights):
-    root_y = np.array([frame[0].get(ROOT_TRANSLATION_KEY, np.zeros(3))[1] for frame in grounded["frames"]])  # rolled back: no root
-    return np.asarray(sole_heights) + root_y[:, None]
+    return np.asarray(sole_heights) + _root(grounded)[:, 1:2]
+
+
+def _slide_left_foot(pose, offsets):
+    for frame, offset in zip(pose["frames"], offsets.astype(np.float32)):
+        frame[0]["pred_vertices"][:30, 0] += offset
+        frame[0]["pred_joint_coords"][ANKLES[0], 0] += offset
 
 
 def _walking_pose(frame_count=84, first_motion_frame=5, camera_scale=1.0):
@@ -197,3 +206,34 @@ def test_a_raised_foot_does_not_lift_the_standing_foot():
     assert world[45, 0] > 0.25
     assert report["contact_frames"]["right"] == 85
     assert report["contact_frames"]["left"] < 60
+
+
+def test_a_side_step_moves_only_the_stepping_foot():
+    # The left foot slides 25 cm along the floor in half a second and back; the pelvis stays over the right foot.
+    step = np.zeros(90)
+    step[20:32], step[32:60], step[60:72] = np.linspace(0, .25, 12), .25, np.linspace(.25, 0, 12)
+    pose = _standing_pose(np.zeros((90, 2)), np.zeros(90))
+    _slide_left_foot(pose, step)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    root_x = _root(grounded)[:, 0]
+    assert np.abs(root_x).max() < 0.01
+    assert np.ptp(step + root_x) > 0.24
+    assert report["contact_frames"] == {"left": 85, "right": 85}
+
+
+def test_a_rejected_horizontal_root_keeps_the_feet_on_the_floor():
+    # Without a camera cue both feet stay locked and share jumps of 60 cm, which no body can follow.
+    depth = _bump(90, 20, 70, 0.25)
+    pose = _standing_pose(np.stack([depth, depth], axis=1))
+    for frame in pose["frames"]:
+        del frame[0]["pred_cam_t"]
+    _slide_left_foot(pose, np.where(np.arange(90) // 8 % 2, 0.6, 0.0))
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted" and report["horizontal_root"] == "rejected"
+    root = _root(grounded)
+    assert not root[:, [0, 2]].any()
+    assert np.abs(depth + root[:, 1]).max() < 0.01

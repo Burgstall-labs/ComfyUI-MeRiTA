@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 
 
 BRIDGE_METADATA_KEY = "merita_bridge"
@@ -171,6 +171,31 @@ def _contact_masks(sole_tracks, body_height, motion_start, strength, fps, ground
     return contacts
 
 
+def _held_feet(sole_tracks, contacts, camera, camera_available, body_height, fps):
+    """Which foot holds its place between frame - 1 and frame.
+
+    Feet that move apart or together faster than 0.2 body heights per second cannot both stand still, even with both soles
+    on the floor. The camera cue tells which one steps; without it both stay locked and share the step."""
+    held = np.zeros_like(contacts)
+    held[:, 1:] = contacts[:, 1:] & contacts[:, :-1]
+    if not camera_available:
+        return held
+
+    def speed(track):
+        result = np.zeros(len(track))
+        result[1:] = np.linalg.norm(np.diff(uniform_filter1d(track[:, [0, 2]], 5, axis=0), axis=0), axis=1) * fps / body_height
+        return result
+
+    relative = speed(sole_tracks[0] - sole_tracks[1])
+    stepping = relative > 0.06
+    for start, end in _runs(stepping):
+        stepping[start:end] = relative[start:end].max() > 0.2
+    faster = speed(sole_tracks[0] + camera) > speed(sole_tracks[1] + camera)
+    held[0] &= ~(stepping & faster)
+    held[1] &= ~(stepping & ~faster)
+    return held
+
+
 def _camera_track(people, motion_start, cue, sigma):
     values = []
     for person in people:
@@ -189,7 +214,7 @@ def _camera_track(people, motion_start, cue, sigma):
     return camera, True
 
 
-def _least_squares_root(sole_tracks, contacts, camera, camera_available, ground_height, motion_start, settings):
+def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, ground_height, motion_start, settings):
     frame_count = sole_tracks.shape[1]
     contact_weight = 16.0 if settings["contact_lock"] == "conservative" else 28.0
     acceleration_weight = 1.5 if settings["contact_lock"] == "conservative" else 1.0
@@ -230,8 +255,7 @@ def _least_squares_root(sole_tracks, contacts, camera, camera_available, ground_
                     weights.append(contact_weight)
         else:
             for side in range(2):
-                stable = contacts[side, 1:] & contacts[side, :-1]
-                for frame in np.flatnonzero(stable) + 1:
+                for frame in np.flatnonzero(held[side]):
                     row = np.zeros(frame_count)
                     row[frame - 1] = -1.0
                     row[frame] = 1.0
@@ -256,15 +280,14 @@ def _least_squares_root(sole_tracks, contacts, camera, camera_available, ground_
     return root
 
 
-def _motion_metrics(root, sole_tracks, contacts, grounded, ground_height, body_height, fps):
+def _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, body_height, fps):
     world = sole_tracks + root[None]
     penetration = np.maximum(ground_height - np.min(world[:, :, 1], axis=0), 0.0)
     floating = (np.min(world[:, :, 1], axis=0) - ground_height)[grounded]
     sliding = []
     for side in range(2):
-        stable = contacts[side, 1:] & contacts[side, :-1]
         delta = np.linalg.norm(np.diff(world[side][:, (0, 2)], axis=0), axis=1) * fps
-        sliding.extend(delta[stable])
+        sliding.extend(delta[held[side, 1:]])
     sliding = np.asarray(sliding, dtype=np.float64)
     velocity = np.linalg.norm(np.diff(root, axis=0), axis=1) * fps
     acceleration = np.linalg.norm(np.diff(root, n=2, axis=0), axis=1) * fps * fps
@@ -361,27 +384,35 @@ def solve_ground_motion(
         fps,
         grounded,
     )
+    held = _held_feet(sole_tracks, contacts, camera, camera_available, body_height, fps)
     root = _least_squares_root(
         sole_tracks,
         contacts,
+        held,
         camera,
         camera_available,
         ground_height,
         motion_start,
         settings["resolved"],
     )
-    baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, grounded, ground_height, body_height, fps)
-    candidate_metrics = _motion_metrics(root, sole_tracks, contacts, grounded, ground_height, body_height, fps)
-    decision = _accept_candidate(
-        ground_motion_preset,
-        baseline_metrics,
-        candidate_metrics,
-        root,
-        body_height,
-        motion_start,
-    )
+    baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, held, grounded, ground_height, body_height, fps)
+    for horizontal in ("solved", "rejected"):  # an impossible horizontal path must not cost the feet their floor
+        if horizontal == "rejected":
+            root = root * (0.0, 1.0, 0.0)
+        candidate_metrics = _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, body_height, fps)
+        decision = _accept_candidate(
+            ground_motion_preset,
+            baseline_metrics,
+            candidate_metrics,
+            root,
+            body_height,
+            motion_start,
+        )
+        if decision["accepted"]:
+            break
     report.update({
         "status": "accepted" if decision["accepted"] else "rolled_back",
+        "horizontal_root": horizontal,
         "person_index": int(person_index),
         "fps": fps,
         "body_height_m": body_height,
