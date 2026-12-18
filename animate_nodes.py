@@ -18,6 +18,7 @@ from .mhr_binding.adapters import load_pixal3d_mesh
 from .mhr_binding.arm_weight_blend import blend_arm_weights
 from .mhr_binding.bridge import bridge_t_pose_to_motion
 from .mhr_binding.contact_ik import apply_contact_ik
+from .mhr_binding.correspondence import align_generated_mesh_to_mhr
 from .mhr_binding.export import build_animated_glb
 from .mhr_binding.eyelid_rims import relax_eyelids
 from .mhr_binding.grounding import GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
@@ -27,6 +28,7 @@ from .mhr_binding.level_pose import level_pose_to_gravity
 from .mhr_binding.neck_weight_blend import blend_neck_weights
 from .mhr_binding.pipeline import bind_generated_mesh
 from .mhr_binding.reconstructed_hand_rig import apply_reconstructed_hand_rig, compute_reconstructed_hand_rig
+from .mhr_binding.rest_arm_fit import fit_rest_arms
 from .mhr_binding.skinning import load_skinned_mesh_frame
 from .mhr_binding.validation import validate_bound_glb, validate_texture_preservation
 
@@ -109,6 +111,31 @@ class MeRiTA_LevelPoseToGravity(io.ComfyNode):
         comfy.model_management.load_model_gpu(sam3d_body_model)
         leveled, report = level_pose_to_gravity(sam3d_body_model.model, pose_data, 0, reference)
         return io.NodeOutput(leveled, json.dumps(report))
+
+
+class MeRiTA_FitRestArms(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MeRiTA_FitRestArms", display_name="Fit Rest Pose Arms",
+            description="Lay the arms of the rest pose along the character's own arms. The front view does not show how far a forearm points forward.",
+            category=CATEGORY,
+            inputs=[io.File3DGLB.Input("character_glb"), SAM3DBodyModel.Input("sam3d_body_model"),
+                    MHRPoseData.Input("rest_pose_data", tooltip="Pose fitted to the character's front view.")],
+            outputs=[MHRPoseData.Output("rest_pose_data"), io.String.Output("report")],
+        )
+
+    @classmethod
+    def execute(cls, character_glb, sam3d_body_model, rest_pose_data):
+        with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
+            character_path, source_path = Path(directory, "character.glb"), Path(directory, "mhr_rest.glb")
+            character_glb.save_to(str(character_path))
+            source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, camera_translation="off"))
+            mesh, source = load_pixal3d_mesh(character_path), load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
+        aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z")
+        parents = Rig.from_pose_data(rest_pose_data, sam3d_body_model).parents
+        fitted, report = fit_rest_arms(rest_pose_data, aligned.vertices, mesh.faces, source.posed_vertices, source.joint_indices, source.weights, parents)
+        return io.NodeOutput(fitted, json.dumps(report))
 
 
 class MeRiTA_TPoseBridge(io.ComfyNode):
@@ -258,5 +285,5 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), report)
 
 
-ANIMATE_NODES = [MeRiTA_LoadCharacter, MeRiTA_LevelPoseToGravity, MeRiTA_TPoseBridge, MeRiTA_GroundMotion, MeRiTA_BindCharacter,
-                 MeRiTA_FinishCharacter]
+ANIMATE_NODES = [MeRiTA_LoadCharacter, MeRiTA_LevelPoseToGravity, MeRiTA_FitRestArms, MeRiTA_TPoseBridge, MeRiTA_GroundMotion,
+                 MeRiTA_BindCharacter, MeRiTA_FinishCharacter]

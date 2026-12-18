@@ -1,8 +1,8 @@
 {
- "id": "696c38d0-6f4a-4fb9-9107-4e870c0b9799",
+ "id": "47323f7f-edd6-48b3-b464-e7afd91ac1e8",
  "revision": 0,
- "last_node_id": 60,
- "last_link_id": 101,
+ "last_node_id": 61,
+ "last_link_id": 104,
  "nodes": [
   {
    "id": 1,
@@ -5832,7 +5832,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      96
+      91,
+      99
      ]
     },
     {
@@ -6047,8 +6048,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      95,
-      100
+      98,
+      103
      ]
     },
     {
@@ -6143,8 +6144,9 @@
       83,
       85,
       89,
-      91,
-      97
+      92,
+      94,
+      100
      ]
     }
    ],
@@ -6423,8 +6425,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      92,
-      98
+      93
      ]
     }
    ],
@@ -6459,8 +6460,8 @@
    "id": 51,
    "type": "SAM3DBody_Predict",
    "pos": [
-    920,
-    1168
+    540,
+    1822
    ],
    "size": [
     340,
@@ -6623,7 +6624,7 @@
    "type": "SAM3DBodyMod_ApplyShape",
    "pos": [
     920,
-    1394
+    1168
    ],
    "size": [
     340,
@@ -6809,14 +6810,14 @@
    "type": "SAM3DBody_Smooth",
    "pos": [
     920,
-    1648
+    1422
    ],
    "size": [
     340,
     130
    ],
    "flags": {},
-   "order": 54,
+   "order": 55,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -6945,15 +6946,15 @@
    "id": 54,
    "type": "MeRiTA_LevelPoseToGravity",
    "pos": [
-    1300,
-    1168
+    920,
+    1612
    ],
    "size": [
     340,
     78
    ],
    "flags": {},
-   "order": 55,
+   "order": 56,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -7021,7 +7022,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      93
+      96
      ]
     },
     {
@@ -7054,17 +7055,121 @@
   },
   {
    "id": 55,
+   "type": "MeRiTA_FitRestArms",
+   "pos": [
+    920,
+    1750
+   ],
+   "size": [
+    340,
+    66
+   ],
+   "flags": {},
+   "order": 54,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "character_glb",
+     "locked": null,
+     "name": "character_glb",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FILE_3D_GLB",
+     "pos": null,
+     "link": 91
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sam3d_body_model",
+     "locked": null,
+     "name": "sam3d_body_model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "SAM3D_BODY_MODEL",
+     "pos": null,
+     "link": 92
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rest_pose_data",
+     "locked": null,
+     "name": "rest_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "link": 93
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rest_pose_data",
+     "locked": null,
+     "name": "rest_pose_data",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MHR_POSE_DATA",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      95,
+      101
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "report",
+     "locked": null,
+     "name": "report",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "MeRiTA_FitRestArms",
+   "properties": {
+    "Node name for S&R": "MeRiTA_FitRestArms"
+   }
+  },
+  {
+   "id": 56,
    "type": "MeRiTA_TPoseBridge",
    "pos": [
     1300,
-    1306
+    1168
    ],
    "size": [
     340,
     122
    ],
    "flags": {},
-   "order": 56,
+   "order": 57,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -7081,7 +7186,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 91
+     "link": 94
     },
     {
      "color_off": null,
@@ -7096,7 +7201,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 92
+     "link": 95
     },
     {
      "color_off": null,
@@ -7111,7 +7216,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 93
+     "link": 96
     },
     {
      "color_off": null,
@@ -7164,7 +7269,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      94
+      97
      ]
     }
    ],
@@ -7182,18 +7287,18 @@
    }
   },
   {
-   "id": 56,
+   "id": 57,
    "type": "MeRiTA_GroundMotion",
    "pos": [
     1300,
-    1488
+    1350
    ],
    "size": [
     340,
     78
    ],
    "flags": {},
-   "order": 57,
+   "order": 58,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -7210,7 +7315,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 94
+     "link": 97
     },
     {
      "color_off": null,
@@ -7225,7 +7330,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 95
+     "link": 98
     },
     {
      "color_off": null,
@@ -7261,7 +7366,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      99
+      102
      ]
     },
     {
@@ -7293,7 +7398,7 @@
    }
   },
   {
-   "id": 57,
+   "id": 58,
    "type": "MeRiTA_BindCharacter",
    "pos": [
     1740,
@@ -7304,7 +7409,7 @@
     106
    ],
    "flags": {},
-   "order": 58,
+   "order": 59,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -7321,7 +7426,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 96
+     "link": 99
     },
     {
      "color_off": null,
@@ -7336,7 +7441,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 97
+     "link": 100
     },
     {
      "color_off": null,
@@ -7351,7 +7456,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 98
+     "link": 101
     },
     {
      "color_off": null,
@@ -7366,7 +7471,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 99
+     "link": 102
     },
     {
      "color_off": null,
@@ -7381,7 +7486,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 100
+     "link": 103
     }
    ],
    "outputs": [
@@ -7400,7 +7505,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      101
+      104
      ]
     },
     {
@@ -7442,7 +7547,7 @@
    }
   },
   {
-   "id": 58,
+   "id": 59,
    "type": "MeRiTA_FinishCharacter",
    "pos": [
     1740,
@@ -7453,7 +7558,7 @@
     174
    ],
    "flags": {},
-   "order": 59,
+   "order": 60,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -7470,7 +7575,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 101
+     "link": 104
     },
     {
      "color_off": null,
@@ -7612,7 +7717,7 @@
    }
   },
   {
-   "id": 59,
+   "id": 60,
    "type": "MarkdownNote",
    "pos": [
     20,
@@ -7640,7 +7745,7 @@
    "bgcolor": "#653"
   },
   {
-   "id": 60,
+   "id": 61,
    "type": "MarkdownNote",
    "pos": [
     20,
@@ -8391,89 +8496,113 @@
   ],
   [
    91,
-   49,
+   46,
    0,
    55,
    0,
-   "SAM3D_BODY_MODEL"
+   "FILE_3D_GLB"
   ],
   [
    92,
-   50,
-   1,
+   49,
+   0,
    55,
    1,
-   "MHR_POSE_DATA"
+   "SAM3D_BODY_MODEL"
   ],
   [
    93,
-   54,
-   0,
+   50,
+   1,
    55,
    2,
    "MHR_POSE_DATA"
   ],
   [
    94,
+   49,
+   0,
+   56,
+   0,
+   "SAM3D_BODY_MODEL"
+  ],
+  [
+   95,
    55,
    0,
    56,
+   1,
+   "MHR_POSE_DATA"
+  ],
+  [
+   96,
+   54,
+   0,
+   56,
+   2,
+   "MHR_POSE_DATA"
+  ],
+  [
+   97,
+   56,
+   0,
+   57,
    0,
    "MHR_POSE_DATA"
   ],
   [
-   95,
+   98,
    48,
    2,
-   56,
+   57,
    1,
    "FLOAT"
   ],
   [
-   96,
+   99,
    46,
    0,
-   57,
+   58,
    0,
    "FILE_3D_GLB"
   ],
   [
-   97,
+   100,
    49,
    0,
-   57,
+   58,
    1,
    "SAM3D_BODY_MODEL"
   ],
   [
-   98,
-   50,
-   1,
-   57,
+   101,
+   55,
+   0,
+   58,
    2,
    "MHR_POSE_DATA"
   ],
   [
-   99,
-   56,
-   0,
+   102,
    57,
+   0,
+   58,
    3,
    "MHR_POSE_DATA"
   ],
   [
-   100,
+   103,
    48,
    2,
-   57,
+   58,
    4,
    "FLOAT"
   ],
   [
-   101,
-   57,
-   0,
+   104,
    58,
+   0,
+   59,
    0,
    "FILE_3D_GLB"
   ]
@@ -8571,7 +8700,7 @@
     520,
     1108,
     1140,
-    710
+    920
    ],
    "color": "#3f789e",
    "flags": {}

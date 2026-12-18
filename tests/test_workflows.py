@@ -78,3 +78,11 @@ def test_recipe_seeds_and_steps():
     assert (refine["resolution"], refine["steps"], refine["seed"]) == ("1536", 25, 0)
     assert (paint["resolution"], paint["steps"], paint["seed"], paint["guidance"]) == (2048, 25, 42, 2)
     assert nodes_of(graph, "Hi3DModelLoader")[0]["download_missing"] is False
+
+
+def test_bridge_and_binding_share_the_rest_pose_with_fitted_arms():
+    for name in NAMES[1:]:
+        graph = api(name)
+        bridge, bind = (nodes_of(graph, n)[0]["rest_pose_data"] for n in ("MeRiTA_TPoseBridge", "MeRiTA_BindCharacter"))
+        assert bridge == bind and graph[bind[0]]["class_type"] == "MeRiTA_FitRestArms"
+        assert nodes_of(graph, "MeRiTA_FitRestArms")[0]["character_glb"] == nodes_of(graph, "MeRiTA_BindCharacter")[0]["character_glb"]

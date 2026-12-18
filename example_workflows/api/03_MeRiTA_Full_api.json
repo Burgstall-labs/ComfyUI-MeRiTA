@@ -921,46 +921,7 @@
   }
  },
  "55": {
-  "class_type": "MeRiTA_TPoseBridge",
-  "inputs": {
-   "hold_frames": 12,
-   "bridge_frames": 24,
-   "sam3d_body_model": [
-    "49",
-    0
-   ],
-   "rest_pose_data": [
-    "50",
-    1
-   ],
-   "motion_pose_data": [
-    "54",
-    0
-   ]
-  },
-  "_meta": {
-   "title": "MeRiTA_TPoseBridge"
-  }
- },
- "56": {
-  "class_type": "MeRiTA_GroundMotion",
-  "inputs": {
-   "strength": "safe_auto",
-   "pose_data": [
-    "55",
-    0
-   ],
-   "fps": [
-    "48",
-    2
-   ]
-  },
-  "_meta": {
-   "title": "MeRiTA_GroundMotion"
-  }
- },
- "57": {
-  "class_type": "MeRiTA_BindCharacter",
+  "class_type": "MeRiTA_FitRestArms",
   "inputs": {
    "character_glb": [
     "46",
@@ -973,9 +934,68 @@
    "rest_pose_data": [
     "50",
     1
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_FitRestArms"
+  }
+ },
+ "56": {
+  "class_type": "MeRiTA_TPoseBridge",
+  "inputs": {
+   "hold_frames": 12,
+   "bridge_frames": 24,
+   "sam3d_body_model": [
+    "49",
+    0
+   ],
+   "rest_pose_data": [
+    "55",
+    0
    ],
    "motion_pose_data": [
+    "54",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_TPoseBridge"
+  }
+ },
+ "57": {
+  "class_type": "MeRiTA_GroundMotion",
+  "inputs": {
+   "strength": "safe_auto",
+   "pose_data": [
     "56",
+    0
+   ],
+   "fps": [
+    "48",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_GroundMotion"
+  }
+ },
+ "58": {
+  "class_type": "MeRiTA_BindCharacter",
+  "inputs": {
+   "character_glb": [
+    "46",
+    0
+   ],
+   "sam3d_body_model": [
+    "49",
+    0
+   ],
+   "rest_pose_data": [
+    "55",
+    0
+   ],
+   "motion_pose_data": [
+    "57",
     0
    ],
    "fps": [
@@ -987,7 +1007,7 @@
    "title": "MeRiTA_BindCharacter"
   }
  },
- "58": {
+ "59": {
   "class_type": "MeRiTA_FinishCharacter",
   "inputs": {
    "contact_ik": true,
@@ -996,7 +1016,7 @@
    "eyelid_relax": true,
    "filename_prefix": "merita/animated",
    "animated_glb": [
-    "57",
+    "58",
     0
    ]
   },
