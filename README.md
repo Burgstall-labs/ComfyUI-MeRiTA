@@ -85,7 +85,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 - Feet can leave the floor by a few centimetres in deep bends (measured: 4 to 6 cm in a squat), because body height is estimated from one camera.
 - Arm joints can lie outside the arm surface (measured: up to 6 cm at a wrist). The delivered animation is not affected, but it matters if you retarget or repose the skeleton.
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
-- Repeating a run gives the same motion to about a millimetre, not the same bytes.
+- Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.
 
 Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 12. Most of Animate is CPU work.
 
