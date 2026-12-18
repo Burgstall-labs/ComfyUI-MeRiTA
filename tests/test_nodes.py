@@ -1,0 +1,66 @@
+from io import BytesIO
+import json
+from types import SimpleNamespace
+import sys
+
+import numpy as np
+import pytest
+import torch
+
+
+def test_hi3d_direct_pass_uses_the_unmodified_handle(merita, monkeypatch):
+    from comfy_api.latest import Types
+    calls = {}
+
+    class Pipeline:
+        def _adaptive_voxelize(self, mesh, resolution, budget):
+            calls["voxelize"] = (resolution, budget)
+            return "coords"
+
+        def refine_voxels(self, image, coords, structure, resolution, num_inference_steps, seed):
+            calls["refine"] = (image.mode, image.getpixel((0, 0)), coords, structure, resolution, num_inference_steps, seed)
+            return SimpleNamespace(mesh=SimpleNamespace(vertices=np.zeros((3, 3)), faces=np.array([[0, 1, 2]])))
+
+        def __call__(self, *_, **__):
+            raise AssertionError("the 512/1024/1536 ladder must not run")
+
+    class Handle:
+        pipeline = Pipeline()
+
+        def _load(self, progress, device):
+            return self.pipeline
+
+        def refine(self, image, mesh, resolution, steps, seed):
+            pipeline = self._load(None, None)
+            pipeline.progress_callback = "seen"
+            return pipeline(image, mesh, resolution=resolution, num_inference_steps=steps, seed=seed).mesh, {"status": "succeeded"}
+
+    for name, attributes in {"sparc3d": {}, "sparc3d.pipelines": {}, "sparc3d.sparcubes": {},
+                             "sparc3d.pipelines.sparc3d_pipeline": {"OUTPUT_RESOLUTIONS": (512, 1024, 1536), "STRUCTURE_RESOLUTIONS": (64, 128, 192), "PASS_BUDGETS": (1, 2, 3)},
+                             "sparc3d.sparcubes.postprocess": {"validate_mesh": lambda mesh: mesh}}.items():
+        monkeypatch.setitem(sys.modules, name, SimpleNamespace(**attributes))
+    handle = Handle()
+    mesh = Types.MESH(vertices=torch.rand(1, 3, 3), faces=torch.tensor([[[0, 1, 2]]]))
+    background = torch.ones(1, 4, 4)
+    _, report = merita.generate_nodes.MeRiTA_Hi3DDirectRefine.execute(handle, torch.ones(1, 4, 4, 3), background, mesh, "1536", 25, 0).result
+    assert calls == {"voxelize": (192, 3), "refine": ("RGBA", (255, 255, 255, 0), "coords", 192, 1536, 25, 0)}
+    assert json.loads(report)["passes"] == "direct"
+    assert handle.pipeline.progress_callback == "seen" and "_load" not in vars(handle)
+
+
+@pytest.mark.parametrize("landmarker, reason", [(True, "mediapipe is not usable"), (False, "face_landmarker.task is missing")])
+def test_missing_eyelid_dependencies_are_reported_as_skipped(merita, folders, monkeypatch, caplog, landmarker, reason):
+    from comfy_api.latest import Types
+    from rig_fixture import _write
+    nodes = merita.animate_nodes
+    monkeypatch.setitem(sys.modules, "mediapipe", None)
+    monkeypatch.setattr(nodes, "FACE_LANDMARKER", str(folders / "face.task"))
+    if landmarker:
+        (folders / "face.task").write_bytes(b"")
+    _write(folders / "rig.glb", .03, textured=True)
+    source = (folders / "rig.glb").read_bytes()
+    _, report = nodes.MeRiTA_FinishCharacter.execute(Types.File3D(BytesIO(source), file_format="glb"), False, False, False, True, "merita/clip").result
+    assert json.loads(report)["eyelid_relax"]["status"] == "skipped" and reason in json.loads(report)["eyelid_relax"]["reason"]
+    assert reason in caplog.text
+    assert (folders / "output/merita/clip_00001_.glb").read_bytes() == source
+    assert json.loads((folders / "output/merita/clip_00001_.json").read_text()) == json.loads(report)
