@@ -101,7 +101,7 @@ def animate(character):
         "ground": ("MeRiTA_GroundMotion", {"pose_data": ["bridge", 0], "fps": ["frames", 2], "strength": "safe_auto"}, None, "motion"),
         "bind": ("MeRiTA_BindCharacter", {"character_glb": [character, 0], "sam3d_body_model": ["body", 0], "rest_pose_data": ["rest_arms", 0],
                                           "motion_pose_data": ["ground", 0], "fps": ["frames", 2]}, None, "rig"),
-        "finish": ("MeRiTA_FinishCharacter", {"animated_glb": ["bind", 0], "contact_ik": True, "neck_blend": True, "hem_fix": True, "eyelid_relax": True,
+        "finish": ("MeRiTA_FinishCharacter", {"animated_glb": ["bind", 0], "contact_ik": True, "neck_blend": True, "hem_fix": True, "arm_clearance": True, "eyelid_relax": True,
                                               "filename_prefix": "merita/animated"}, "RESULT: animated GLB", "rig"),
     }
 

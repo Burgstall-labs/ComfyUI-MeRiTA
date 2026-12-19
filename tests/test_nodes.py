@@ -64,7 +64,7 @@ def test_missing_eyelid_dependencies_are_reported_as_skipped(merita, folders, mo
         (folders / "face.task").write_bytes(b"")
     _write(folders / "rig.glb", .03, textured=True)
     source = (folders / "rig.glb").read_bytes()
-    _, report = nodes.MeRiTA_FinishCharacter.execute(Types.File3D(BytesIO(source), file_format="glb"), False, False, False, True, "merita/clip").result
+    _, report = nodes.MeRiTA_FinishCharacter.execute(Types.File3D(BytesIO(source), file_format="glb"), False, False, False, False, True, "merita/clip").result
     assert json.loads(report)["eyelid_relax"]["status"] == "skipped" and reason in json.loads(report)["eyelid_relax"]["reason"]
     assert reason in caplog.text
     assert (folders / "output/merita/clip_00001_.glb").read_bytes() == source

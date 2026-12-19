@@ -7555,7 +7555,7 @@
    ],
    "size": [
     340,
-    174
+    198
    ],
    "flags": {},
    "order": 60,
@@ -7625,6 +7625,23 @@
      "type": "BOOLEAN",
      "widget": {
       "name": "hem_fix"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "arm_clearance",
+     "locked": null,
+     "name": "arm_clearance",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "arm_clearance"
      },
      "link": null
     },
@@ -7706,12 +7723,14 @@
     true,
     true,
     true,
+    true,
     "merita/animated"
    ],
    "widgets_values_named": {
     "contact_ik": true,
     "neck_blend": true,
     "hem_fix": true,
+    "arm_clearance": true,
     "eyelid_relax": true,
     "filename_prefix": "merita/animated"
    }

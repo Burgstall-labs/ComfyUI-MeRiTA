@@ -15,6 +15,7 @@ import torch
 
 from .character_folder import MANIFEST, read_character
 from .mhr_binding.adapters import load_pixal3d_mesh
+from .mhr_binding.arm_clearance import apply_arm_clearance
 from .mhr_binding.arm_weight_blend import blend_arm_weights
 from .mhr_binding.bridge import bridge_t_pose_to_motion
 from .mhr_binding.contact_ik import apply_contact_ik
@@ -24,7 +25,7 @@ from .mhr_binding.eyelid_rims import relax_eyelids
 from .mhr_binding.grounding import GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
 from .mhr_binding.hand_stabilization import stabilize_hand_motion
 from .mhr_binding.hem_weight_fix import fix_hem_weights
-from .mhr_binding.level_pose import level_pose_to_gravity
+from .mhr_binding.level_pose import level_pose_to_gravity, use_rest_proportions
 from .mhr_binding.neck_weight_blend import blend_neck_weights
 from .mhr_binding.pipeline import bind_generated_mesh
 from .mhr_binding.reconstructed_hand_rig import apply_reconstructed_hand_rig, compute_reconstructed_hand_rig
@@ -143,7 +144,7 @@ class MeRiTA_TPoseBridge(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MeRiTA_TPoseBridge", display_name="Bridge Rest Pose to Motion",
-            description="Start the clip from the character's own pose and move smoothly into the first video frame.",
+            description="Give the motion the character's own bone lengths, start the clip from its own pose and move smoothly into the first video frame.",
             category=CATEGORY,
             inputs=[SAM3DBodyModel.Input("sam3d_body_model"), MHRPoseData.Input("rest_pose_data"), MHRPoseData.Input("motion_pose_data"),
                     io.Int.Input("hold_frames", default=12, min=1, max=240, tooltip="Video frames the rest pose is held."),
@@ -153,6 +154,8 @@ class MeRiTA_TPoseBridge(io.ComfyNode):
 
     @classmethod
     def execute(cls, sam3d_body_model, rest_pose_data, motion_pose_data, hold_frames, bridge_frames):
+        comfy.model_management.load_model_gpu(sam3d_body_model)
+        motion_pose_data = use_rest_proportions(sam3d_body_model.model, motion_pose_data, rest_pose_data, 0)
         rig = Rig.from_pose_data(rest_pose_data, sam3d_body_model)
         bridged, _ = bridge_t_pose_to_motion(rest_pose_data, motion_pose_data, rig.parents, hold_frames=hold_frames,
                                              bridge_frames=bridge_frames, easing="smootherstep", person_index=0)
@@ -238,12 +241,13 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MeRiTA_FinishCharacter", display_name="Finish and Save Animation",
-            description="Plant the feet, smooth the neck and shirt hem weights, relax eyelid rims, then save the animated GLB and a report.",
+            description="Plant the feet, smooth the neck and shirt hem weights, keep the arms out of the body, relax eyelid rims, then save the animated GLB and a report.",
             category=CATEGORY,
             inputs=[io.File3DGLB.Input("animated_glb"),
                     io.Boolean.Input("contact_ik", default=True, tooltip="Plant the feet on the floor."),
                     io.Boolean.Input("neck_blend", default=True, tooltip="Smooth the weight seam between spine and head."),
                     io.Boolean.Input("hem_fix", default=True, tooltip="Keep an untucked shirt hem from following a raised thigh."),
+                    io.Boolean.Input("arm_clearance", default=True, tooltip="Turn the arms out where they would sink into the character's body."),
                     io.Boolean.Input("eyelid_relax", default=True,
                                      tooltip="Needs the mediapipe package and models/mediapipe/face_landmarker.task; skipped with a warning without them."),
                     io.String.Input("filename_prefix", default="merita/animated")],
@@ -252,7 +256,7 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, animated_glb, contact_ik, neck_blend, hem_fix, eyelid_relax, filename_prefix):
+    def execute(cls, animated_glb, contact_ik, neck_blend, hem_fix, arm_clearance, eyelid_relax, filename_prefix):
         data, metrics = animated_glb.get_bytes(), {}
         if contact_ik:
             data, metrics["contact_ik"] = apply_contact_ik(data)
@@ -265,6 +269,10 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
             if hem_fix:
                 metrics["hem_fix"] = fix_hem_weights(current, Path(directory, "hem.glb"))
                 current = Path(directory, "hem.glb")
+            if arm_clearance:
+                data, metrics["arm_clearance"] = apply_arm_clearance(current.read_bytes(), comfy.model_management.throw_exception_if_processing_interrupted)
+                current = Path(directory, "arms.glb")
+                current.write_bytes(data)
             if eyelid_relax:
                 if not os.path.isfile(FACE_LANDMARKER):
                     metrics["eyelid_relax"] = {"status": "skipped", "reason": "models/mediapipe/face_landmarker.task is missing"}

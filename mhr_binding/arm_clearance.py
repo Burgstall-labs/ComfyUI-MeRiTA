@@ -1,0 +1,297 @@
+"""Keep the arms out of the character's own body in a bound, animated MHR GLB (CPU, numpy and scipy).
+
+The motion copies the joint angles of the person in the video. On a wider body the same angles push the elbows into
+the flanks, and only the bound GLB holds the character's real surface. Per arm and frame this solves a small
+correction, a turn of the shoulder joint (3 angles in the clavicle's frame) and a change of the elbow bend (1 angle),
+over all frames together:
+
+    mean over arm points of (depth inside the body + margin)^2     keep the arm out
+    + LAMBDA |x|^2 + KAPPA |wrist moved|^2                         change little, leave the hand where it was
+    + TOUCH and PIN terms                                          a hand that touched the body still touches it there
+    + MU |x' |^2 + NU |x''|^2                                      no jitter, soft start and end
+
+Only the rotation channels of the two shoulders and elbows are rewritten, and only where an arm needs it.
+The mesh can be a double-walled shell, so normals cannot tell inside from outside. The bind mesh is voxelised, the
+outside is flood-filled, and the solid without the arms is read through inverse skinning.
+"""
+import json
+import struct
+
+import numpy as np
+from scipy import ndimage
+from scipy.linalg import solveh_banded
+from scipy.sparse import diags, identity
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
+
+from .arm_weight_blend import _subtree
+from .contact_ik import _tracks
+from .glb import read_accessor, read_glb_bytes
+from .neck_weight_blend import _rows
+
+# MHR skin indices. Skin indices from 127 on are the finger joints fitted to the character's own hands.
+ARMS = {"left": dict(clavicle=38, shoulder=39, elbow=40, twist=41, wrist=42), "right": dict(clavicle=74, shoulder=75, elbow=76, twist=77, wrist=78)}
+MHR_JOINTS = 127
+VOXEL = .004
+UPPER, LOWER, HAND = range(3)
+UPPER_FROM = .45  # share of the upper arm next to the shoulder that is never tested: the armpit always touches
+ARM_POINTS, BODY_POINTS = 150, 20000  # sample points per arm part, and of the body surface used to find the way back to the bind pose
+MARGIN = (.004, .004, 0.)  # upper arm, forearm, hand
+SOFT_ARMPIT = .03  # allowed overlap of flesh and sleeve next to the armpit, falling to 0 at the elbow
+CONTACT, TOUCH, PIN = .01, .3, 4.  # a hand closer than CONTACT counts as touching
+LAMBDA, KAPPA, MU, NU = 1., .002, 6., 60.  # MU and NU for 24 fps; depths in the cost are in centimetres, angles in radians
+WEIGHT = np.array([1., 1., 1., 1.5])
+MAX_TURN, MAX_STEP, MAX_ITERATIONS = 1., .2, 30
+CM = 100.
+
+
+def _world(local_t, local_r, parent):
+    """World rotation matrices and positions of every node at every keyframe."""
+    count, nodes = local_t.shape[:2]
+    rot, pos, done = np.zeros((count, nodes, 3, 3)), np.zeros((count, nodes, 3)), np.zeros(nodes, bool)
+
+    def visit(i):
+        if done[i]:
+            return
+        r, p = Rotation.from_quat(local_r[:, i]).as_matrix(), parent[i]
+        if p < 0:
+            rot[:, i], pos[:, i] = r, local_t[:, i]
+        else:
+            visit(p)
+            rot[:, i] = rot[:, p] @ r
+            pos[:, i] = pos[:, p] + np.einsum("fij,fj->fi", rot[:, p], local_t[:, i])
+        done[i] = True
+
+    for i in range(nodes):
+        visit(i)
+    return rot, pos
+
+
+def _signed_distance(mask, voxel):
+    d = ndimage.distance_transform_edt(~mask) - ndimage.distance_transform_edt(mask)
+    return ndimage.gaussian_filter((d - np.sign(d) * .5) * voxel, .7).astype(np.float32)
+
+
+class _Body:
+    """Signed distance (negative inside) to the bind-pose body without its arms, and which vertices lie on the outer wall.
+
+    Needs triangles no larger than about two voxels, which generated characters have by far; larger ones leave holes."""
+
+    def __init__(self, vertices, faces, arm_weight, voxel=VOXEL):
+        corners, weights = vertices[faces], arm_weight[faces]
+        pairs = ((0, 1), (1, 2), (2, 0))
+        points = np.concatenate([vertices, corners.mean(1)] + [corners[:, p].mean(1) for p in pairs])
+        arm = np.concatenate([arm_weight, weights.mean(1)] + [weights[:, p].mean(1) for p in pairs])
+        self.low, self.voxel = points.min(0) - 6 * voxel, voxel
+        shape = np.ceil((points.max(0) + 6 * voxel - self.low) / voxel).astype(int)
+        cells = np.ravel_multi_index(np.floor((points - self.low) / voxel).astype(int).T, shape)
+        count = np.bincount(cells, minlength=shape.prod())
+        shell = (count > 0).reshape(shape)
+        arm_share = (np.bincount(cells, arm, minlength=shape.prod()) / np.maximum(count, 1)).reshape(shape)
+        labels, _ = ndimage.label(~ndimage.binary_dilation(shell))
+        solid = ndimage.binary_erosion(labels != labels[0, 0, 0]) | shell
+        nearest = ndimage.distance_transform_edt(~shell, return_distances=False, return_indices=True)
+        body = solid & (arm_share[tuple(nearest)] < .5)
+        self.outer = self._sample(_signed_distance(solid, voxel), vertices) > -.003
+        self.distance = _signed_distance(body, voxel)
+        self.gradient = np.gradient(self.distance, voxel)
+
+    def _sample(self, grid, points):
+        return ndimage.map_coordinates(grid, ((points - self.low) / self.voxel - .5).T, order=1, mode="nearest")
+
+    def __call__(self, points):
+        return self._sample(self.distance, points), np.stack([self._sample(g, points) for g in self.gradient], 1)
+
+
+class _Character:
+    def __init__(self, data):
+        document, binary = read_glb_bytes(data)
+        prim = document["meshes"][0]["primitives"][0]
+        a = prim["attributes"]
+        vertices = read_accessor(document, binary, a["POSITION"]).astype(np.float64)
+        faces = read_accessor(document, binary, prim["indices"]).astype(np.int64).reshape(-1, 3)
+        joints, weights = _rows(document, binary, a)
+        weights = weights / weights.sum(1, keepdims=True)
+        skin = document["skins"][0]
+        self.nodes = skin["joints"]
+        slot = {n: j for j, n in enumerate(self.nodes)}
+        up = {c: i for i, n in enumerate(document["nodes"]) for c in n.get("children", [])}
+        parents = [slot.get(up.get(n), -1) for n in self.nodes]
+        self.ibm = read_accessor(document, binary, skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1).astype(np.float64)
+        bind = np.linalg.inv(self.ibm)[:, :3, 3]
+
+        def share(slots):
+            return (weights * np.isin(joints, list(slots))).sum(1)
+
+        arm = {s: share(_subtree(parents, c["shoulder"])) for s, c in ARMS.items()}
+        self.body = _Body(vertices, faces, sum(arm.values()))
+        random = np.random.default_rng(0)
+        self.points = {}
+        for side, c in ARMS.items():
+            fitted_fingers = [j for j in _subtree(parents, c["twist"]) if j >= MHR_JOINTS]
+            lower, hand = share(_subtree(parents, c["elbow"])), share(set(_subtree(parents, c["wrist"])) | set(fitted_fingers))
+            bone = bind[c["elbow"]] - bind[c["shoulder"]]
+            along = (vertices - bind[c["shoulder"]]) @ bone / (bone @ bone)
+            part = np.full(len(vertices), -1)
+            part[(arm[side] > .9) & (lower < .5) & (along > UPPER_FROM)] = UPPER
+            part[(lower >= .5) & (hand < .5)] = LOWER
+            part[hand >= .5] = HAND
+            part[~self.body.outer] = -1
+            pick = np.concatenate([random.permutation(np.flatnonzero(part == k))[:ARM_POINTS] for k in (UPPER, LOWER, HAND)])
+            soft = SOFT_ARMPIT * (1 - np.clip(along[pick], UPPER_FROM, 1)) / (1 - UPPER_FROM)
+            self.points[side] = (self._bind(vertices, joints, weights, pick), part[pick], np.array(MARGIN)[part[pick]] - np.where(part[pick] == UPPER, soft, 0))
+        surface = np.flatnonzero(sum(arm.values()) < .05)
+        self.surface = self._bind(vertices, joints, weights, surface[::max(1, len(surface) // BODY_POINTS)])
+
+    @staticmethod
+    def _bind(vertices, joints, weights, index):
+        return vertices[index], joints[index], weights[index]
+
+    def pose(self, skin_matrices, rows):
+        vertices, joints, weights = rows
+        blend = np.einsum("nk,nkij->nij", weights, skin_matrices[joints])
+        return np.einsum("nij,nj->ni", blend[:, :, :3], vertices) + blend[:, :, 3], blend
+
+
+class _Arm:
+    """One arm in one frame: joint positions, the frames the correction is written in and its sample points."""
+
+    def __init__(self, points, part, margin, shoulder, elbow, wrist, clavicle_rotation, hinge):
+        self.points, self.part, self.margin, self.lower = points, part, margin, part != UPPER
+        self.shoulder, self.elbow, self.wrist, self.clavicle, self.hinge = shoulder, elbow, wrist, clavicle_rotation, hinge
+        upper, fore = elbow - shoulder, wrist - elbow
+        flexion = np.arctan2(np.cross(upper, fore) @ hinge, upper @ fore)
+        self.bend_range = min(0., .03 - flexion), max(0., 2.6 - flexion)  # never bend the elbow backwards
+        self.touch = 0.
+
+    def place(self, x, points, lower):
+        """Points after the correction, and their derivative by it (n, 3, 4)."""
+        turn = self.clavicle @ Rotation.from_rotvec(x[:3]).as_matrix() @ self.clavicle.T
+        bend = Rotation.from_rotvec(x[3] * self.hinge).as_matrix()
+        bent = np.where(lower[:, None], self.elbow + (points - self.elbow) @ bend.T, points)
+        placed = self.shoulder + (bent - self.shoulder) @ turn.T
+        elbow = self.shoulder + turn @ (self.elbow - self.shoulder)
+        columns = [np.cross(self.clavicle[:, k], placed - self.shoulder) for k in range(3)]
+        columns.append(np.where(lower[:, None], np.cross(turn @ self.hinge, placed - elbow), 0.))
+        return placed, np.stack(columns, 2)
+
+    def remember_touch(self, depth, normal):
+        self.hand = self.part == HAND
+        if not self.hand.any():
+            return
+        nearest = np.flatnonzero(self.hand)[depth[self.hand].argmin()]
+        self.touch = float(np.clip((CONTACT - depth[nearest]) / CONTACT, 0, 1))
+        self.gap, self.normal = depth[self.hand] - min(0., depth[nearest]), normal[nearest]
+
+
+def _distance(body, tree, blend, points):
+    """Signed distance of posed points to the posed body and the outward direction there."""
+    near = blend[tree.query(points)[1]]
+    inverse = np.linalg.inv(near[:, :, :3])
+    d, gradient = body(np.einsum("nij,nj->ni", inverse, points - near[:, :, 3]))
+    normal = np.einsum("nji,nj->ni", inverse, gradient)
+    return d, normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+
+
+def _frame_terms(arm, x, body, frame):
+    """Cost, Gauss-Newton matrix, downhill direction and deepest point of one arm in one frame."""
+    p, jacobian = arm.place(x, arm.points, arm.lower)
+    d, normal = _distance(body, *frame, p)
+    if not x.any():
+        arm.remember_touch(d, normal)
+    H, g, cost = np.zeros((4, 4)), np.zeros(4), 0.
+
+    def add(J, residual, weight):  # residual falls by J dx
+        nonlocal H, g, cost
+        H, g, cost = H + weight * J.T @ J, g + weight * J.T @ residual, cost + weight * residual @ residual
+
+    inside = (arm.margin - d) * CM
+    hit = inside > 0
+    add(np.einsum("ni,nik->nk", normal[hit], jacobian[hit]) * CM, inside[hit], 1 / len(p))
+    wrist, J = arm.place(x, arm.wrist[None], np.ones(1, bool))
+    J, moved = J[0] * CM, (arm.wrist - wrist[0]) * CM
+    add(J, moved, KAPPA)
+    if arm.touch > 0:
+        slide = np.eye(3) - np.outer(arm.normal, arm.normal)
+        add(slide @ J, slide @ moved, KAPPA * PIN * arm.touch)
+        add(np.einsum("ni,nik->nk", normal[arm.hand], jacobian[arm.hand]) * CM, (arm.gap - d[arm.hand]) * CM, TOUCH * arm.touch / arm.hand.sum())
+    return cost, H, g, max(0., -float(d.min()))
+
+
+def _solve(arms, body, frames, fps, check):
+    """Corrections (frames, 4) for one arm."""
+    n = len(arms)
+    first, second = diags([-1., 1.], [0, 1], (max(n - 1, 0), n)), diags([1., -2., 1.], [0, 1, 2], (max(n - 2, 0), n))
+    smooth = (MU * (fps / 24) ** 2 * first.T @ first + NU * (fps / 24) ** 4 * second.T @ second + LAMBDA * identity(n)).tocsr()
+    low, high = np.full((n, 4), -MAX_TURN), np.full((n, 4), MAX_TURN)
+    low[:, 3], high[:, 3] = np.array([a.bend_range for a in arms]).T
+    x, best, damping, deepest = np.zeros((n, 4)), None, 1., None
+    for _ in range(MAX_ITERATIONS):
+        check()
+        terms = [_frame_terms(arm, x[f], body, frames[f]) for f, arm in enumerate(arms)]
+        pull = smooth @ x * WEIGHT
+        total = sum(t[0] for t in terms) + (x * pull).sum()
+        deepest = deepest or [max(t[3] for t in terms)] * 2
+        if deepest[0] == 0 and not any(t[2].any() for t in terms):
+            break
+        if best is None or total <= best[0] * 1.0001:
+            best, damping, deepest[1] = (total, x, terms, pull), max(damping / 2, 1e-3), max(t[3] for t in terms)
+        else:  # worse: go back and damp more
+            damping *= 4
+            if damping > 1e4:
+                break
+        _, x, terms, pull = best
+        band = np.zeros((9, 4 * n))  # lower bands: 3 inside a frame, 4 and 8 to the next two frames
+        for f, (_, H, _, _) in enumerate(terms):
+            for row in range(4):
+                for col in range(row + 1):
+                    band[row - col, 4 * f + col] = H[row, col]
+        for k, offset in ((0, 0), (1, 4), (2, 8)):
+            band[offset, :4 * (n - k)] += (smooth.diagonal(k)[:, None] * WEIGHT).ravel()
+        band[0] += damping
+        step = solveh_banded(band, (np.stack([t[2] for t in terms]) - pull).ravel(), lower=True).reshape(n, 4)
+        if np.abs(step).max() < 2e-3:
+            break
+        x = np.clip(x + np.clip(step, -MAX_STEP, MAX_STEP), low, high)
+    return (best[1] if best else x), deepest
+
+
+def apply_arm_clearance(data, check=lambda: None):
+    """Return (new GLB bytes, report) for an animated MHR GLB given as bytes. ``check`` is called now and then and may raise to cancel."""
+    character = _Character(data)
+    raw = bytearray(data)
+    n_json = struct.unpack("<I", raw[12:16])[0]
+    times, local_t, local_r, parent, channels = _tracks(raw, json.loads(raw[20:20 + n_json]), 20 + n_json + 8)
+    fps = 1 / float(np.median(np.diff(times)))
+    rot, pos = _world(local_t, local_r, parent)
+    frames, arms = [], {side: [] for side in ARMS}
+    for f in range(len(times)):
+        check()
+        world = np.concatenate([rot[f, character.nodes], pos[f, character.nodes, :, None]], 2)
+        skin = world @ character.ibm
+        surface, blend = character.pose(skin, character.surface)
+        frames.append((cKDTree(surface), blend))
+        for side, c in ARMS.items():
+            rows, part, margin = character.points[side]
+            shoulder, elbow, wrist = (world[c[k], :, 3] for k in ("shoulder", "elbow", "wrist"))
+            arms[side].append(_Arm(character.pose(skin, rows)[0], part, margin, shoulder, elbow, wrist, world[c["clavicle"], :, :3], world[c["shoulder"], :, 2]))
+    report = {}
+    for side, c in ARMS.items():
+        x, deepest = _solve(arms[side], character.body, frames, fps, check)
+        report[side] = {"corrected_frames": int((np.linalg.norm(x, axis=1) > np.radians(.5)).sum()),
+                        "max_shoulder_turn_deg": round(float(np.degrees(np.linalg.norm(x[:, :3], axis=1).max())), 1),
+                        "max_elbow_change_deg": round(float(np.degrees(np.abs(x[:, 3]).max())), 1),
+                        "deepest_point_mm": {"before": round(deepest[0] * 1000, 1), "after": round(deepest[1] * 1000, 1)}}
+        for joint, turn in (("shoulder", x[:, :3]), ("elbow", x[:, 3:] * [0., 0., 1.])):
+            changed = np.linalg.norm(turn, axis=1) > 1e-5
+            if not changed.any():
+                continue
+            node = character.nodes[c[joint]]
+            offset, count, components = channels[(node, "rotation")]
+            q = local_r[:, node].copy()
+            q[changed] = (Rotation.from_rotvec(turn[changed]) * Rotation.from_quat(q[changed])).as_quat()
+            for f in range(1, count):
+                if q[f] @ q[f - 1] < 0:
+                    q[f] = -q[f]
+            raw[offset:offset + 4 * count * components] = q.astype(np.float32).tobytes()
+    return bytes(raw), report

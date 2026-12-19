@@ -1013,6 +1013,7 @@
    "contact_ik": true,
    "neck_blend": true,
    "hem_fix": true,
+   "arm_clearance": true,
    "eyelid_relax": true,
    "filename_prefix": "merita/animated",
    "animated_glb": [
