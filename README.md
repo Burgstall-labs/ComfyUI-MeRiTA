@@ -89,6 +89,33 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 12. Most of Animate is CPU work.
 
+## Upstream projects and licences
+
+This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each one keeps its own licence, whatever licence this package has. Checked on 2026-12-19.
+
+| Project | Used for | Licence |
+|---|---|---|
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | running everything | GPL-3.0 |
+| [Pixal3D](https://github.com/TencentARC/Pixal3D) | first geometry from the sheet | MIT |
+| [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | shape decoder used by Pixal3D | MIT |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | background removal | MIT |
+| [DINOv3](https://github.com/facebookresearch/dinov3) | image features | DINOv3 License |
+| [NAF](https://github.com/valeoai/NAF) | feature upsampling | Apache-2.0 |
+| [Hi3D 1.0](https://github.com/hi3d-official/Hi3Dv1.0) | geometry refinement | Hi3D Open License 1.0: products must show "Powered by Hi3D 1.0" |
+| [Comfyui-Hi3d-T8](https://github.com/T8mars/Comfyui-Hi3d-T8) | Hi3D nodes | MIT for its own code |
+| [DINOv2](https://github.com/facebookresearch/dinov2), [CLIP](https://github.com/openai/CLIP) | encoders inside Hi3D | Apache-2.0, MIT |
+| [UltraTex](https://github.com/yiboz2001/UltraTex) | texture method, LoRA and decoder | MIT for the code; the weights build on FLUX.2 Klein |
+| [ComfyUI-UltraTex](https://github.com/visualbruno/ComfyUI-UltraTex), with [SLA](https://github.com/thu-ml/SLA) | UltraTex nodes | MIT, Apache-2.0 |
+| [FLUX.2 Klein base 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) | texture model | **FLUX Non-Commercial License** |
+| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | text encoder of FLUX.2 Klein | Apache-2.0 |
+| [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) | body pose from the video | SAM License, with use restrictions |
+| [MHR](https://github.com/facebookresearch/MHR) | body model and skeleton | Apache-2.0 |
+| [ComfyUI-SAM3D-BodyMod](https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod) | body shape nodes | Apache-2.0 |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) | optional eyelid fix | Apache-2.0 |
+| [trimesh](https://github.com/mikedh/trimesh), [rtree](https://github.com/Toblerity/rtree), [NumPy](https://github.com/numpy/numpy), [SciPy](https://github.com/scipy/scipy), [Pillow](https://github.com/python-pillow/Pillow) | Python libraries | MIT, MIT, BSD-3-Clause, BSD-3-Clause, MIT-CMU |
+
+FLUX.2 Klein, and the UltraTex weights made from it, are the non-commercial part. Only Generate and Full use them; Animate does not. Exact files, versions, checksums and open licence questions are in [DEPENDENCIES.md](DEPENDENCIES.md).
+
 ## Tests and workflow files
 
 ```
