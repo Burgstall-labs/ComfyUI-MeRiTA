@@ -89,6 +89,10 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 12. Most of Animate is CPU work.
 
+## Licence
+
+This package is free software under the **GNU AGPL-3.0-or-later** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). If those terms do not suit you, a separate **commercial licence** is available from [Burgstall Labs](https://github.com/Burgstall-labs). Either one covers only this package's own code. The models and projects below keep their own terms, so a commercial licence for MeRiTA does not make FLUX.2 Klein usable commercially.
+
 ## Upstream projects and licences
 
 This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each one keeps its own licence, whatever licence this package has. Checked on 2026-12-19.

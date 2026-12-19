@@ -6,7 +6,7 @@ Checked on 2026-12-18 from the public model cards and repositories. This is a su
 
 | What | Tested version | Licence | Needed by |
 |---|---|---|---|
-| This package | 0.1.0 | Apache-2.0 (proposal, **REVIEW**: it imports ComfyUI, which is GPL-3.0) | all |
+| This package | 0.1.0 | AGPL-3.0-or-later, or a separate commercial licence | all |
 | ComfyUI | 0.44.0, commit `fb2b26fd`, frontend 1.58.5 | GPL-3.0 | all |
 | Python / PyTorch | 3.12.3 / 2.9.1+cu130 | PSF / BSD-3-Clause | all |
 | [ComfyUI-SAM3D-BodyMod](https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod) | 0.2.0, `53574d7` | Apache-2.0 | Animate, Full |

@@ -3,7 +3,8 @@ name = "comfyui-merita"
 version = "0.1.0"
 description = "MeRiTA: mesh, rig, texturize, animate. One character sheet and one motion video to a rigged, animated GLB."
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = ["numpy", "Pillow", "scipy", "trimesh>=4.3,<5", "rtree"]
 
 [tool.comfy]
