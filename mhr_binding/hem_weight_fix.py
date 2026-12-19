@@ -76,7 +76,8 @@ def fix_hem_weights(src, dst):
     hip = np.mean([world[skin["joints"][h]][:3, 3] for h in HIPS], 0)
     leg_w = (W * np.isin(J, legs)).sum(1)
     rel_y = hold[:, 1] - hip[1]
-    torso = ((W * np.isin(J, arms)).sum(1) < .05) & (rel_y > BAND[0]) & (rel_y < BAND[1])
+    body = ((W * np.isin(J, arms)).sum(1) < .05) & (rel_y > BAND[0])
+    torso = body & (rel_y < BAND[1])
     centre = np.r_[np.median(hold[torso, 0]), hip[1], np.median(hold[torso, 2])]
     rel = hold - centre
     base = evaluate_glb_scene(load_glb_scene(src))[0]
@@ -93,9 +94,10 @@ def fix_hem_weights(src, dst):
     ring = np.r_[hem[-2:], hem, hem[:2]]
     hem = np.array([np.nanmedian(ring[i:i + 5]) for i in range(AZ_BINS)])
     az = ((np.degrees(np.arctan2(rel[:, 0], rel[:, 2])) + 180) // (360 / AZ_BINS)).astype(int) % AZ_BINS
-    # Leg weight is removed above the hem and ramps back to its original value RAMP below it.
+    # Leg weight is removed above the hem and ramps back to its original value RAMP below it. It reaches above BAND,
+    # so the whole shirt is included: stopping at BAND leaves a weight step that tears the waist in a squat.
     keep = np.clip((hem[az] - rel_y) / RAMP, 0, 1)
-    rows = np.flatnonzero(torso & (leg_w > 0) & (keep < 1))
+    rows = np.flatnonzero(body & (leg_w > 0) & (keep < 1))
     NJ, NW = J.copy(), W.copy()
     on_leg = np.isin(J[rows], legs)
     moved = (NW[rows] * on_leg).sum(1) * (1 - keep[rows])
