@@ -1,8 +1,8 @@
 {
- "id": "b30d944a-f879-4dce-bd16-695ee31592bd",
+ "id": "b7401ecc-08fe-4001-a823-e00d6d096a4c",
  "revision": 0,
  "last_node_id": 15,
- "last_link_id": 25,
+ "last_link_id": 26,
  "nodes": [
   {
    "id": 1,
@@ -55,7 +55,7 @@
      "slot_index": null,
      "links": [
       12,
-      20
+      21
      ]
     },
     {
@@ -73,7 +73,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      3
+      3,
+      15
      ]
     }
    ],
@@ -254,8 +255,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      19,
-      24
+      20,
+      25
      ]
     },
     {
@@ -351,8 +352,8 @@
       6,
       10,
       13,
-      15,
-      21
+      16,
+      22
      ]
     }
    ],
@@ -1228,7 +1229,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      17
+      18
      ]
     },
     {
@@ -1268,7 +1269,7 @@
    ],
    "size": [
     340,
-    66
+    86
    ],
    "flags": {},
    "order": 7,
@@ -1319,6 +1320,21 @@
      "type": "MHR_POSE_DATA",
      "pos": null,
      "link": 14
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "front",
+     "locked": null,
+     "name": "front",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 15
     }
    ],
    "outputs": [
@@ -1337,8 +1353,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      16,
-      22
+      17,
+      23
      ]
     },
     {
@@ -1392,7 +1408,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 15
+     "link": 16
     },
     {
      "color_off": null,
@@ -1407,7 +1423,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 16
+     "link": 17
     },
     {
      "color_off": null,
@@ -1422,7 +1438,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 17
+     "link": 18
     },
     {
      "color_off": null,
@@ -1475,7 +1491,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      18
+      19
      ]
     }
    ],
@@ -1521,7 +1537,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 18
+     "link": 19
     },
     {
      "color_off": null,
@@ -1536,7 +1552,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 19
+     "link": 20
     },
     {
      "color_off": null,
@@ -1572,7 +1588,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      23
+      24
      ]
     },
     {
@@ -1632,7 +1648,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 20
+     "link": 21
     },
     {
      "color_off": null,
@@ -1647,7 +1663,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 21
+     "link": 22
     },
     {
      "color_off": null,
@@ -1662,7 +1678,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 22
+     "link": 23
     },
     {
      "color_off": null,
@@ -1677,7 +1693,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 23
+     "link": 24
     },
     {
      "color_off": null,
@@ -1692,7 +1708,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 24
+     "link": 25
     }
    ],
    "outputs": [
@@ -1711,7 +1727,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      25
+      26
      ]
     },
     {
@@ -1781,7 +1797,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 25
+     "link": 26
     },
     {
      "color_off": null,
@@ -2085,6 +2101,14 @@
   ],
   [
    15,
+   1,
+   1,
+   10,
+   3,
+   "IMAGE"
+  ],
+  [
+   16,
    4,
    0,
    11,
@@ -2092,7 +2116,7 @@
    "SAM3D_BODY_MODEL"
   ],
   [
-   16,
+   17,
    10,
    0,
    11,
@@ -2100,7 +2124,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   17,
+   18,
    9,
    0,
    11,
@@ -2108,7 +2132,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   18,
+   19,
    11,
    0,
    12,
@@ -2116,7 +2140,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   19,
+   20,
    3,
    2,
    12,
@@ -2124,7 +2148,7 @@
    "FLOAT"
   ],
   [
-   20,
+   21,
    1,
    0,
    13,
@@ -2132,7 +2156,7 @@
    "FILE_3D_GLB"
   ],
   [
-   21,
+   22,
    4,
    0,
    13,
@@ -2140,7 +2164,7 @@
    "SAM3D_BODY_MODEL"
   ],
   [
-   22,
+   23,
    10,
    0,
    13,
@@ -2148,7 +2172,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   23,
+   24,
    12,
    0,
    13,
@@ -2156,7 +2180,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   24,
+   25,
    3,
    2,
    13,
@@ -2164,7 +2188,7 @@
    "FLOAT"
   ],
   [
-   25,
+   26,
    13,
    0,
    14,
@@ -2205,7 +2229,7 @@
     1720,
     0,
     380,
-    440
+    464
    ],
    "color": "#3f789e",
    "flags": {}

@@ -86,3 +86,4 @@ def test_bridge_and_binding_share_the_rest_pose_with_fitted_arms():
         bridge, bind = (nodes_of(graph, n)[0]["rest_pose_data"] for n in ("MeRiTA_TPoseBridge", "MeRiTA_BindCharacter"))
         assert bridge == bind and graph[bind[0]]["class_type"] == "MeRiTA_FitRestArms"
         assert nodes_of(graph, "MeRiTA_FitRestArms")[0]["character_glb"] == nodes_of(graph, "MeRiTA_BindCharacter")[0]["character_glb"]
+        assert nodes_of(graph, "MeRiTA_FitRestArms")[0]["front"] == nodes_of(graph, "SAM3DBodyMod_DetectShape")[0]["image"]

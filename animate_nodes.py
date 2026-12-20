@@ -27,6 +27,7 @@ from .mhr_binding.hand_stabilization import stabilize_hand_motion
 from .mhr_binding.hem_weight_fix import fix_hem_weights
 from .mhr_binding.level_pose import level_pose_to_gravity, use_rest_proportions
 from .mhr_binding.neck_weight_blend import blend_neck_weights
+from .mhr_binding.picture_placement import place_by_picture
 from .mhr_binding.pipeline import bind_generated_mesh
 from .mhr_binding.reconstructed_hand_rig import apply_reconstructed_hand_rig, compute_reconstructed_hand_rig
 from .mhr_binding.rest_arm_fit import fit_rest_arms
@@ -38,6 +39,7 @@ CHARACTER_FOLDER = "merita"  # searched under ComfyUI input and output
 FACE_LANDMARKER = os.path.join(folder_paths.models_dir, "mediapipe", "face_landmarker.task")
 MHRPoseData = io.Custom("MHR_POSE_DATA")
 SAM3DBodyModel = io.Custom("SAM3D_BODY_MODEL")
+CHARACTER_TRANSFORM = "merita_character_transform"  # in the fitted rest pose: 4x4 matrix from the character's GLB to the MHR frame
 
 
 def _saved_characters():
@@ -118,25 +120,31 @@ class MeRiTA_FitRestArms(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         return io.Schema(
-            node_id="MeRiTA_FitRestArms", display_name="Fit Rest Pose Arms",
-            description="Lay the arms of the rest pose along the character's own arms. The front view does not show how far a forearm points forward.",
+            node_id="MeRiTA_FitRestArms", display_name="Fit Character to Rest Pose",
+            description="Size and place the character over its skeleton by its front view, then lay the arms of the rest pose along the character's own arms.",
             category=CATEGORY,
             inputs=[io.File3DGLB.Input("character_glb"), SAM3DBodyModel.Input("sam3d_body_model"),
-                    MHRPoseData.Input("rest_pose_data", tooltip="Pose fitted to the character's front view.")],
+                    MHRPoseData.Input("rest_pose_data", tooltip="Pose fitted to the character's front view."),
+                    io.Image.Input("front", tooltip="The front view the rest pose was fitted to.")],
             outputs=[MHRPoseData.Output("rest_pose_data"), io.String.Output("report")],
         )
 
     @classmethod
-    def execute(cls, character_glb, sam3d_body_model, rest_pose_data):
+    def execute(cls, character_glb, sam3d_body_model, rest_pose_data, front):
         with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
             character_path, source_path = Path(directory, "character.glb"), Path(directory, "mhr_rest.glb")
             character_glb.save_to(str(character_path))
             source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, camera_translation="off"))
             mesh, source = load_pixal3d_mesh(character_path), load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
         aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z")
+        placement, placement_report = place_by_picture(aligned.vertices, rest_pose_data["frames"][0][0], front[0, ..., :3].cpu().numpy())
+        if placement_report["status"] != "placed":
+            logging.warning("MeRiTA: character size not taken from the front view: %s", placement_report["reason"])
+        transform = placement @ aligned.transform.matrix
+        vertices = mesh.vertices @ transform[:3, :3].T + transform[:3, 3]
         parents = Rig.from_pose_data(rest_pose_data, sam3d_body_model).parents
-        fitted, report = fit_rest_arms(rest_pose_data, aligned.vertices, mesh.faces, source.posed_vertices, source.joint_indices, source.weights, parents)
-        return io.NodeOutput(fitted, json.dumps(report))
+        fitted, report = fit_rest_arms(rest_pose_data, vertices, mesh.faces, source.posed_vertices, source.joint_indices, source.weights, parents)
+        return io.NodeOutput({**fitted, CHARACTER_TRANSFORM: transform}, json.dumps({"placement": placement_report, **report}))
 
 
 class MeRiTA_TPoseBridge(io.ComfyNode):
@@ -189,7 +197,7 @@ class MeRiTA_BindCharacter(io.ComfyNode):
             description="Bind the static character to the MHR skeleton, fit finger joints into its own hands and add the motion.",
             category=CATEGORY,
             inputs=[io.File3DGLB.Input("character_glb"), SAM3DBodyModel.Input("sam3d_body_model"),
-                    MHRPoseData.Input("rest_pose_data", tooltip="Pose fitted to the character's front view."),
+                    MHRPoseData.Input("rest_pose_data", tooltip="Rest pose from Fit Character to Rest Pose."),
                     MHRPoseData.Input("motion_pose_data"),
                     io.Float.Input("fps", force_input=True, tooltip="Frame rate of the motion video.")],
             outputs=[io.File3DGLB.Output("animated_glb"), io.File3DGLB.Output("rigged_rest_glb"), io.String.Output("report")],
@@ -197,12 +205,15 @@ class MeRiTA_BindCharacter(io.ComfyNode):
 
     @classmethod
     def execute(cls, character_glb, sam3d_body_model, rest_pose_data, motion_pose_data, fps):
+        if CHARACTER_TRANSFORM not in rest_pose_data:
+            raise ValueError("Connect the rest pose from Fit Character to Rest Pose.")
         with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
             directory = Path(directory)
             character_path, source_path, motion_path, animated_path, rest_path = (
                 directory / f"{name}.glb" for name in ("character", "mhr_rest", "mhr_motion", "animated", "rest"))
             character_glb.save_to(str(character_path))
             mesh = load_pixal3d_mesh(character_path)
+            mesh.metadata["model_transform"] = rest_pose_data[CHARACTER_TRANSFORM]
             source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, fps=fps, camera_translation="off"))
             parents = sam3d_body_model.model.head_pose.mhr.skel_joint_parents.detach().cpu().numpy()
             motion, hand_metrics = stabilize_hand_motion(motion_pose_data, parents, person_index=0, preset="safe_auto")
@@ -210,9 +221,9 @@ class MeRiTA_BindCharacter(io.ComfyNode):
             motion_path.write_bytes(build_glb_skeletal(motion, sam3d_body_model, fps=fps, camera_translation="absolute" if root_motion else "off"))
             source_frame = load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
             result = bind_generated_mesh(
-                mesh, source_frame, motion_path, output_path=animated_path, refine_icp=True, keep_mhr_debug=False,
+                mesh, source_frame, motion_path, output_path=animated_path, refine_icp=False, keep_mhr_debug=False,
                 double_sided_materials=False, refinement_preset="safe_auto", uv_gutter="off", hand_constraints="preset",
-                weight_refinement="preset", hand_vertex_mask=rest_pose_data.get("hand_vert_mask"), orientation_policy="front_positive_z",
+                weight_refinement="preset", hand_vertex_mask=rest_pose_data.get("hand_vert_mask"),
                 cancel_check=comfy.model_management.throw_exception_if_processing_interrupted,
             )
             best = result.method_results[result.best_method]
