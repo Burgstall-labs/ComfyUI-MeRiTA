@@ -1,6 +1,6 @@
 # Dependencies, models and rights
 
-Checked on 2026-12-18 from the public model cards and repositories. This is a summary, not legal advice. **REVIEW** marks a point nobody has settled yet. *Running* a model and *using its output* are separate questions; read each licence for both.
+Checked on 2026-12-18 to 2026-12-20 from the public model cards and repositories. This is a summary, not legal advice. **REVIEW** marks a point nobody has settled yet. *Running* a model and *using its output* are separate questions; read each licence for both.
 
 ## Software
 
@@ -36,8 +36,8 @@ Folders are under `ComfyUI/models/`. Nothing is downloaded automatically.
 
 ### What this means in practice
 
-- **Generate and Full use FLUX.2 Klein base 9B.** Its licence is non-commercial. Its wording on outputs is separate from its wording on running the model. Commercial use: **REVIEW**, or a licence from Black Forest Labs.
-- **Hi3D** allows commercial use. A product or service that integrates it must show "Powered by Hi3D 1.0" with a link to http://hi3d.ai/, and large products need a separate licence (200,000 monthly users or USD 1,000,000 monthly revenue). A finished 3D file alone does not carry the display duty.
+- **Generate and Full use FLUX.2 Klein base 9B.** Its licence is non-commercial. Results may be used for any purpose except training a competing model, but running the model commercially needs a licence from Black Forest Labs. It also asks for a content filter or a review of results before sharing.
+- **Hi3D** allows commercial use. A commercial product or service that integrates it must show "Powered by Hi3D 1.0" with a link to http://hi3d.ai/, and large products need a separate licence (200,000 monthly users or USD 1,000,000 monthly revenue). A finished 3D file alone does not carry the display duty.
 - **SAM 3D Body** has its own licence with use restrictions and terms for redistribution.
 - **Your inputs** need their own rights: the character sheet, the person in the motion video, and the video itself.
 

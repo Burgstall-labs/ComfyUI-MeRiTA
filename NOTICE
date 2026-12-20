@@ -23,5 +23,6 @@ code from the projects below; it calls them when they are installed.
 
 Powered by Hi3D 1.0 - http://hi3d.ai/
 
-The full list is in README.md, "Upstream projects and licences".
+The full list, with rights holders and what each licence covers, is in README.md,
+"Upstream projects and licences".
 See DEPENDENCIES.md for versions, checksums and licence notes.

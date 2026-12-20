@@ -12,7 +12,7 @@ Create a character once. After that only Animate runs: no new geometry, no new t
 
 ## Before you use the results
 
-The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishes under a **non-commercial licence**. Read that licence before using Generate or Full for paid work. The other models have their own terms; see [DEPENDENCIES.md](DEPENDENCIES.md). Products that integrate Hi3D must show "Powered by Hi3D 1.0".
+The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishes under a **non-commercial licence**. Read that licence before using Generate or Full for paid work. The other models have their own terms; see [Upstream projects and licences](#upstream-projects-and-licences). Commercial products that integrate Hi3D must show "Powered by Hi3D 1.0".
 
 ## Install
 
@@ -96,30 +96,58 @@ This package is free software under the **GNU AGPL-3.0-or-later** (see [LICENSE]
 
 ## Upstream projects and licences
 
-This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each one keeps its own licence, whatever licence this package has. Checked on 2026-12-19.
+This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each licence covers the part named on its row and nothing else, whatever licence this package has. Holders are named as in each project's own licence or notice; "not named" means the licence file leaves the holder blank. Checked on 2026-12-20.
 
-| Project | Used for | Licence |
-|---|---|---|
-| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | running everything | GPL-3.0 |
-| [Pixal3D](https://github.com/TencentARC/Pixal3D) | first geometry from the sheet | MIT |
-| [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | shape decoder used by Pixal3D | MIT |
-| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | background removal | MIT |
-| [DINOv3](https://github.com/facebookresearch/dinov3) | image features | DINOv3 License |
-| [NAF](https://github.com/valeoai/NAF) | feature upsampling | Apache-2.0 |
-| [Hi3D 1.0](https://github.com/hi3d-official/Hi3Dv1.0) | geometry refinement | Hi3D Open License 1.0: products must show "Powered by Hi3D 1.0" |
-| [Comfyui-Hi3d-T8](https://github.com/T8mars/Comfyui-Hi3d-T8) | Hi3D nodes | MIT for its own code |
-| [DINOv2](https://github.com/facebookresearch/dinov2), [CLIP](https://github.com/openai/CLIP) | encoders inside Hi3D | Apache-2.0, MIT |
-| [UltraTex](https://github.com/yiboz2001/UltraTex) | texture method, LoRA and decoder | MIT for the code; the weights build on FLUX.2 Klein |
-| [ComfyUI-UltraTex](https://github.com/visualbruno/ComfyUI-UltraTex), with [SLA](https://github.com/thu-ml/SLA) | UltraTex nodes | MIT, Apache-2.0 |
-| [FLUX.2 Klein base 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) | texture model | **FLUX Non-Commercial License** |
-| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | text encoder of FLUX.2 Klein | Apache-2.0 |
-| [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) | body pose from the video | SAM License, with use restrictions |
-| [MHR](https://github.com/facebookresearch/MHR) | body model and skeleton | Apache-2.0 |
-| [ComfyUI-SAM3D-BodyMod](https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod) | body shape nodes | Apache-2.0 |
-| [MediaPipe](https://github.com/google-ai-edge/mediapipe) | optional eyelid fix | Apache-2.0 |
-| [trimesh](https://github.com/mikedh/trimesh), [rtree](https://github.com/Toblerity/rtree), [NumPy](https://github.com/numpy/numpy), [SciPy](https://github.com/scipy/scipy), [Pillow](https://github.com/python-pillow/Pillow) | Python libraries | MIT, MIT, BSD-3-Clause, BSD-3-Clause, MIT-CMU |
+**Powered by Hi3D 1.0**: [hi3d.ai](http://hi3d.ai/)
 
-FLUX.2 Klein, and the UltraTex weights made from it, are the non-commercial part. Only Generate and Full use them; Animate does not. Exact files, versions, checksums and open licence questions are in [DEPENDENCIES.md](DEPENDENCIES.md).
+### Models
+
+| Model | Rights holder | Licence | The licence covers | Used by |
+|---|---|---|---|---|
+| [FLUX.2 Klein base 9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-9B) | Black Forest Labs Inc. | **FLUX Non-Commercial License** | the texture model and everything derived from it. Running it is limited to non-commercial use | Generate, Full |
+| [UltraTex](https://github.com/yiboz2001/UltraTex) LoRA and decoder | Yibo Zhang | MIT for the code; as derivatives of FLUX.2 Klein, the weights also fall under the **FLUX Non-Commercial License** | texture method and weights | Generate, Full |
+| FLUX.2 VAE | Black Forest Labs Inc. | Apache-2.0 or FLUX Non-Commercial: sources disagree, see [DEPENDENCIES.md](DEPENDENCIES.md) | image encoder and decoder of the texture step | Generate, Full |
+| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | Alibaba Cloud | Apache-2.0 | text encoder of the texture step | Generate, Full |
+| [Pixal3D](https://github.com/TencentARC/Pixal3D) | Tencent | MIT | model for the first geometry | Generate, Full |
+| [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) | Microsoft Corporation | MIT | shape decoder used with Pixal3D | Generate, Full |
+| [DINOv3](https://github.com/facebookresearch/dinov3) | Meta | DINOv3 License, with use restrictions | image features for Pixal3D | Generate, Full |
+| [NAF](https://github.com/valeoai/NAF) | not named (repository of Valeo.ai) | Apache-2.0 | feature upsampling, in the same file as DINOv3 | Generate, Full |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | ZhengPeng | MIT | background removal | Generate, Full |
+| [Hi3D 1.0](https://github.com/hi3d-official/Hi3Dv1.0) | OCEANO HK HOLDING LIMITED | Hi3D Open License 1.0 | weights and own code of the geometry refinement | Generate, Full |
+| [DINOv2](https://github.com/facebookresearch/dinov2) | Meta | Apache-2.0 | image encoder inside Hi3D | Generate, Full |
+| [CLIP](https://github.com/openai/CLIP) | OpenAI | MIT | image encoder inside Hi3D | Generate, Full |
+| [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) | Meta | SAM License, with use restrictions | body shape and pose from images and video | Animate, Full |
+| [MHR](https://github.com/facebookresearch/MHR) | not named (repository of Meta) | Apache-2.0 | body model and skeleton, also inside the exported GLB as joints and weights | Animate, Full |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) Face Landmarker | Google | Apache-2.0 | face points for the optional eyelid fix, library and model | Animate, Full |
+
+### Software
+
+| Project | Rights holder | Licence | The licence covers |
+|---|---|---|---|
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | Comfy Org and contributors | GPL-3.0 | the host program and its built-in nodes |
+| [Comfyui-Hi3d-T8](https://github.com/T8mars/Comfyui-Hi3d-T8) | Hi3D Workbench contributors | MIT | its own node code, not the Hi3D code it bundles |
+| SPARC3D, in the Hi3D code | The SPARC3D Authors | Apache-2.0 | the original parts of the refinement code |
+| [TRELLIS](https://github.com/microsoft/TRELLIS), in the Hi3D code | Microsoft Corporation | MIT | sparse transformer |
+| [Pointcept](https://github.com/Pointcept/Pointcept), in the Hi3D code | Pointcept | MIT | point structure and decoder |
+| [O-CNN](https://github.com/octree-nn/ocnn-pytorch), in the Hi3D code | Peng-Shuai Wang | MIT | point ordering |
+| [FlexiCubes](https://github.com/nv-tlabs/FlexiCubes), in the Hi3D code | NVIDIA | Apache-2.0 | surface extraction |
+| [ComfyUI-UltraTex](https://github.com/visualbruno/ComfyUI-UltraTex) | Yibo Zhang | MIT | texture nodes |
+| [SLA](https://github.com/thu-ml/SLA), in ComfyUI-UltraTex | SLA team | Apache-2.0 | sparse attention |
+| [ComfyUI-SAM3D-BodyMod](https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod) | Burgstall Labs; parts by others, see its NOTICE | Apache-2.0 | body shape nodes |
+| [PyTorch](https://github.com/pytorch/pytorch) | Facebook, Inc. and contributors | BSD-3-Clause | tensor library |
+| [NumPy](https://github.com/numpy/numpy) | NumPy Developers | BSD-3-Clause | Python library |
+| [SciPy](https://github.com/scipy/scipy) | Enthought, Inc. and SciPy Developers | BSD-3-Clause | Python library |
+| [Pillow](https://github.com/python-pillow/Pillow) | Secret Labs AB, Fredrik Lundh, Jeffrey A. Clark and contributors | MIT-CMU | Python library |
+| [trimesh](https://github.com/mikedh/trimesh) | Michael Dawson-Haggerty | MIT | Python library |
+| [rtree](https://github.com/Toblerity/rtree) | Sean C. Gillies, Howard Butler and contributors | MIT | Python library |
+
+### Conditions to know
+
+- **FLUX.2 Klein 9B:** only Generate and Full run it; Animate does not. The licence allows the finished results to be used for any purpose, also commercially, except to train a competing model. It requires a content filter or a review of the results before you share them, and an AI disclosure where the law asks for one. Commercial use of the model needs a licence from [Black Forest Labs](https://bfl.ai/licensing).
+- **Hi3D:** commercial use is allowed. A commercial product or service that integrates it must show "Powered by Hi3D 1.0" with the link above, and one with over 200,000 monthly users or at least USD 1,000,000 monthly revenue needs a separate licence. A finished 3D file does not carry the display duty.
+- **SAM 3D Body and DINOv3:** commercial use is allowed. Military, weapons, nuclear and espionage uses are not, and a research publication must acknowledge them. Passing the weights on requires their licence text.
+
+Exact files, versions, checksums and open licence questions are in [DEPENDENCIES.md](DEPENDENCIES.md).
 
 ## Tests and workflow files
 
