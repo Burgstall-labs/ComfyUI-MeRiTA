@@ -7,7 +7,8 @@ Software Foundation, either version 3 of the License, or (at your option) any
 later version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 
 A separate commercial licence for this package's own code is available from
-Burgstall Labs. It does not cover the projects below or any model weights.
+Burgstall Labs: licensing@burgstall-labs.com. It does not cover the projects below
+or any model weights.
 
 This package contains its own code only. It includes no model weights and no
 code from the projects below; it calls them when they are installed.

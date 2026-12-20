@@ -88,11 +88,13 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
 - Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.
 
-Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 12. Most of Animate is CPU work.
+Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 13. Most of Animate is CPU work.
 
 ## Licence
 
-This package is free software under the **GNU AGPL-3.0-or-later** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). If those terms do not suit you, a separate **commercial licence** is available from [Burgstall Labs](https://github.com/Burgstall-labs). Either one covers only this package's own code. The models and projects below keep their own terms, so a commercial licence for MeRiTA does not make FLUX.2 Klein usable commercially.
+This package is free software under the **GNU AGPL-3.0-or-later** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). If those terms do not suit you, a separate commercial licence is available from Burgstall Labs. Either one covers only this package's own code. The models and projects below keep their own terms, so a commercial licence for MeRiTA does not make FLUX.2 Klein usable commercially.
+
+**For a commercial licence or a custom commercial adaptation, write to [licensing@burgstall-labs.com](mailto:licensing@burgstall-labs.com).** For bugs and questions, please open an issue.
 
 ## Upstream projects and licences
 
