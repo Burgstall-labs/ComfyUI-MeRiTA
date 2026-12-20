@@ -89,7 +89,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
 - Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.
 
-Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate about 5, Full 9 to 13. Most of Animate is CPU work.
+Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate 5 to 11, Full 10 to 14. Most of Animate is CPU work.
 
 ## Licence
 
