@@ -83,7 +83,8 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
 - Feet stay within about 1.5 cm of the floor (measured on a squat and a side-stepping dance). Real jumps are only followed when the camera sees the body rise, and the jump arc is approximate.
-- The motion uses the character's own bone lengths, and arms that would sink into a wider body are turned outwards. Sleeves and the inside of the upper arm can still overlap the body next to the armpit, and cloth there looks ragged when the arms reach forward.
+- The motion uses the character's own bone lengths, and arms that would sink into a wider body are turned outwards. Sleeves and the inside of the upper arm can still overlap the body next to the armpit, and cloth there stretches when the arms reach forward.
+- The character is sized by its front view. If its outline cannot be told from the background (white clothes on white), the log warns and the size comes from the body surface instead, which makes bulky clothes fit too small.
 - Forearm direction stays 6 to 11 degrees off the character's own forearm, because the rest pose comes from one front view. How far an arm reaches toward the camera is estimated.
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
 - Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.

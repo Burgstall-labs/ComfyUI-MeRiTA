@@ -116,6 +116,17 @@ class MeRiTA_LevelPoseToGravity(io.ComfyNode):
         return io.NodeOutput(leveled, json.dumps(report))
 
 
+def _place_character(mesh, sam3d_body_model, rest_pose_data, picture):
+    """(MHR rest surface, 4x4 character-to-MHR matrix, report): rotation and depth from the surfaces, size and position from the picture."""
+    with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
+        source_path = Path(directory, "mhr_rest.glb")
+        source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, camera_translation="off"))
+        source = load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
+    aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z")
+    placement, report = place_by_picture(aligned.vertices, rest_pose_data["frames"][0][0], picture)
+    return source, placement @ aligned.transform.matrix, report
+
+
 class MeRiTA_FitRestArms(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -132,19 +143,19 @@ class MeRiTA_FitRestArms(io.ComfyNode):
     @classmethod
     def execute(cls, character_glb, sam3d_body_model, rest_pose_data, front):
         with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
-            character_path, source_path = Path(directory, "character.glb"), Path(directory, "mhr_rest.glb")
+            character_path = Path(directory, "character.glb")
             character_glb.save_to(str(character_path))
-            source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, camera_translation="off"))
-            mesh, source = load_pixal3d_mesh(character_path), load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
-        aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z")
-        placement, placement_report = place_by_picture(aligned.vertices, rest_pose_data["frames"][0][0], front[0, ..., :3].cpu().numpy())
-        if placement_report["status"] != "placed":
-            logging.warning("MeRiTA: character size not taken from the front view: %s", placement_report["reason"])
-        transform = placement @ aligned.transform.matrix
+            mesh = load_pixal3d_mesh(character_path)
+        picture = front[0, ..., :3].cpu().numpy()
+        source, transform, _ = _place_character(mesh, sam3d_body_model, rest_pose_data, picture)
         vertices = mesh.vertices @ transform[:3, :3].T + transform[:3, 3]
         parents = Rig.from_pose_data(rest_pose_data, sam3d_body_model).parents
         fitted, report = fit_rest_arms(rest_pose_data, vertices, mesh.faces, source.posed_vertices, source.joint_indices, source.weights, parents)
-        return io.NodeOutput({**fitted, CHARACTER_TRANSFORM: transform}, json.dumps({"placement": placement_report, **report}))
+        # arms that pointed elsewhere also pulled the surface fit, so the final placement is measured with the fitted arms
+        _, transform, placement = _place_character(mesh, sam3d_body_model, fitted, picture)
+        if placement["status"] != "placed":
+            logging.warning("MeRiTA: character size not taken from the front view: %s", placement["reason"])
+        return io.NodeOutput({**fitted, CHARACTER_TRANSFORM: transform}, json.dumps({"placement": placement, **report}))
 
 
 class MeRiTA_TPoseBridge(io.ComfyNode):
