@@ -10,6 +10,42 @@
 
 Create a character once. After that only Animate runs: no new geometry, no new texture, and it needs none of the generation models or node packs.
 
+## What it does
+
+Press Run once and a flat picture of a character gets up and dances. There is no modelling, no weight painting, no manual rigging and no Blender step in between, and it all runs on your own computer.
+
+**A real 3D character, not a video**
+- About 700,000 triangles, a 4096 px texture and a 221-joint skeleton with fingers, in one ordinary GLB file you can look at from every side.
+- All four views of the sheet guide the geometry, so the back is not a guess.
+- The character keeps its own clothes, hair and hands. Its finger joints are fitted inside its own fingers instead of swapping in standard hands.
+
+**Motion from any ordinary video**
+- One camera, one person, no suit, no markers.
+- The character moves with its own bone lengths, not those of the person in the video.
+- Travel across the floor is recovered from the foot contacts, and the lean that a single camera adds is taken out without flattening real bends.
+
+**Clean-up that normally takes an animator**
+- Planted feet stay put, crouches stay on the ground, and feet roll over the toes when they leave it.
+- Arms that would sink into a wider body are turned out of it.
+- A shirt hem follows the hips instead of flapping along with the thighs, and the neck and arms bend without hard seams.
+- Protruding eyelid rims are smoothed.
+- Every run writes a report of what these steps changed.
+
+**Make once, reuse**
+- A finished character is a portable folder with checksums. Give it a new video and you get a new animation, without running any of the generation models again.
+
+### What is new here
+
+The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 13 nodes that line up four models with four different ideas of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
+
+It took from July to December 2026 and more than 200 logged test runs. Three findings did the most:
+
+- **Size the character by its picture, not its surface.** Fitting a dressed character to an unclothed body model quietly shrinks it, by up to 9 % in our tests, and the shoulders then tear the sleeves. Matching the front view instead cut the torn edges on the worst character from 1043 to 348.
+- **Torn armpits start in the source image.** With arms held about 55° out, the model no longer fuses them to the body. No amount of weight fixing did the same.
+- **The rest pose decides the elbows.** One front view cannot show how far a forearm points at the camera, so the arms are fitted to the character before binding.
+
+We also tried and dropped other routes, among them SkinTokens for the skinning, projecting the source pictures straight onto the mesh, and two-pass texturing. What is left is what held up. It is still version 0.1, so please read the [known limits](#known-limits) too.
+
 ## Before you use the results
 
 The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishes under a **non-commercial licence**. Read that licence before using Generate or Full for paid work. The other models have their own terms; see [Upstream projects and licences](#upstream-projects-and-licences). Commercial products that integrate Hi3D must show "Powered by Hi3D 1.0".
