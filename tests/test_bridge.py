@@ -90,3 +90,16 @@ def test_bridge_rejects_unshaped_motion():
 
     with pytest.raises(ValueError, match="Apply the detected BodyMOD shape"):
         bridge_t_pose_to_motion(pose_data([start]), pose_data([end]), np.array([-1, 0]))
+
+
+def test_bridge_does_not_multiply_the_tracking_masks():
+    """SAM 3D Body hands out the masks of a tracked person as views of one array for the whole clip, and copying a view copies all of it."""
+    torch = pytest.importorskip("torch")
+    identity = np.eye(3, dtype=np.float32)
+    masks = torch.arange(6, dtype=torch.uint8).reshape(6, 1, 1).repeat(1, 4, 5)
+    people = [{**person(identity, identity, [1.0, 0.0, 0.0]), "mask": masks[i]} for i in range(6)]
+    bridged, _ = bridge_t_pose_to_motion(pose_data([person(identity, identity, [1.0, 0.0, 0.0])]), pose_data(people), parents=np.array([-1, 0]), hold_frames=1, bridge_frames=2)
+    copies = [frame[0]["mask"] for frame in bridged["frames"][2:]]
+    assert [int(m[0, 0]) for m in copies] == list(range(6))
+    owners = {m.untyped_storage().data_ptr() for m in copies}
+    assert len(owners) == 1 and masks.untyped_storage().data_ptr() not in owners

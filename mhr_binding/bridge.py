@@ -261,17 +261,18 @@ def bridge_t_pose_to_motion(
     for motion_person in motion_people:
         _validate_identity(start, motion_person)
 
+    motion = deepcopy(motion_people)  # in one go: tracking masks are views of one array for the whole clip, which every copy of its own would duplicate
     frames = [[_hold_person(start, first_motion)] for _ in range(hold_frames)]
     for frame_index in range(1, bridge_frames + 1):
         if frame_index == bridge_frames:
-            person = deepcopy(first_motion)
+            person = motion[0]
         else:
             alpha = _ease(frame_index / bridge_frames, easing)
             person = _interpolate_person(start, first_motion, parents, alpha)
         frames.append([person])
-    frames.extend([[deepcopy(person)] for person in motion_people[1:]])
+    frames.extend([[person] for person in motion[1:]])
 
-    bridged = deepcopy(dict(motion_pose_data))
+    bridged = deepcopy({key: value for key, value in motion_pose_data.items() if key != "frames"})
     bridged["frames"] = frames
     bridged["merita_bridge"] = {
         "hold_frames": hold_frames,
