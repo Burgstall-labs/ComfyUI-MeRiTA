@@ -6,7 +6,7 @@ import numpy as np
 
 from glb_fixture import write_fixture_glb
 from mhr_binding.adapters import load_pixal3d_mesh
-from mhr_binding.export import build_animated_glb
+from mhr_binding.export import _complete_export_normals, build_animated_glb
 from mhr_binding.pipeline import bind_generated_mesh
 from mhr_binding.skinning import load_skinned_mesh_frame
 from mhr_binding.validation import validate_bound_glb, validate_texture_preservation
@@ -240,3 +240,37 @@ def test_binding_preexisting_cancellation_prevents_input_work(tmp_path):
         bind_generated_mesh(None, None, tmp_path/'missing.glb', cancel_check=cancelled)
     with pytest.raises(TypeError, match='cancel_check'):
         bind_generated_mesh(None, None, tmp_path/'missing.glb', cancel_check=True)
+
+
+def _arch(split):
+    """Half a tube of 24 strips; with split the two halves meet in doubled vertices, as at a texture seam or the neck joint."""
+    angles = np.linspace(0, np.pi, 25)
+    ring = np.stack((np.cos(angles), np.sin(angles)), axis=1)
+    halves = [(0, 13), (12, 25)] if split else [(0, 25)]
+    vertices, faces, start = [], [], 0
+    for first, last in halves:
+        n = last - first
+        vertices += [np.column_stack((ring[first:last], np.full(n, z))) for z in (0., 1.)]
+        a = start + np.arange(n - 1)
+        faces += [np.column_stack((a, a + n, a + 1)), np.column_stack((a + 1, a + n, a + n + 1))]
+        start += 2 * n
+    return np.concatenate(vertices), np.concatenate(faces)
+
+
+def test_normals_are_continuous_across_doubled_vertices():
+    whole, split = _arch(False), _arch(True)
+    expected, _ = _complete_export_normals(*whole)
+    normals, report = _complete_export_normals(*split)
+    for position in ((0., 1., 0.), (0., 1., 1.)):
+        rows = np.flatnonzero(np.linalg.norm(split[0] - position, axis=1) < 1e-9)
+        row = np.flatnonzero(np.linalg.norm(whole[0] - position, axis=1) < 1e-9)
+        assert len(rows) == 2 and len(row) == 1
+        np.testing.assert_allclose(normals[rows], np.repeat(expected[row], 2, axis=0), atol=1e-6)
+    assert report["doubled_rows_joined"] == 4
+
+
+def test_normals_of_coincident_opposite_walls_stay_apart():
+    vertices, faces = _arch(False)
+    normals, _ = _complete_export_normals(np.concatenate((vertices, vertices)), np.concatenate((faces, faces[:, ::-1] + len(vertices))))
+    single, _ = _complete_export_normals(vertices, faces)
+    np.testing.assert_allclose(normals, np.concatenate((single, -single)), atol=1e-6)

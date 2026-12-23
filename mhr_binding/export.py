@@ -14,6 +14,39 @@ from .skinning import SkinnedMeshFrame
 _GEOMETRY_EXTENSIONS = {"EXT_meshopt_compression", "KHR_draco_mesh_compression"}
 
 
+def _join_doubled_normals(vertices, faces, cross, normals):
+    """One shading direction for vertices that are doubled at the same position (texture seams, the neck joint).
+
+    Each side alone only knows its own faces, which shades the seam as a line. Sides that face opposite ways are two
+    walls of a thin part and stay apart. Rows that are not doubled keep their value.
+    """
+    _, group, count = np.unique(vertices, axis=0, return_inverse=True, return_counts=True)
+    group = group.reshape(-1)
+    used = np.zeros(len(vertices), dtype=bool)
+    used[faces] = True
+    rows = np.flatnonzero(used & (count[group] > 1))
+    rows = rows[np.argsort(group[rows], kind="stable")]
+    # corner angles weigh the faces, so the result does not depend on how the surface is cut into triangles
+    unit = cross / np.linalg.norm(cross, axis=1, keepdims=True)
+    total = np.zeros_like(vertices)
+    for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        u, v = vertices[faces[:, b]] - vertices[faces[:, a]], vertices[faces[:, c]] - vertices[faces[:, a]]
+        angle = np.arctan2(np.linalg.norm(np.cross(u, v), axis=1), (u * v).sum(axis=1))
+        for axis in range(3):
+            total[:, axis] += np.bincount(faces[:, a], weights=unit[:, axis] * angle, minlength=len(vertices))
+    joined = total.copy()
+    for step in range(1, int(count.max(initial=1))):
+        first, second = rows[:-step], rows[step:]
+        same = (group[first] == group[second]) & ((normals[first] * normals[second]).sum(axis=1) > 0)
+        joined[first[same]] += total[second[same]]
+        joined[second[same]] += total[first[same]]
+    length = np.linalg.norm(joined, axis=1)
+    rows = rows[length[rows] > 1e-6]
+    result = normals.copy()
+    result[rows] = joined[rows] / length[rows, None]
+    return result, len(rows)
+
+
 def _complete_export_normals(vertices, faces):
     """Complete export-only NORMAL rows without changing the surface itself.
 
@@ -72,15 +105,17 @@ def _complete_export_normals(vertices, faces):
                          "chosen_incident_face": int(incident[chosen]),
                          "relative_cross_sum": relative_sum,
                          "minimum_absolute_face_alignment": float(np.abs(alignment).min())})
+    result, doubled = _join_doubled_normals(vertices, faces, cross, result)
     final_lengths = np.linalg.norm(result, axis=1)
     if not np.isfinite(result).all() or not np.allclose(final_lengths, 1., atol=1e-6, rtol=0.):
         raise ValueError("NORMAL completion failed to produce unit vectors")
     return result.astype(np.float32), {
-        "policy": "normalize computed referenced normals; canonicalize unused rows; certify opposing-face cancellation only",
+        "policy": "normalize computed referenced normals; canonicalize unused rows; certify opposing-face cancellation only; join doubled rows",
         "referenced_vertices": int(used.sum()), "unused_vertices": int(unused.sum()),
         "unused_rows_canonicalized": int(unused.sum()),
         "small_scale_geometry_rows_normalized": geometry_normalized,
         "cancellation_rows_repaired": repaired,
+        "doubled_rows_joined": doubled,
         "positions_uv_faces_skin_unchanged": True,
     }
 
