@@ -16,9 +16,42 @@ from scipy.spatial.transform import Rotation as Rn
 
 from . import gnm, gumline, photo_extend
 from .glb_edit import accessor, image, load
+from .neck import code, distance
 from .raster import raster, tex
 
 TEETH_BOTTOM = 0.86  # where the edge of the upper front teeth is in the open mouth of OPEN_MOUTH, as a share of the opening from the lower lip up
+
+
+def between_eyes(points, left, right):
+    """share (N) of the points between an eye and the bridge of the nose. In a side picture the lashes and the eye itself cover them,
+    so the front picture is the better source although it sees them at a low angle. left, right: the middles of the irises"""
+    s = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    gap = np.linalg.norm(right - left)
+    share = np.zeros(len(points))
+    for eye, other in ((left, right), (right, left)):
+        inward = (points - eye) @ (other - eye) / gap
+        share = np.maximum(share, s(inward / (0.08 * gap)) * s((0.45 - np.linalg.norm(points - eye, axis=1) / gap) / 0.1))
+    return share
+
+
+def garment_surface(vertices, faces, colours, shoulders, skin):
+    """vertices (N) that belong to the garment: they have the colour of the shoulders and are connected to them through that colour.
+    shoulders: vertices that show the garment, if it covers them; skin: colours (M, 3) of the bare skin"""
+    rng = np.random.default_rng(0)
+    pick = lambda a: a[rng.choice(len(a), min(len(a), 4000), replace=False)]
+    if min(shoulders.sum(), len(skin)) < 100:
+        return np.zeros(len(vertices), bool)
+    c = code(colours)
+    cloth = distance(pick(c[shoulders]), c) < 0.5 * distance(pick(code(skin)), c)
+    if cloth[shoulders].mean() < 0.5:
+        return np.zeros(len(vertices), bool)
+    same = np.unique(np.round(vertices * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()  # the vertices are doubled along texture seams
+    e = faces[cloth[faces].all(1)]
+    e = same[np.concatenate((e[:, :2], e[:, 1:]))]
+    n = same.max() + 1
+    part = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)[1][same]
+    share = np.bincount(part, weights=shoulders & cloth, minlength=n) / max((shoulders & cloth).sum(), 1)
+    return cloth & (share[part] > 0.05)
 
 
 def build_face(
@@ -730,6 +763,7 @@ def build_face(
             if n_ == "front":
                 ref = cc_
                 fvis = seen * nob_ * sm((vz - 0.05) / 0.2)
+                w_ = np.maximum(w_, between_eyes(P, *(gw[G[e_ + "_eye"] & G["irises"]].mean(0) for e_ in ("left", "right"))) * fvis)
                 wf_ = w_
             else:
                 o_ = (wf_ > 0.2) & (wf_ < 0.9) & (w_ > 0.05) & (cc_.sum(1) > 1.0)
@@ -749,6 +783,15 @@ def build_face(
         C_ = np.clip(C_ * gl_, 0, 1)
         C0_ = np.clip(C0_ * gl_, 0, 1)
         dk_ = col.sum(1) < 0.62 * np.median(C_[mk_].sum(1))
+        # a collar is no stain on the skin: the photo stays off the garment
+        chin_ = gw[G["chin_region"]]
+        used_c = np.unique(cf)
+        worn_ = np.zeros(len(cv))
+        worn_[used_c] = 1
+        shoulders_ = (worn_ > 0) & (cv[:, 1] < chin_[:, 1].min() - 0.02) & (np.abs(cv[:, 0] - chin_[:, 0].mean()) > 0.10)
+        garment_ = garment_surface(cv, cf, tex(IM, cuv), shoulders_, C_[mk_])
+        worn_ = (garment_[tr] * np.stack((1 - b1 - b2, b1, b2), 1)).sum(1)
+        rep["garment_texels"] = round(float((worn_ > 0.5).mean()), 4)
         ch_ = lambda x_: x_ / np.maximum(x_.sum(1, keepdims=True), 0.05)
         mix_ = np.linalg.norm(ch_(C_) - ch_(col), axis=1) > 0.07
         rep["hair_on_skin_share_left_out"] = round(
@@ -807,6 +850,7 @@ def build_face(
             np.clip(lr[k][eb_], -0.35, 0.35),
             accessor(d, b, prim["attributes"]["TEXCOORD_0"])[accessor(d, b, prim["indices"]).reshape(-1, 3).astype(int)],
             float(gw[G["chin_region"]][:, 1].min()),
+            garment_,
         )
         rep.update(re_)
         Image.fromarray((np.clip(IM2, 0, 1) * 255 + 0.5).astype("u1")).save(folder + "/base_albedo.png")
@@ -828,7 +872,7 @@ def build_face(
             (0, 0),
             6,
         )
-        pw = np.maximum(pw, np.clip(an_[k] * 1.6, 0, 1) * sm(Wt / 0.35))
+        pw = np.maximum(pw, np.clip(an_[k] * 1.6, 0, 1) * sm(Wt / 0.35)) * (1 - worn_)
         rep["border_tone_shift_p95"] = round(float(np.percentile(np.abs(lr[k][np.abs(bt) < 0.006]), 95)), 3)
         col = col * (1 - pw)[:, None] + C_ * pw[:, None]
         B[k] = col

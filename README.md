@@ -114,6 +114,8 @@ Arms close to the body still run, but leave folds in the armpits. A sheet withou
 
 One person, whole body and feet in view, one uncut shot. The GLB keeps the frame rate and speed of the video and starts with 12 frames of rest pose and 24 frames of transition.
 
+If other people are in the picture, track the right one first: *Run SAM3 Video Track* with a short text such as `man in white` and `max_objects` 1, connected to `track_data` of *Run SAM3D Body Prediction*. For the face, crop the video to that person's head with *Crop Image* before *Follow Face in Video*.
+
 ## The character folder
 
 ```
@@ -131,7 +133,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 1. The heads are cut out of the sheet, and Qwen-Image-2.1 turns them into seven larger portraits: front, both sides and back, and the first three once more with the hair tied back.
 2. Google's GNM head model is fitted to the portraits and to the animated character.
-3. The face in the motion video is measured frame by frame. For better expressions connect a close-up of the same length and frame rate to *Follow Face in Video*. The face should rest in the first five frames.
+3. The face in the motion video is measured frame by frame. For better expressions connect a close-up of the same length and frame rate to *Follow Face in Video*. The face should rest in the first five frames. If the video does not start at rest, connect one picture of the same person with a calm face and a closed mouth to `rest` of the same node, for example a frame from elsewhere in the video. When the character is the person in the video, the character's own front picture is the better `rest`: the face then takes the look of every frame as it is, not only the change from one frame of the video.
 4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
 
 Look at the portraits before you use the result: the character gets the face they show.

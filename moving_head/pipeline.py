@@ -78,26 +78,34 @@ def fit_head(glb, folder, portraits, detector, models):
     return report
 
 
-def follow_face(frames, head, detector, models, progress=None):
-    """Expression and gaze of every clip frame, relative to rest (the median of the first five frames)."""
+def follow_face(frames, head, detector, models, progress=None, rest=None):
+    """Expression and gaze of every clip frame, relative to rest: the picture `rest` of the same person, or the median of the first five frames."""
     head = Path(head)
     found = []
     for i, frame in enumerate(frames):
         found.append(detect(detector, frame, f"frame {i} of the face video", found[-1]["xy"] if found else None))
         if progress:
             progress(i + 1, len(frames))
+    height = float(np.median([np.ptp(f["xy"], axis=0)[1] for f in found]))
+    lead = 0
+    if rest is not None:  # the picture, brought to the size of the face in the video, stands in for the five frames of rest
+        calm = detect(detector, rest, "the rest picture")
+        size = height / np.ptp(calm["xy"], axis=0)[1]
+        lead = 5
+        found = [{**calm, "xy": calm["xy"] * size, "sig": calm["sig"] * size}] * lead + found
     clip = {k: np.stack([f[k] for f in found]) for k in ("xy", "sig", "exp", "rot")}
-    height = float(np.median(np.ptp(clip["xy"], axis=1)[:, 1]))
     fitted = fit_clip(clip, str(head / "first/photo_fit.npz"), str(head / "first/groups.npz"), str(models), lips=3.0, brows=5.0, prior=1.5)
     expression = fitted["exp"].astype("f8")
     expression -= np.median(expression[:5], 0)
     gaze = clip["rot"][:, 2:4].astype("f8")
     if height < GAZE_FACE_PX:
-        gaze[:] = np.median(gaze[:5], 0)
+        gaze[:] = 0
     else:
+        for eye in range(2):
+            gaze[:, eye] = (Rn.from_rotvec(np.median(gaze[:5, eye], 0)).inv() * Rn.from_rotvec(gaze[:, eye])).as_rotvec()
         gaze = bridge_blinks(gaze, lid_opening(clip["xy"], expression, head, models))
-    motion = {"expression": expression.astype("f4"), "gaze": gaze.astype("f4")}
-    return motion, {"frames": len(found), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX}
+    motion = {"expression": expression[lead:].astype("f4"), "gaze": gaze[lead:].astype("f4")}
+    return motion, {"frames": len(frames), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX, "rest": "picture" if lead else "first five frames"}
 
 
 def lid_opening(xy, expression, head, models):

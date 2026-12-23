@@ -54,8 +54,8 @@ def smooth_normals(v, n, f, r=0.010):
     return o
 
 
-def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin):
-    """returns new texture, per-texel weight map, and positions/weights of the changed texels"""
+def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin, garment=None):
+    """garment: vertices of cv that keep their texture. Returns new texture, per-texel weight map, and positions/weights of the changed texels"""
     H, W = IM.shape[:2]
     fs = faces[(bd[faces] < 0.10).all(1)]
     sN = smooth_normals(cv, cN, fs)
@@ -155,6 +155,8 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
     al = ((N[s7][jj] * N[s7][:, None]).sum(-1) > 0.5) & (dd < 0.007) & (Wt[s7][jj] > 0.35)
     le = (e[s7][jj] * al).sum(1) / np.maximum(al.sum(1), 1)
     e = np.maximum(e, (sm((le[j] - 0.45) / 0.25) * sm(Wt / 0.35) * (kind < 0.30)))
+    worn = 0.0 if garment is None else (garment[q] * w[..., 0]).sum(1)
+    e = e * (1 - worn)
     # fade out before the photo runs into cloth on the neck, instead of stopping at an edge
     stop = (Wt > 0.35) & (kind > 0.26) & (skinlike > 0.5) & (Q[:, 1] < chin) & (dq > 0.012)
     tl = cKDTree(Q[stop][::5]) if stop.sum() > 50 else None
@@ -180,7 +182,7 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         want = np.median(chroma(new[ref]), 0)
         g = np.clip(want / np.maximum(chroma(l2), 0.02), 0.75, 1.35)
         g /= (chroma(l2) * g).sum(1, keepdims=True)
-        a = (0.85 * skinlike[pt] * sm((chin + 0.02 - Q[pt][:, 1]) / 0.02))[:, None]
+        a = (0.85 * (skinlike * (1 - worn))[pt] * sm((chin + 0.02 - Q[pt][:, 1]) / 0.02))[:, None]
         hue = float(np.percentile(np.abs(g - 1).max(1), 95))
         new[pt] = np.clip(new[pt] * (1 + (g - 1) * a), 0, 1)
         m[k] = np.maximum(m[k], 0)

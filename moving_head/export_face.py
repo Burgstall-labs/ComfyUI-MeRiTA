@@ -226,7 +226,7 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
         jid = len(skin["joints"])
         rv = Rn.from_rotvec(
             gaussian_filter1d(
-                (Rn.from_rotvec(np.median(gaze[:5, e_i - 2], 0)).inv() * Rn.from_rotvec(gaze[:, e_i - 2])).as_rotvec(), 1.5, axis=0, mode="nearest"
+                gaze[:, e_i - 2].astype("f8"), 1.5, axis=0, mode="nearest"  # relative to rest
             )
         ).as_matrix()
         rw = np.einsum("ab,nbc,dc->nad", R, rv, R)

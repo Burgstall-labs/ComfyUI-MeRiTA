@@ -107,8 +107,12 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
     side = np.where(total > 0.05, side / np.maximum(total, 1e-6), 0)
     v8, v48 = like[near[:, :8]].mean(1), like[near].mean(1)
     # near the collar the surface itself decides; further away it takes a clear majority of garment colour to overrule the portraits
-    garment = np.where(side > 0.98, v48 > 0.6, np.where(side < -0.98, v48 > 0.2, v8 > 0.5)) * 1.0
-    garment = garment[near[:, :6]].mean(1)
+    garment = np.where(side > 0.98, v48 > 0.6, np.where(side < -0.98, v48 > 0.2, v8 > 0.5))
+    # the rim of a high collar has the skin of the neck right behind it: what clearly has the colour of the garment and continues it is garment
+    clear = ~old & (dc < 0.5 * ds) & (dc < 1.5 * dh)
+    for _ in range(6):
+        garment |= clear & garment[near[:, :12]].any(1)
+    garment = np.maximum(garment[near[:, :6]].mean(1), garment & clear)
     rep["garment"] = round(float((garment > 0.5).mean()), 2)
     # tone: the surroundings of the new face already carry the tone of the character; the sides follow them, the back follows the sides
     good = np.zeros(len(P), bool)

@@ -105,6 +105,7 @@ class _Model:
         try:
             from ai_edge_litert import compiled_model
             from ai_edge_litert.cpu_options import CpuOptions
+            from ai_edge_litert.gpu_options import GpuOptions
         except ImportError as error:
             raise RuntimeError("The moving head needs the Python package ai-edge-litert (see README).") from error
         meta = json.loads((folder / "metadata.json").read_text())
@@ -113,7 +114,12 @@ class _Model:
         self.border = {"constant": cv2.BORDER_CONSTANT, "replicate": cv2.BORDER_REPLICATE}[meta["roi_info"]["padding_mode"]]
         self.signature = meta["default_signature"]
         kind = getattr(compiled_model.HardwareAccelerator, accelerator.upper())
-        options = compiled_model.Options(hardware_accelerators=kind, cpu_options=CpuOptions(num_threads=min(10, max(1, (os.cpu_count() or 2) // 2))))
+        # in half precision, the default on a graphics card, the regressor gives the same answer for every picture
+        options = compiled_model.Options(
+            hardware_accelerators=kind,
+            cpu_options=CpuOptions(num_threads=min(10, max(1, (os.cpu_count() or 2) // 2))),
+            gpu_options=GpuOptions(enforce_f32=True),
+        )
         self.model = compiled_model.CompiledModel.from_file(str(folder / "model.tflite"), options=options)
         details = self.model.get_input_tensor_details(self.signature)
         ((self.input_name, detail),) = details.items()

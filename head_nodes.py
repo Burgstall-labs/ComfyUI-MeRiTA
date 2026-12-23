@@ -140,12 +140,13 @@ class MeRiTA_FollowFace(io.ComfyNode):
             node_id="MeRiTA_FollowFace", display_name="Follow Face in Video",
             description="Expression and gaze of every video frame. Use the motion video itself, or a close-up of the same length and frame rate.",
             category=CATEGORY,
-            inputs=[Head.Input("head"), io.Image.Input("frames", tooltip="One face in every frame, resting in the first five frames."), DEVICE],
+            inputs=[Head.Input("head"), io.Image.Input("frames", tooltip="One face in every frame, resting in the first five frames unless there is a rest picture."), DEVICE,
+                    io.Image.Input("rest", optional=True, tooltip="The same person with a calm face and a closed mouth, for a video that does not start at rest: a frame from elsewhere in the video, or a photo.")],
             outputs=[FaceMotion.Output("face_motion"), io.String.Output("report")],
         )
 
     @classmethod
-    def execute(cls, head, frames, device):
+    def execute(cls, head, frames, device, rest=None):
         from .moving_head.pipeline import follow_face
         bar = comfy.utils.ProgressBar(len(frames))
 
@@ -154,7 +155,7 @@ class MeRiTA_FollowFace(io.ComfyNode):
             bar.update_absolute(done, total)
 
         pictures = [(frame[..., :3].cpu().numpy() * 255).round().clip(0, 255).astype(np.uint8) for frame in frames]
-        motion, report = follow_face(pictures, head["folder"], _detector(device), _models(), progress)
+        motion, report = follow_face(pictures, head["folder"], _detector(device), _models(), progress, None if rest is None else _picture(rest))
         return io.NodeOutput(motion, json.dumps(report, indent=1))
 
 

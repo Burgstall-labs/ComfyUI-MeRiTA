@@ -1,12 +1,18 @@
 """Fit the expression of every clip frame to its own 2D landmarks, with the character's photo shape."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as Rn
 
 from . import gnm, say
+
+try:
+    from threadpoolctl import threadpool_limits
+except ImportError:  # only slower
+    threadpool_limits = lambda limits: nullcontext()
 
 
 def fit_clip(clip, photo_fit, groups, models, lips=1.0, brows=1.0, prior=2.5):
@@ -85,7 +91,8 @@ def fit_clip(clip, photo_fit, groups, models, lips=1.0, brows=1.0, prior=2.5):
         )
         for t in shown
     ]
-    with ThreadPoolExecutor(8) as ex:
+    # one frame per thread: matrix routines that start threads of their own would only wait for each other (minutes instead of seconds)
+    with threadpool_limits(limits=1), ThreadPoolExecutor(8) as ex:
         r = list(ex.map(one, range(len(xy))))
     E = np.stack([a[0] for a in r])
     er = np.array([a[2] for a in r])

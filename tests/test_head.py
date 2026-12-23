@@ -1,6 +1,7 @@
 """Moving head: the parts that need neither the model files nor a GPU."""
 import importlib
 import json
+import sys
 
 import numpy as np
 import pytest
@@ -99,6 +100,37 @@ def test_blinks_are_bridged(merita):
     assert np.array_equal(bridge(gaze, np.zeros(9)), gaze)
 
 
+def follow(pipeline, monkeypatch, frames, **rest):
+    """follow_face with a detector and a fit that read the expression and the gaze straight from the colours of a flat picture."""
+    square = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]], np.float32)
+
+    def detector(image, near=None):
+        size, level, turn = (float(c) for c in image[0, 0])
+        rot = np.zeros((4, 3), np.float32)
+        rot[2:4, 1] = turn / 100
+        return {"xy": square * size, "sig": np.full(4, size / 100, np.float32), "exp": np.full(3, level, np.float32), "rot": rot}
+
+    seen = {}
+    monkeypatch.setattr(pipeline, "fit_clip", lambda clip, *a, **k: seen.update(clip) or {"exp": clip["exp"]})
+    monkeypatch.setattr(pipeline, "lid_opening", lambda xy, *a: np.ones(len(xy)))
+    picture = lambda c: np.full((8, 8, 3), c, np.uint8)
+    motion, report = pipeline.follow_face([picture(c) for c in frames], "head", detector, "models", **{k: picture(c) for k, c in rest.items()})
+    return motion, report, seen
+
+
+def test_face_can_rest_in_a_picture_of_its_own(merita, monkeypatch):
+    pipeline = part(merita, "pipeline")
+    frames = [(120, 30 + 10 * (t % 2), 10 + t) for t in range(8)]
+    motion, report, _ = follow(pipeline, monkeypatch, frames)
+    assert np.allclose(motion["expression"][:2, 0], [0, 10]), "without a rest picture the first five frames are rest"
+    assert np.allclose(motion["gaze"][:, 0, 1], (np.arange(8) - 2) / 100, atol=1e-6)
+    motion, report, seen = follow(pipeline, monkeypatch, frames, rest=(40, 5, 0))
+    assert report["frames"] == len(motion["expression"]) == len(motion["gaze"]) == 8 and report["face_height_px"] == 240
+    assert np.allclose(motion["expression"][:2, 0], [25, 35])
+    assert np.allclose(motion["gaze"][:, 0, 1], (np.arange(8) + 10) / 100, atol=1e-6)
+    assert np.allclose(np.ptp(seen["xy"], axis=1), 240) and np.allclose(seen["sig"], 1.2), "the rest picture may show the face larger or smaller than the video"
+
+
 def test_glb_edit_keeps_what_it_does_not_touch(merita, tmp_path):
     glb = part(merita, "glb_edit")
     source, target = tmp_path / "a.glb", tmp_path / "b.glb"
@@ -118,6 +150,85 @@ def test_glb_edit_keeps_what_it_does_not_touch(merita, tmp_path):
     for name in ("NORMAL", "TEXCOORD_0"):
         assert np.array_equal(glb.accessor(d, b, p["attributes"][name]), before[name])
     assert json.dumps(d)
+
+
+def test_the_front_picture_decides_between_the_eyes(merita):
+    left, right = np.array([0.032, 0, 0.1]), np.array([-0.032, 0, 0.1])
+    points = np.array([[0.014, -0.004, 0.108], [-0.014, -0.004, 0.108], [0.055, 0, 0.09], [-0.055, 0, 0.09], [0.018, -0.045, 0.11], [0, -0.03, 0.13]])
+    share = part(merita, "face_build").between_eyes(points, left, right)
+    assert share[:2].min() > 0.9, "in a side picture the lashes cover the side of the nose"
+    assert share[2:].max() < 0.05, "temple, cheek and tip of the nose are left as they are"
+
+
+def test_what_continues_the_shoulders_in_their_colour_is_garment(merita):
+    rng = np.random.default_rng(0)
+    x, y = [k.ravel() for k in np.meshgrid(np.linspace(-0.2, 0.2, 81), np.linspace(-0.2, 0.2, 81))]
+    V = np.stack((x, y, 0 * x), 1)
+    i = np.arange(80 * 81)[np.arange(80 * 81) % 81 < 80]
+    F = np.concatenate((np.stack((i, i + 1, i + 81), 1), np.stack((i + 1, i + 82, i + 81), 1)))
+    cloth, beard = y < 0, (y > 0.05) & (y < 0.08) & (np.abs(x) < 0.03)  # a beard in the colour of the garment, with bare skin between them
+    C = np.where((cloth | beard)[:, None], [0.05, 0.05, 0.06], SKIN) + rng.normal(0, 0.005, (len(V), 3))
+    skin = np.array(SKIN) + rng.normal(0, 0.01, (3000, 3))
+    # vertices are doubled along a seam of the texture
+    twin = np.flatnonzero(y == y[40 * 81 - 1])
+    V, C, F2 = np.concatenate((V, V[twin])), np.concatenate((C, C[twin])), F.copy()
+    upper = V[F].mean(1)[:, 1] > V[twin[0], 1]
+    F2[upper] = np.where(np.isin(F[upper], twin), len(x) + np.searchsorted(twin, F[upper]), F[upper])
+    found = part(merita, "face_build").garment_surface(V, F2, C, (V[:, 1] < -0.1) & (np.abs(V[:, 0]) > 0.1), skin)
+    assert found[: len(x)][cloth].all() and not found[: len(x)][~cloth].any()
+    plain = np.tile(SKIN, (len(V), 1)) + rng.normal(0, 0.01, (len(V), 3))  # shoulders as bare as the neck
+    assert not part(merita, "face_build").garment_surface(V, F2, plain, (V[:, 1] < -0.1) & (np.abs(V[:, 0]) > 0.1), skin).any()
+
+
+def test_the_photo_is_not_continued_onto_the_garment(merita):
+    g = np.linspace(0, 1, 41)
+    u, v = [k.ravel() for k in np.meshgrid(g, g)]
+    V, UV = np.stack((0.08 * u - 0.04, 0.08 * v - 0.08, 0 * u), 1), np.stack((0.98 * u + 0.01, 0.98 * v + 0.01), 1)
+    i = np.arange(40 * 41)[np.arange(40 * 41) % 41 < 40]
+    F = np.concatenate((np.stack((i, i + 1, i + 41), 1), np.stack((i + 1, i + 42, i + 41), 1)))
+    N = np.tile([0.0, 0, 1], (len(V), 1))
+    y = 0.08 * ((1 - (np.arange(256) + 0.5) / 256 - 0.01) / 0.98) - 0.08
+    texture = np.empty((256, 256, 3), "f4")
+    texture[:] = np.where((y < -0.02)[:, None, None], [0.19, 0.12, 0.10], np.array(SKIN) * 0.9)  # a garment in a dark skin hue
+    photo = np.empty((1024, 1024, 3), "f4")
+    photo[:] = SKIN
+    view = lambda n, X: (np.stack((512 + 8000 * X[:, 0], 512 - 8000 * (X[:, 1] + 0.04)), 1), X[:, 2])
+    sample = lambda n, xy, pictures: np.tile(SKIN, (len(xy), 1))
+    far = np.array([[9.0, 9, 0], [9.1, 9, 0], [9, 9.1, 0]])
+    all_uv = np.stack((UV[..., 0], 1 - UV[..., 1]), 1)[F]
+    border = V[V[:, 1] > -0.001]
+    out = part(merita, "photo_extend").extend(
+        texture, V, N, UV, F, -V[:, 1], far, np.array([[0, 1, 2]]), np.zeros((0, 3)), view, lambda n: np.array([0.0, 0, 1]), sample,
+        {"front": photo}, {}, np.ones(3), np.array(SKIN), border, np.zeros((len(border), 3)), all_uv, 0.0, V[:, 1] < -0.02)[0]
+    cloth, skin = (y < -0.024) & (y > -0.078), (y > -0.012) & (y < -0.002)
+    assert np.abs(out[cloth][:, 8:-8] - texture[cloth][:, 8:-8]).max() < 0.01
+    assert np.abs(out[skin][:, 8:-8] - SKIN).max() < 0.02
+
+
+def test_the_detector_sees_the_picture_on_every_accelerator(merita, tmp_path, monkeypatch):
+    asked = {}
+
+    class Compiled:
+        class HardwareAccelerator:
+            GPU = "gpu"
+
+        class Options:
+            def __init__(self, **options):
+                asked.update(options)
+
+        class CompiledModel:
+            @staticmethod
+            def from_file(path, options):
+                raise StopIteration
+
+    pytest.importorskip("ai_edge_litert.gpu_options")
+    monkeypatch.setattr("ai_edge_litert.compiled_model", Compiled, raising=False)
+    monkeypatch.setitem(sys.modules, "ai_edge_litert.compiled_model", Compiled)
+    (tmp_path / "metadata.json").write_text(json.dumps(
+        {"roi_info": {"roi_size": {"width": 8}, "expansion_factor": 0, "padding_mode": "constant"}, "default_signature": "s"}))
+    with pytest.raises(StopIteration):
+        part(merita, "gnm")._Model(tmp_path, "gpu")
+    assert asked["gpu_options"].enforce_f32, "in half precision the gaze is the same for every picture"
 
 
 def test_raster_keeps_the_nearest_triangle(merita):
@@ -195,6 +306,18 @@ def test_shoulders_that_reach_above_the_collar_do_not_make_the_neck_a_garment(me
     painted, trust = colour(P[patch], share[patch])
     assert (amount[patch] > 0.9).mean() > 0.95 and (trust > 0.9).mean() > 0.95
     assert np.abs(np.median(painted, 0) - SKIN).max() < 0.04
+
+
+def test_the_rim_of_a_high_collar_with_the_neck_right_behind_it_stays_a_garment(merita):
+    rng = np.random.default_rng(0)
+    P, N, C, kind, hair, cloth, patch, views = neck_scene(rng)
+    rim = np.flatnonzero((kind == 0) & (P[:, 1] > -0.03) & (P[:, 1] < -0.021))  # 5 to 9 mm above the photographed collar
+    rim = rim[: len(rim) // 2]  # the other half is the skin behind it
+    P[rim] += N[rim] * 0.0015
+    C[rim] = np.clip(np.array(CLOTH) + rng.normal(0, 0.01, (len(rim), 3)), 0, 1)
+    amount = part(merita, "neck").neck_paint(
+        P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], views, np.random.default_rng(0))[0]
+    assert (amount[rim] > 0.3).mean() < 0.02
 
 
 def test_hair_that_only_one_portrait_shows_is_not_painted_on_the_neck(merita):
