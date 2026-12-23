@@ -18,6 +18,7 @@ from .mhr_binding.adapters import load_pixal3d_mesh
 from .mhr_binding.arm_clearance import apply_arm_clearance
 from .mhr_binding.arm_weight_blend import blend_arm_weights
 from .mhr_binding.bridge import bridge_t_pose_to_motion
+from .mhr_binding.conform import conform_glb
 from .mhr_binding.contact_ik import apply_contact_ik
 from .mhr_binding.correspondence import align_generated_mesh_to_mhr
 from .mhr_binding.export import build_animated_glb
@@ -306,7 +307,7 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
                         metrics["eyelid_relax"] = {"status": "skipped", "reason": f"mediapipe is not usable: {error}"}
                 if metrics["eyelid_relax"]["status"] != "accepted":
                     logging.warning("MeRiTA: eyelid relaxation not applied: %s", metrics["eyelid_relax"]["reason"])
-            data = current.read_bytes()
+            data, metrics["glb_repairs"] = conform_glb(current.read_bytes())
         folder, name, counter, _, _ = folder_paths.get_save_image_path(filename_prefix, folder_paths.get_output_directory())
         path = Path(folder, f"{name}_{counter:05}_.glb")
         path.write_bytes(data)
