@@ -94,7 +94,7 @@ class MeRiTA_HeadCrops(io.ComfyNode):
             node_id="MeRiTA_HeadCrops", display_name="Crop Heads",
             description="Cut the head out of the four views of the character sheet, as 1024 x 1024 pictures.",
             category=CATEGORY,
-            inputs=[io.Image.Input("front", tooltip="The front view from Split Character Sheet, or a larger picture of the same standing figure on a plain background."),
+            inputs=[io.Image.Input("front", tooltip="The front view from Split Character Sheet, or a larger picture of the same standing figure on a plain background. Best is the picture that the sheet and the motion video were made from: the face then keeps its proportions."),
                     *[io.Image.Input(view) for view in ("right", "back", "left")]],
             outputs=[io.Image.Output("face_views", is_output_list=True, tooltip="Front, right and left. Every node after this runs once for each."),
                      io.Image.Output("back_view"), Crops.Output("head_crops")],

@@ -17,6 +17,7 @@ from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
 from .raster import raster
+from .under_hair import calm, cover, moving_skin, raise_hair, reach
 
 
 def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair_masks, ear_masks, out, density=0.45):
@@ -665,6 +666,24 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     k_ = (mm_ > 0.0002) & (d_ < 0.008) & (h_ < 0.0012) & (h_ > -0.0015)
     sv = sv - NU[j_] * ((h_ + 0.0015) * k_)[:, None]
     kf = np.where(k_, np.minimum(kf, 0.2), kf)
+    # a laugh must not push the skin through the hair that lies on it
+    up_ = np.zeros(len(sv))
+    calmed = None
+    moving = moving_skin(d, b)
+    if moving and (kf > 0.6).any():
+        get = lambda k: [accessor(d, b, q["attributes"][k]).astype("f8") for q in moving[0]]
+        xs_, ns_ = get("POSITION"), get("NORMAL")
+        parts = np.cumsum([len(x) for x in xs_])[:-1]
+        hidden = cover(np.concatenate(xs_), sv[kf > 0.6])
+        out_ = np.concatenate(
+            [reach(moving[1], np.stack([accessor(d, b, t["POSITION"]) for t in q["targets"]]), n) for q, n in zip(moving[0], ns_)]
+        )
+        calmed = np.split(hidden, parts)
+        up_, way = raise_hair(sv, kf, lambda x: (AD @ x) / dg.ravel(), np.concatenate(xs_), unit(np.concatenate(ns_)), out_ * (1 - hidden))
+        sv = sv + way * up_[:, None]
+        rep["skin_reach_mm"] = round(float(out_[hidden > 0.5].max(initial=0) * 1000), 1)
+        rep["hair_lifted_vertices"] = int((up_ > 0.0002).sum())
+        rep["hair_lifted_mm_max"] = round(float(up_.max() * 1000), 1)
     ie = in_ear(sv, sN)
     rep["ear_backing_vertices"] = int((ie > 3).sum())
     t_ = np.cross(sv[sq[:, 2]] - sv[sq[:, 0]], sv[sq[:, 3]] - sv[sq[:, 1]])
@@ -672,7 +691,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     gN = unit(gN)
     gN *= np.sign((gN * sN).sum(1).mean())
     gN = unit(gN + (AD @ gN) / dg)
-    m_ = sm(mm_ / 0.001)[:, None]
+    m_ = np.maximum(sm(mm_ / 0.001), sm(up_ / 0.001))[:, None]
     sN = unit(sN * (1 - m_) + gN * m_)
     rep["pressed_under_ear_vertices"] = int((mm_ > 0.0002).sum())
     say("hair body", len(sv), "vertices", len(sq), "quads")
@@ -927,6 +946,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             say("ear repainted", rep["ear_vertices_repainted"])
     # --- write: old hair triangles out, hair body and strands in
     w_ = Writer(d, b)
+    if calmed is not None:
+        rep["skin_calmed_vertices"] = calm(d, b, w_, moving[0], calmed)
     ts_ = cKDTree(sv)
     DU = TN.query(U, workers=8)[0]
     dd_, jj = ts_.query(U, workers=8)

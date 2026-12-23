@@ -183,3 +183,99 @@ def test_the_neck_is_left_alone_without_anything_to_go_by(merita):
     P, N, C, kind, hair, cloth, patch, views = neck_scene(np.random.default_rng(0))
     none = np.zeros(len(P), bool)
     assert part(merita, "neck").neck_paint(P, C, kind == 0, hair, kind == 2, none, hair, P[kind == 2], views, np.random.default_rng(0))[0] is None
+
+
+def test_shoulders_that_reach_above_the_collar_do_not_make_the_neck_a_garment(merita):
+    rng = np.random.default_rng(0)
+    P, N, C, kind, hair, cloth, patch, views = neck_scene(rng)
+    high = np.flatnonzero(kind == 1)[:600]  # the collar of the model stands higher than the photographed one: the portrait shows skin there
+    P[high] = np.stack((rng.uniform(-0.05, 0.05, 600), rng.uniform(-0.028, -0.012, 600), np.full(600, 0.061)), 1)
+    amount, share, colour, report = part(merita, "neck").neck_paint(
+        P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], views, np.random.default_rng(0))
+    painted, trust = colour(P[patch], share[patch])
+    assert (amount[patch] > 0.9).mean() > 0.95 and (trust > 0.9).mean() > 0.95
+    assert np.abs(np.median(painted, 0) - SKIN).max() < 0.04
+
+
+def test_hair_that_only_one_portrait_shows_is_not_painted_on_the_neck(merita):
+    P, N, C, kind, hair, cloth, patch, views = neck_scene(np.random.default_rng(0))
+    name, project, facing, seen, picture, mask, background, px = views[0]
+    v = (512 - np.mgrid[:1024, :1024][0]) / 3000
+    other, short = picture.copy(), mask & (v > 0.045)
+    other[mask & ~short] = SKIN
+    split = (kind == 0) & (P[:, 1] > 0.034) & (P[:, 1] < 0.041) & (N[:, 2] > 0.6)
+    both = (kind == 0) & (P[:, 1] > 0.05) & (P[:, 1] < 0.056) & (N[:, 2] > 0.6)
+    for order in ((0, 1), (1, 0)):
+        pair = [views[0], ("right", project, facing, seen, other, short, background, px)]
+        amount, share, colour, report = part(merita, "neck").neck_paint(
+            P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], [pair[k] for k in order], np.random.default_rng(0))
+        assert np.abs(np.median(colour(P[split], share[split])[0], 0) - SKIN).max() < 0.05
+        assert np.abs(np.median(colour(P[both], share[both])[0], 0) - HAIR).max() < 0.05
+        assert report["hair_only_in_one_view"] > 0
+
+
+def lock_on_a_forehead(push=4e-3, height=0.8e-3):
+    """Flat skin of 60 x 60 mm facing +z with a lock of hair over its right half, and an expression that pushes the skin outwards."""
+    g = np.mgrid[-30:31, -30:31].reshape(2, -1).T * 1e-3
+    skin = np.c_[g, np.zeros(len(g))]
+    hair = np.c_[g, np.full(len(g), height)][g[:, 0] >= 0]
+    share = np.clip(hair[:, 0] / 2e-3, 0, 1)  # its first two millimetres are the rim
+    targets = np.zeros((2, len(g), 3), "f4")
+    targets[0, :, 2], targets[1, :, 2] = push, -push
+    weights = np.array([[0, 0], [0.5, 0], [1, 0], [0, 1]], "f4")
+    return skin, np.tile([0.0, 0, 1], (len(g), 1)), hair, share, targets, weights
+
+
+def test_reach_counts_only_outward_motion(merita):
+    under = part(merita, "under_hair")
+    skin, normals, _, _, targets, weights = lock_on_a_forehead()
+    assert np.allclose(under.reach(weights, targets, normals), 4e-3, atol=1e-6)
+    assert np.allclose(under.reach(weights[[0, 3]], targets, normals), 0)
+
+
+def test_only_skin_under_hair_counts_as_covered(merita):
+    under = part(merita, "under_hair")
+    skin, _, hair, _, _, _ = lock_on_a_forehead()
+    c = under.cover(skin, hair)
+    assert (c[skin[:, 0] < -3e-3] == 0).all()
+    assert (c[skin[:, 0] > 8e-3] == 1).all()
+    assert (under.cover(skin, hair + [1.0, 0, 0]) == 0).all()
+
+
+def test_a_laugh_does_not_come_through_the_hair(merita):
+    under = part(merita, "under_hair")
+    skin, normals, hair, share, targets, weights = lock_on_a_forehead()
+    out = under.reach(weights, targets, normals)
+    solid = share > 0.6
+    before = skin[:, 2].max() + out.max()
+    assert (hair[solid, 2] < before).all()  # the fault: the skin gets further out than the hair
+    left = out * (1 - under.cover(skin, hair[solid]))
+    tree = under.cKDTree(hair)
+    near = tree.query(hair, k=9)[1]
+    up, way = under.raise_hair(hair, share, lambda x: x[near].mean(1), skin, normals, left)
+    raised = hair + way * up[:, None]
+    top = left[under.cKDTree(skin).query(raised * [1, 1, 0])[1]]
+    assert (raised[solid, 2] > top[solid]).all()
+    assert np.allclose(up[hair[:, 0] > 0.02], 0)  # far from the rim the hair stays where it was
+    assert up.max() < 5e-3
+
+
+def test_covered_expressions_are_calmed_and_visible_ones_kept(merita, tmp_path):
+    under, edit = part(merita, "under_hair"), part(merita, "glb_edit")
+    write_fixture_glb(tmp_path / "a.glb")
+    d, b = edit.load(tmp_path / "a.glb")
+    w = edit.Writer(d, b)
+    move = np.full((4, 3), 0.002, "f4")
+    q = d["meshes"][0]["primitives"][0]
+    q["targets"] = [{"POSITION": w.accessor(move, "VEC3", 34962, True)}]
+    d["meshes"][0]["name"] = "gnm_face"
+    node = next(i for i, n in enumerate(d["nodes"]) if n.get("mesh") == 0)
+    time, value = w.accessor(np.array([0, 1], "f4"), "SCALAR"), w.accessor(np.array([0, 1], "f4"), "SCALAR")
+    d["animations"] = [{"samplers": [{"input": time, "output": value}], "channels": [{"sampler": 0, "target": {"node": node, "path": "weights"}}]}]
+    skin, weights = under.moving_skin(d, b)
+    assert weights.tolist() == [[0], [1]]
+    assert under.calm(d, b, w, skin, [np.array([0, 0.25, 1, 1])]) == 2
+    now = edit.accessor(d, b, q["targets"][0]["POSITION"])
+    assert np.allclose(now, move * np.array([1, 0.75, 0, 0])[:, None])
+    d["meshes"][0]["name"] = "body"
+    assert under.moving_skin(d, b) is None

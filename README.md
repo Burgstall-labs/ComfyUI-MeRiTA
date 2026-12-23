@@ -136,6 +136,8 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 Look at the portraits before you use the result: the character gets the face they show.
 
+Image models often draw the face a little wider in a small sheet than in the picture the sheet was made from. If you still have that larger picture of the standing figure, load it with a Load Image node and connect it to `front` of *Crop Heads* in place of the front view of the sheet. On our test character the face was then 3 % narrower and the eyes 2 % closer together, which is nearer to the original picture.
+
 ## Output
 
 `output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did. Workflow 04 also saves `animated_head_00001_.glb`, about 200 to 350 MB because of the hair strands and the expressions.
@@ -143,7 +145,7 @@ Look at the portraits before you use the result: the character gets the face the
 ## Known limits
 
 - Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
-- Workflow 04 was tested on four characters with short hair. Long hair, glasses, bald heads, hats and animals are untested. The hair is stiff, one-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- Workflow 04 was tested on five characters with short hair. Long hair, glasses, bald heads, hats and animals are untested. The hair is stiff, one-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.

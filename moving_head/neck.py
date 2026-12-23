@@ -73,6 +73,7 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
     total = np.zeros(len(i))
     W = np.zeros((len(P), len(views)))
     see = []
+    shown = []
     for k, (name, project, facing, seen, picture, hair_mask, blocked, px) in enumerate(views):
         q = np.round(project(P)).astype(int)
         seen = seen & ((q > 3) & (q < 1020)).all(1)
@@ -81,7 +82,12 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         free = (edt(~hair_mask) > 1.5 * px) & (edt(~blocked) > 1.5 * px)
         pic = cv2.GaussianBlur(picture, (0, 0), 0.4 * px)
         s = pick(s) if s.sum() > 300 else []
-        cloth = garment_in_picture(picture, free, LS, code(pic[q[s, 1], q[s, 0]]) if len(s) else LC, px)
+        worn = code(pic[q[s, 1], q[s, 0]]) if len(s) else LC
+        if len(s):
+            # shoulders that stand higher than in the portrait land on its skin; those samples say nothing about the garment
+            true = distance(LC, worn) < distance(LS, worn)
+            worn = worn[true] if true.sum() > 0.5 * len(s) else worn
+        cloth = garment_in_picture(picture, free, LS, worn, px)
         depth = np.clip((edt(~cloth) - edt(cloth)) / px / COLLAR, -1, 1)
         w = seen * sm((facing - 0.15) / 0.45) ** 2
         side += w[i] * depth[q[i, 1], q[i, 0]]
@@ -89,6 +95,15 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         W[:, k] = w
         skin_ = free & (edt(~cloth) > px) & (edt(~blocked) > 3 * px)  # not the rim light along the outline
         see.append((project, q, skin_, skin_ | ((edt(hair_mask) > px) & (edt(~blocked) > 2 * px)), px))
+        shown.append(np.stack((skin_[q[i, 1], q[i, 0]], (edt(~hair_mask) < 1.5 * px)[q[i, 1], q[i, 0]]), 1) & (w[i] > 0.02)[:, None])
+    # the portraits seldom agree on where the hair ends: where one of them shows bare skin, the hair of another would only be a smudge
+    shown = np.stack(shown, 1)
+    bare = (W[i] * shown[..., 0]).max(1, keepdims=True)
+    agree = 1.0 - (shown[..., 1] & (bare > 0.5 * W[i]))
+    for _ in range(3):
+        agree = agree[near[:, :16]].mean(1)
+    W[i] *= agree
+    rep["hair_only_in_one_view"] = int((agree < 0.5).any(1).sum())
     side = np.where(total > 0.05, side / np.maximum(total, 1e-6), 0)
     v8, v48 = like[near[:, :8]].mean(1), like[near].mean(1)
     # near the collar the surface itself decides; further away it takes a clear majority of garment colour to overrule the portraits
