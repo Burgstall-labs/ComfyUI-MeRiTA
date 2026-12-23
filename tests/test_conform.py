@@ -47,3 +47,31 @@ def test_the_rest_of_the_file_stays_the_same(merita, tmp_path):
         assert np.array_equal(glb.read_accessor(a, x, p["attributes"][name]), glb.read_accessor(b, y, q["attributes"][name]))
     assert np.array_equal(glb.read_accessor(a, x, p["indices"]), glb.read_accessor(b, y, q["indices"]))
     assert {**a, "samplers": None} == {**b, "samplers": None}
+
+
+def test_the_head_nodes_save_repaired_files(merita, folders, tmp_path, monkeypatch):
+    import json
+    from importlib import import_module
+    from io import BytesIO
+    from pathlib import Path
+
+    import torch
+    from comfy_api.latest import Types
+    glb, data = _with_faults(merita, tmp_path)
+    nodes, pipeline = merita.head_nodes, import_module(f"{merita.__name__}.moving_head.pipeline")
+
+    def fake(*arguments):
+        out = [a for a in arguments if isinstance(a, Path) and a.name in ("face.glb", "hair.glb")][-1]
+        out.write_bytes(data)
+        return {"step": "done"}
+
+    monkeypatch.setattr(pipeline, "make_face", fake)
+    monkeypatch.setattr(pipeline, "make_hair", fake)
+    monkeypatch.setattr(nodes, "_problem", lambda: None)
+    picture, mask, head = torch.zeros(1, 1024, 1024, 3), torch.zeros(1, 1024, 1024), {"folder": str(tmp_path), "portraits": {}}
+    face = nodes.MeRiTA_BuildFace.execute([head], [None], [picture] * 3).result
+    hair = nodes.MeRiTA_PhotoHair.execute([Types.File3D(BytesIO(data), file_format="glb")], [head], [None], [picture], [mask] * 3, [mask] * 3, [mask], [mask]).result
+    for saved, report in (face, hair):
+        document, _ = glb.read_glb_bytes(saved.get_bytes())
+        assert "samplers" not in document
+        assert json.loads(report)["step"] == "done" and json.loads(report)["glb_repairs"]["unused_joint_indices_cleared"] == 3
