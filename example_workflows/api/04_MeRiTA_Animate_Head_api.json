@@ -1,0 +1,793 @@
+{
+ "1": {
+  "class_type": "MeRiTA_LoadCharacter",
+  "inputs": {
+   "character": "merita/character_00001/character.json [output]"
+  },
+  "_meta": {
+   "title": "Saved character"
+  }
+ },
+ "2": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "motion.mp4"
+  },
+  "_meta": {
+   "title": "Motion video (one person, full body)"
+  }
+ },
+ "3": {
+  "class_type": "GetVideoComponents",
+  "inputs": {
+   "video": [
+    "2",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "GetVideoComponents"
+  }
+ },
+ "4": {
+  "class_type": "SAM3DBody_Loader",
+  "inputs": {
+   "model_file": "sam_3d_body_dinov3_int8_convrot.safetensors"
+  },
+  "_meta": {
+   "title": "SAM3DBody_Loader"
+  }
+ },
+ "5": {
+  "class_type": "SAM3DBodyMod_DetectShape",
+  "inputs": {
+   "preset": "real_human",
+   "person_index": 0,
+   "fit_strength": 1,
+   "fit_iterations": 24,
+   "fov": 0,
+   "batch_size": 16,
+   "mask_polarity": "auto",
+   "auto_mask_threshold": 0.08,
+   "recognition_exaggeration": 1,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "image": [
+    "1",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Body shape and rest pose from the front view"
+  }
+ },
+ "6": {
+  "class_type": "SAM3DBody_Predict",
+  "inputs": {
+   "run_hand_refinement": true,
+   "fov": 0,
+   "batch_size": 64,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "image": [
+    "3",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBody_Predict"
+  }
+ },
+ "7": {
+  "class_type": "SAM3DBodyMod_ApplyShape",
+  "inputs": {
+   "shape_strength": 1,
+   "proportion_strength": 1,
+   "person_index": -1,
+   "anchor": "pelvis",
+   "batch_size": 16,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "mhr_pose_data": [
+    "6",
+    0
+   ],
+   "shape_profile": [
+    "5",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBodyMod_ApplyShape"
+  }
+ },
+ "8": {
+  "class_type": "SAM3DBody_Smooth",
+  "inputs": {
+   "strength": 1,
+   "method": "gaussian",
+   "window": 7,
+   "rotation_threshold_degrees": 30,
+   "mhr_pose_data": [
+    "7",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "SAM3DBody_Smooth"
+  }
+ },
+ "9": {
+  "class_type": "MeRiTA_LevelPoseToGravity",
+  "inputs": {
+   "reference": "clip_median",
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "pose_data": [
+    "8",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_LevelPoseToGravity"
+  }
+ },
+ "10": {
+  "class_type": "MeRiTA_FitRestArms",
+  "inputs": {
+   "character_glb": [
+    "1",
+    0
+   ],
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "rest_pose_data": [
+    "5",
+    1
+   ],
+   "front": [
+    "1",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_FitRestArms"
+  }
+ },
+ "11": {
+  "class_type": "MeRiTA_TPoseBridge",
+  "inputs": {
+   "hold_frames": 12,
+   "bridge_frames": 24,
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "rest_pose_data": [
+    "10",
+    0
+   ],
+   "motion_pose_data": [
+    "9",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_TPoseBridge"
+  }
+ },
+ "12": {
+  "class_type": "MeRiTA_GroundMotion",
+  "inputs": {
+   "strength": "safe_auto",
+   "pose_data": [
+    "11",
+    0
+   ],
+   "fps": [
+    "3",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_GroundMotion"
+  }
+ },
+ "13": {
+  "class_type": "MeRiTA_BindCharacter",
+  "inputs": {
+   "character_glb": [
+    "1",
+    0
+   ],
+   "sam3d_body_model": [
+    "4",
+    0
+   ],
+   "rest_pose_data": [
+    "10",
+    0
+   ],
+   "motion_pose_data": [
+    "12",
+    0
+   ],
+   "fps": [
+    "3",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_BindCharacter"
+  }
+ },
+ "14": {
+  "class_type": "MeRiTA_FinishCharacter",
+  "inputs": {
+   "contact_ik": true,
+   "neck_blend": true,
+   "hem_fix": true,
+   "arm_clearance": true,
+   "eyelid_relax": true,
+   "filename_prefix": "merita/animated",
+   "animated_glb": [
+    "13",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RESULT: animated GLB"
+  }
+ },
+ "15": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "character_sheet.png"
+  },
+  "_meta": {
+   "title": "Character sheet of the same character"
+  }
+ },
+ "16": {
+  "class_type": "MeRiTA_SplitCharacterSheet",
+  "inputs": {
+   "sheet": [
+    "15",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_SplitCharacterSheet"
+  }
+ },
+ "17": {
+  "class_type": "MeRiTA_HeadCrops",
+  "inputs": {
+   "front": [
+    "16",
+    0
+   ],
+   "right": [
+    "16",
+    1
+   ],
+   "back": [
+    "16",
+    2
+   ],
+   "left": [
+    "16",
+    3
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_HeadCrops"
+  }
+ },
+ "18": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "UNETLoader"
+  }
+ },
+ "19": {
+  "class_type": "QwenImage21Cache",
+  "inputs": {
+   "device": "auto",
+   "dtype": "default",
+   "model": [
+    "18",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "QwenImage21Cache"
+  }
+ },
+ "20": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+   "type": "qwen_image",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "CLIPLoader"
+  }
+ },
+ "21": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+  },
+  "_meta": {
+   "title": "VAELoader"
+  }
+ },
+ "22": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 1024,
+   "height": 1024,
+   "batch_size": 1
+  },
+  "_meta": {
+   "title": "EmptyLatentImage"
+  }
+ },
+ "23": {
+  "class_type": "TextEncodeQwenImage21",
+  "inputs": {
+   "prompt": "Restore this blurry low-resolution photo into a sharp high-resolution studio portrait photograph. Keep exactly the same person, face shape, jaw, nose, lips, eyes, gaze direction, eyebrows, hairstyle, neutral closed-mouth expression, head angle, position and framing. Natural detailed skin with fine pores, crisp eyelashes and irises, individual hair strands. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.",
+   "negative_prompt": "",
+   "resolution": 1024,
+   "clip": [
+    "20",
+    0
+   ],
+   "images.image_1": [
+    "17",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Prompt: portraits"
+  }
+ },
+ "24": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 1,
+   "steps": 25,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1,
+   "model": [
+    "19",
+    0
+   ],
+   "positive": [
+    "23",
+    0
+   ],
+   "negative": [
+    "23",
+    1
+   ],
+   "latent_image": [
+    "22",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Sample portraits"
+  }
+ },
+ "25": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "24",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Portraits"
+  }
+ },
+ "26": {
+  "class_type": "TextEncodeQwenImage21",
+  "inputs": {
+   "prompt": "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
+   "negative_prompt": "",
+   "resolution": 1024,
+   "clip": [
+    "20",
+    0
+   ],
+   "images.image_1": [
+    "25",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Prompt: portraits with the hair tied back"
+  }
+ },
+ "27": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 2,
+   "steps": 25,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1,
+   "model": [
+    "19",
+    0
+   ],
+   "positive": [
+    "26",
+    0
+   ],
+   "negative": [
+    "26",
+    1
+   ],
+   "latent_image": [
+    "26",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "Sample portraits with the hair tied back"
+  }
+ },
+ "28": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "27",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Portraits with the hair tied back"
+  }
+ },
+ "29": {
+  "class_type": "TextEncodeQwenImage21",
+  "inputs": {
+   "prompt": "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
+   "negative_prompt": "",
+   "resolution": 1024,
+   "clip": [
+    "20",
+    0
+   ],
+   "images.image_1": [
+    "17",
+    1
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Prompt: back of the head"
+  }
+ },
+ "30": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 1,
+   "steps": 25,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1,
+   "model": [
+    "19",
+    0
+   ],
+   "positive": [
+    "29",
+    0
+   ],
+   "negative": [
+    "29",
+    1
+   ],
+   "latent_image": [
+    "22",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Sample back of the head"
+  }
+ },
+ "31": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "30",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Back of the head"
+  }
+ },
+ "32": {
+  "class_type": "CheckpointLoaderSimple",
+  "inputs": {
+   "ckpt_name": "sam3.1_multiplex_fp16.safetensors"
+  },
+  "_meta": {
+   "title": "CheckpointLoaderSimple"
+  }
+ },
+ "33": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": "hair",
+   "clip": [
+    "32",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "CLIPTextEncode"
+  }
+ },
+ "34": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": "ear",
+   "clip": [
+    "32",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "CLIPTextEncode"
+  }
+ },
+ "35": {
+  "class_type": "SAM3_Detect",
+  "inputs": {
+   "threshold": 0.4,
+   "refine_iterations": 2,
+   "individual_masks": false,
+   "model": [
+    "32",
+    0
+   ],
+   "image": [
+    "25",
+    0
+   ],
+   "conditioning": [
+    "33",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Hair"
+  }
+ },
+ "36": {
+  "class_type": "SAM3_Detect",
+  "inputs": {
+   "threshold": 0.4,
+   "refine_iterations": 2,
+   "individual_masks": false,
+   "model": [
+    "32",
+    0
+   ],
+   "image": [
+    "25",
+    0
+   ],
+   "conditioning": [
+    "34",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Ears"
+  }
+ },
+ "37": {
+  "class_type": "SAM3_Detect",
+  "inputs": {
+   "threshold": 0.4,
+   "refine_iterations": 2,
+   "individual_masks": false,
+   "model": [
+    "32",
+    0
+   ],
+   "image": [
+    "31",
+    0
+   ],
+   "conditioning": [
+    "33",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Hair, back"
+  }
+ },
+ "38": {
+  "class_type": "SAM3_Detect",
+  "inputs": {
+   "threshold": 0.4,
+   "refine_iterations": 2,
+   "individual_masks": false,
+   "model": [
+    "32",
+    0
+   ],
+   "image": [
+    "31",
+    0
+   ],
+   "conditioning": [
+    "34",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Ears, back"
+  }
+ },
+ "39": {
+  "class_type": "MeRiTA_FitHead",
+  "inputs": {
+   "device": "gpu",
+   "animated_glb": [
+    "14",
+    0
+   ],
+   "portraits": [
+    "25",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_FitHead"
+  }
+ },
+ "40": {
+  "class_type": "MeRiTA_FollowFace",
+  "inputs": {
+   "device": "gpu",
+   "head": [
+    "39",
+    0
+   ],
+   "frames": [
+    "3",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_FollowFace"
+  }
+ },
+ "41": {
+  "class_type": "MeRiTA_BuildFace",
+  "inputs": {
+   "head": [
+    "39",
+    0
+   ],
+   "face_motion": [
+    "40",
+    0
+   ],
+   "tied_portraits": [
+    "28",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_BuildFace"
+  }
+ },
+ "42": {
+  "class_type": "MeRiTA_PhotoHair",
+  "inputs": {
+   "animated_glb": [
+    "41",
+    0
+   ],
+   "head": [
+    "39",
+    0
+   ],
+   "head_crops": [
+    "17",
+    2
+   ],
+   "back_portrait": [
+    "31",
+    0
+   ],
+   "hair_masks": [
+    "35",
+    0
+   ],
+   "ear_masks": [
+    "36",
+    0
+   ],
+   "back_hair_mask": [
+    "37",
+    0
+   ],
+   "back_ear_mask": [
+    "38",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_PhotoHair"
+  }
+ },
+ "43": {
+  "class_type": "SaveGLB",
+  "inputs": {
+   "filename_prefix": "merita/animated_head",
+   "mesh": [
+    "42",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "RESULT: animated GLB with a moving face"
+  }
+ }
+}

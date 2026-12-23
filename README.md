@@ -7,6 +7,7 @@
 | `01_MeRiTA_Generate` | character sheet | a reusable character folder |
 | `02_MeRiTA_Animate` | character folder + motion video | animated GLB |
 | `03_MeRiTA_Full` | character sheet + motion video | both, in one Run |
+| `04_MeRiTA_Animate_Head` | character folder + its character sheet + motion video | animated GLB with a moving face and photographed hair (optional, experimental) |
 
 Create a character once. After that only Animate runs: no new geometry, no new texture, and it needs none of the generation models or node packs.
 
@@ -31,12 +32,18 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - Protruding eyelid rims are smoothed.
 - Every run writes a report of what these steps changed.
 
+**A moving face and better hair (optional, workflow 04)**
+- The face of the video moves the face of the character: jaw, lips, tongue, lids, brows and gaze, with teeth, a tongue and eyeballs that the generated mesh does not have.
+- The head keeps its shape, ears and neck. Only the front of the face is replaced, and its colours come from portraits made from your own character sheet.
+- The lumpy generated hair becomes a smooth body that carries the photographed hair, with fine strands on top.
+- The expressions are morph targets in the same GLB, so other programs can drive them too.
+
 **Make once, reuse**
 - A finished character is a portable folder with checksums. Give it a new video and you get a new animation, without running any of the generation models again.
 
 ### What is new here
 
-The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 13 nodes that line up four models with four different ideas of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
+The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 18 nodes that line up the models, each with its own idea of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
 
 It took from July to December 2026 and more than 200 logged test runs. Three findings did the most:
 
@@ -49,6 +56,8 @@ We also tried and dropped other routes, among them SkinTokens for the skinning, 
 ## Before you use the results
 
 The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishes under a **non-commercial licence**. Read that licence before using Generate or Full for paid work. The other models have their own terms; see [Upstream projects and licences](#upstream-projects-and-licences). Commercial products that integrate Hi3D must show "Powered by Hi3D 1.0".
+
+The optional workflow 04 makes its portraits with **Qwen-Image-2.1**, whose licence allows research and evaluation only. Commercial use needs a licence from its makers.
 
 ## Install
 
@@ -81,8 +90,15 @@ Tested on Linux with Python 3.12, PyTorch 2.9.1 (CUDA 13.0) and an RTX 5090 (32 
    ```
 
    Skip `opencv-python-headless` if `import cv2` already works. Without MediaPipe the animation is still made, and the report says `eyelid_relax: skipped`.
-5. Download the models yourself into the folders listed in [DEPENDENCIES.md](DEPENDENCIES.md). No node of this package downloads anything.
-6. Restart ComfyUI and open the files in `example_workflows/`.
+5. Optional, for the moving face and hair (workflow 04, Python 3.11 or newer):
+
+   ```
+   pip install ai-edge-litert==2.5.0 opencv-python-headless
+   ```
+
+   Skip `opencv-python-headless` if `import cv2` already works. The face detector runs on the graphics card through Vulkan; without a Vulkan driver it uses the CPU and takes about 2 seconds per frame.
+6. Download the models yourself into the folders listed in [DEPENDENCIES.md](DEPENDENCIES.md). No node of this package downloads anything.
+7. Restart ComfyUI and open the files in `example_workflows/`.
 
 ## Character sheet
 
@@ -109,13 +125,26 @@ output/merita/character_00001/
 
 Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI that has this package, refresh the page and pick it in *Load Character*. Files that were changed or swapped are rejected. Other GLB files are not supported as characters.
 
+## Moving face and hair
+
+`04_MeRiTA_Animate_Head` does everything `02_MeRiTA_Animate` does and then works on the head. It needs the character folder and the character sheet that the character was made from.
+
+1. The heads are cut out of the sheet, and Qwen-Image-2.1 turns them into seven larger portraits: front, both sides and back, and the first three once more with the hair tied back.
+2. Google's GNM head model is fitted to the portraits and to the animated character.
+3. The face in the motion video is measured frame by frame. For better expressions connect a close-up of the same length and frame rate to *Follow Face in Video*. The face should rest in the first five frames.
+4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
+
+Look at the portraits before you use the result: the character gets the face they show.
+
 ## Output
 
-`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did.
+`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did. Workflow 04 also saves `animated_head_00001_.glb`, about 200 to 350 MB because of the hair strands and the expressions.
 
 ## Known limits
 
-- Faces do not animate, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
+- Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
+- Workflow 04 was tested on four characters with short hair. Long hair, glasses, bald heads, hats and animals are untested. The hair is stiff, one-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
 - Feet stay within about 1.5 cm of the floor (measured on a squat and a side-stepping dance). Real jumps are only followed when the camera sees the body rise, and the jump arc is approximate.
@@ -125,7 +154,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
 - Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.
 
-Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate 5 to 11, Full 10 to 14. Most of Animate is CPU work.
+Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate 5 to 11, Full 10 to 14. Most of Animate is CPU work. Workflow 04 took 11 to 12 minutes in all and peaked at 36 GB of RAM.
 
 ## Licence
 
@@ -158,6 +187,10 @@ This package holds only its own code. It calls the projects below when you have 
 | [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) | Meta | SAM License, with use restrictions | body shape and pose from images and video | Animate, Full |
 | [MHR](https://github.com/facebookresearch/MHR) | not named (repository of Meta) | Apache-2.0 | body model and skeleton, also inside the exported GLB as joints and weights | Animate, Full |
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) Face Landmarker | Google | Apache-2.0 | face points for the optional eyelid fix, library and model | Animate, Full |
+| [GNM](https://github.com/google/GNM) head model, GLR and GMR | Google | Apache-2.0 | head shape with mouth, teeth, tongue and eyes, also inside the exported GLB; face landmarks and expressions from pictures | Animate Head |
+| [Qwen-Image-2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) | Hangzhou Tongyi Laboratory Technology Co., Ltd. | **Qwen Research License** | the portraits. Running it is limited to research and evaluation | Animate Head |
+| [Qwen3-VL-8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) | Alibaba Cloud | Apache-2.0 | text encoder of the portraits | Animate Head |
+| [SAM 3.1](https://huggingface.co/facebook/sam3.1) | Meta | SAM License, with use restrictions | finds hair and ears in the portraits | Animate Head |
 
 ### Software
 
@@ -179,12 +212,15 @@ This package holds only its own code. It calls the projects below when you have 
 | [Pillow](https://github.com/python-pillow/Pillow) | Secret Labs AB, Fredrik Lundh, Jeffrey A. Clark and contributors | MIT-CMU | Python library |
 | [trimesh](https://github.com/mikedh/trimesh) | Michael Dawson-Haggerty | MIT | Python library |
 | [rtree](https://github.com/Toblerity/rtree) | Sean C. Gillies, Howard Butler and contributors | MIT | Python library |
+| [LiteRT](https://github.com/google-ai-edge/LiteRT) (`ai-edge-litert`) | Google | Apache-2.0 | runs the face detector of workflow 04 |
+| [OpenCV](https://github.com/opencv/opencv-python) | OpenCV team and contributors | Apache-2.0 | picture processing in workflow 04 |
 
 ### Conditions to know
 
 - **FLUX.2 Klein 9B:** only Generate and Full run it; Animate does not. The licence allows the finished results to be used for any purpose, also commercially, except to train a competing model. It requires a content filter or a review of the results before you share them, and an AI disclosure where the law asks for one. Commercial use of the model needs a licence from [Black Forest Labs](https://bfl.ai/licensing).
+- **Qwen-Image-2.1:** only workflow 04 runs it. The licence allows research and evaluation; for commercial use ask its makers for a licence. If you use its results to train or improve an AI model that you distribute, the documentation of that model must say "Built with Qwen" or "Improved using Qwen".
 - **Hi3D:** commercial use is allowed. A commercial product or service that integrates it must show "Powered by Hi3D 1.0" with the link above, and one with over 200,000 monthly users or at least USD 1,000,000 monthly revenue needs a separate licence. A finished 3D file does not carry the display duty.
-- **SAM 3D Body and DINOv3:** commercial use is allowed. Military, weapons, nuclear and espionage uses are not, and a research publication must acknowledge them. Passing the weights on requires their licence text.
+- **SAM 3D Body, SAM 3.1 and DINOv3:** commercial use is allowed. Military, weapons, nuclear and espionage uses are not, and a research publication must acknowledge them. Passing the weights on requires their licence text.
 
 Exact files, versions, checksums and open licence questions are in [DEPENDENCIES.md](DEPENDENCIES.md).
 

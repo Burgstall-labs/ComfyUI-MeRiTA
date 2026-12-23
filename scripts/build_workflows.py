@@ -1,9 +1,9 @@
-"""Build the three example workflows from one definition.
+"""Build the example workflows from one definition.
 
-Generate and Animate are written once; Full joins them with two links. The UI files are saved by the real ComfyUI
+Generate and Animate are written once; Full joins them with two links, and Head continues from Animate. The UI files are saved by the real ComfyUI
 frontend, so this needs a running ComfyUI with all node packs (CPU mode is enough) and playwright with Chromium.
 
-usage: python scripts/build_workflows.py http://127.0.0.1:8188
+usage: python scripts/build_workflows.py http://127.0.0.1:8188 [NAME ...]   (without names: all of them)
 """
 import json
 from pathlib import Path
@@ -106,16 +106,67 @@ def animate(character):
     }
 
 
+RESTORE = ("Restore this blurry low-resolution photo into a sharp high-resolution studio portrait photograph. Keep exactly the same person, face shape, jaw, nose, lips, eyes, "
+           "gaze direction, eyebrows, hairstyle, neutral closed-mouth expression, head angle, position and framing. Natural detailed skin with fine pores, crisp eyelashes and "
+           "irises, individual hair strands. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.")
+TIE_HAIR = ("Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and "
+            "the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth "
+            "expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. "
+            "Plain white background.")
+RESTORE_BACK = ("Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, "
+                "head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair "
+                "texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.")
+
+
+def head():
+    """Animated GLB (node "finish") + character sheet -> moving face and photographed hair. `face_views` is a list: the nodes after it run once per view."""
+    def portrait(name, image, text, title, seed, latent=None):
+        return {
+            f"say_{name}": ("TextEncodeQwenImage21", {"clip": ["qwen_clip", 0], "vae": ["qwen_vae", 0], "prompt": text, "negative_prompt": "", "resolution": 1024,
+                                                      "images.image_1": image}, f"Prompt: {title}", "portraits"),
+            f"s_{name}": ("KSampler", {"model": ["qwen_cache", 0], "positive": [f"say_{name}", 0], "negative": [f"say_{name}", 1], "latent_image": latent or [f"say_{name}", 2],
+                                       "seed": seed, "steps": 25, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}, f"Sample {title}", "portraits"),
+            name: ("VAEDecode", {"samples": [f"s_{name}", 0], "vae": ["qwen_vae", 0]}, title[0].upper() + title[1:], "portraits")}
+
+    def find(name, image, text, title):
+        return {name: ("SAM3_Detect", {"model": ["sam", 0], "image": image, "conditioning": [text, 0], "threshold": 0.4, "refine_iterations": 2, "individual_masks": False}, title, "masks")}
+
+    return {
+        "sheet": ("LoadImage", {"image": SHEET}, "Character sheet of the same character", "input_motion"),
+        "split": ("MeRiTA_SplitCharacterSheet", {"sheet": ["sheet", 0]}, None, "portraits"),
+        "crops": ("MeRiTA_HeadCrops", {v: ["split", i] for i, v in enumerate(VIEWS)}, None, "portraits"),
+        "qwen": ("UNETLoader", {"unet_name": "qwen_image_2.1_int8_convrot.safetensors", "weight_dtype": "default"}, None, "portraits"),
+        "qwen_cache": ("QwenImage21Cache", {"model": ["qwen", 0], "device": "auto", "dtype": "default"}, None, "portraits"),
+        "qwen_clip": ("CLIPLoader", {"clip_name": "qwen3vl_8b_int8_convrot.safetensors", "type": "qwen_image", "device": "default"}, None, "portraits"),
+        "qwen_vae": ("VAELoader", {"vae_name": "qwen_image_2.1_vae_bf16.safetensors"}, None, "portraits"),
+        "portrait_size": ("EmptyLatentImage", {"width": 1024, "height": 1024, "batch_size": 1}, None, "portraits"),
+        **portrait("portraits", ["crops", 0], RESTORE, "portraits", 1, ["portrait_size", 0]),
+        **portrait("tied", ["portraits", 0], TIE_HAIR, "portraits with the hair tied back", 2),
+        **portrait("back", ["crops", 1], RESTORE_BACK, "back of the head", 1, ["portrait_size", 0]),
+        "sam": ("CheckpointLoaderSimple", {"ckpt_name": "sam3.1_multiplex_fp16.safetensors"}, None, "masks"),
+        "say_hair": ("CLIPTextEncode", {"clip": ["sam", 1], "text": "hair"}, None, "masks"),
+        "say_ear": ("CLIPTextEncode", {"clip": ["sam", 1], "text": "ear"}, None, "masks"),
+        **find("hair", ["portraits", 0], "say_hair", "Hair"), **find("ears", ["portraits", 0], "say_ear", "Ears"),
+        **find("back_hair", ["back", 0], "say_hair", "Hair, back"), **find("back_ears", ["back", 0], "say_ear", "Ears, back"),
+        "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["portraits", 0], "device": "gpu"}, None, "head"),
+        "follow": ("MeRiTA_FollowFace", {"head": ["fit", 0], "frames": ["frames", 0], "device": "gpu"}, None, "head"),
+        "face": ("MeRiTA_BuildFace", {"head": ["fit", 0], "face_motion": ["follow", 0], "tied_portraits": ["tied", 0]}, None, "head"),
+        "photo_hair": ("MeRiTA_PhotoHair", {"animated_glb": ["face", 0], "head": ["fit", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
+                                            "ear_masks": ["ears", 0], "back_hair_mask": ["back_hair", 0], "back_ear_mask": ["back_ears", 0]}, None, "head"),
+        "save_head": ("SaveGLB", {"mesh": ["photo_hair", 0], "filename_prefix": "merita/animated_head"}, "RESULT: animated GLB with a moving face", "head"),
+    }
+
+
 def workflows():
     load = {"character": ("MeRiTA_LoadCharacter", {"character": CHARACTER}, "Saved character", "input_motion")}
     return {"01_MeRiTA_Generate": generate(), "02_MeRiTA_Animate": {**load, **animate("character")},
-            "03_MeRiTA_Full": {**generate(), **animate("character")}}
+            "03_MeRiTA_Full": {**generate(), **animate("character")}, "04_MeRiTA_Animate_Head": {**load, **animate("character"), **head()}}
 
 
 GROUPS = {"input": "INPUT: character sheet", "views": "Views and masks", "pixal": "Coarse shape (Pixal3D)", "detail": "Surface detail (Hi3D)",
           "texture": "Texture (UltraTex)", "save": "RESULT: reusable character", "input_motion": "INPUT: motion", "motion": "Motion (SAM 3D Body)",
-          "rig": "RESULT: rig and animation"}
-COLUMNS = {"input": 1, "views": 2, "pixal": 5, "detail": 1, "texture": 3, "save": 1, "input_motion": 1, "motion": 3, "rig": 1}
+          "rig": "RESULT: rig and animation", "portraits": "Portraits (Qwen Image 2.1)", "masks": "Hair and ears (SAM 3)", "head": "RESULT: moving face and hair"}
+COLUMNS = {"input": 1, "views": 2, "pixal": 5, "detail": 1, "texture": 3, "save": 1, "input_motion": 1, "motion": 3, "rig": 1, "portraits": 4, "masks": 2, "head": 1}
 
 
 def api_graph(nodes):
@@ -181,12 +232,20 @@ def defaults(info):
     return found
 
 
+def drop_previews(prompt, object_info):
+    """The frontend saves its empty video and 3D previews as if they were inputs of the node."""
+    for node in prompt.values():
+        known = defaults(object_info[node["class_type"]])
+        node["inputs"] = {k: v for k, v in node["inputs"].items() if k in known or "." in k or v != ""}
+
+
 def with_defaults(api, prompt, object_info):
     """The frontend's prompt, after checking that it only added inputs this script left at the node's default."""
     if set(api) != set(prompt):
         raise SystemExit(f"the frontend changed the nodes: {set(api) ^ set(prompt)}")
     for key, node in api.items():
-        saved, default = prompt[key]["inputs"], defaults(object_info[node["class_type"]])
+        default = defaults(object_info[node["class_type"]])
+        saved = prompt[key]["inputs"]
         wrong = {k: (v, saved.get(k)) for k, v in node["inputs"].items() if k not in saved or saved[k] != v}
         wrong |= {k: ("default", v) for k, v in saved.items() if k not in node["inputs"] and (k not in default or v != default[k])}
         if wrong or prompt[key]["class_type"] != node["class_type"]:
@@ -194,7 +253,7 @@ def with_defaults(api, prompt, object_info):
     return {key: {"class_type": n["class_type"], "inputs": prompt[key]["inputs"], "_meta": n["_meta"]} for key, n in api.items()}
 
 
-def main(server):
+def main(server, *names):
     from playwright.sync_api import sync_playwright
     TARGET.mkdir(exist_ok=True)
     (TARGET / "api").mkdir(exist_ok=True)
@@ -205,13 +264,17 @@ def main(server):
         page.wait_for_function("!!(window.app?.graph && window.LiteGraph?.registered_node_types?.MeRiTA_SaveCharacter)", timeout=120_000)
         object_info = page.evaluate("async () => (await fetch('/object_info')).json()")
         for name, nodes in workflows().items():
+            if names and name not in names:
+                continue
             api = api_graph(nodes)
             ids = {key: i + 1 for i, key in enumerate(nodes)}
             plan = [{"title": title, "columns": COLUMNS[group], "nodes": [[ids[k], n[2]] for k, n in nodes.items() if n[3] == group]}
                     for group, title in GROUPS.items() if any(n[3] == group for n in nodes.values())]
             ui, prompt = page.evaluate(ARRANGE, [api, plan, NOTES])
+            drop_previews(prompt, object_info)
             api = with_defaults(api, prompt, object_info)
             again, reloaded = page.evaluate(RELOAD, ui)
+            drop_previews(reloaded, object_info)
             if comparable(reloaded) != comparable(api) or len(again["nodes"]) != len(ui["nodes"]) or len(again["groups"]) != len(ui["groups"]):
                 raise SystemExit(f"{name}: save and reload changed the graph")
             (TARGET / f"{name}.json").write_text(json.dumps(ui, indent=1, ensure_ascii=False) + "\n")
@@ -221,4 +284,4 @@ def main(server):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

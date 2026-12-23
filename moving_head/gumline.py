@@ -1,0 +1,167 @@
+"""Gum line of every tooth as a smooth scallop, and the tooth and gum texture baked from it."""
+
+import cv2
+import numpy as np
+from PIL import Image
+from scipy.spatial import cKDTree
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+from .raster import raster
+
+JAWS = (("upper_teeth_and_gums", 1), ("lower_teeth_and_gums", -1))
+
+
+def line(t, x):
+    """gum height at local coordinates x: a flat arch across the tooth, front and back side fitted separately"""
+    u = np.clip((x @ t["a"]) / t["hw"], -1.05, 1.05)
+    f = np.clip((x @ t["r"] - t["m0"]) / 0.0012 * 0.5 + 0.5, 0, 1)
+    ar = lambda co: co[0] + co[1] * u - co[2] * np.abs(u) ** 2.4
+    return ar(t["co"][0]) * f + ar(t["co"][1]) * (1 - f)
+
+
+def fit(v, F, G, tv):
+    """per jaw: tooth label of each vertex, tooth frames and the ring height y(angle around the tooth).
+    tv: neutral GNM vertices; which gum points are on the front of a tooth is decided there, so it does not depend on how a head is tilted"""
+    out = []
+    n = len(v)
+    for q, sg in JAWS:
+        U = G[q]
+        T = U & G["teeth"]
+        ff = F[T[F].all(1)]
+        l = connected_components(
+            coo_matrix((np.ones(2 * len(ff)), (np.r_[ff[:, 0], ff[:, 1]], np.r_[ff[:, 1], ff[:, 2]])), shape=(n, n)), directed=False
+        )[1]
+        ids = np.unique(l[T])
+        c = np.array([v[l == k].mean(0) for k in ids])
+        mid = np.array([c[:, 0].mean(), 0, c[:, 2].min() + 0.35 * np.ptp(c[:, 2])])
+        J = dict(q=q, sg=sg, teeth=[], pts=[], lab=[])
+        for i, k in enumerate(ids):
+            w = np.flatnonzero(l == k)
+            ring = w[G["gums"][w]]
+            r = (c[i] - mid) * [1, 0, 1]
+            r /= np.linalg.norm(r)
+            a = np.array([r[2], 0, -r[0]])
+            x = v[ring] - c[i]
+            hw = np.ptp((v[w] - c[i]) @ a) / 2
+            u = (x @ a) / hw
+            co = []
+            xr = x @ r
+            tc = np.array([tv[l == j].mean(0) for j in ids])
+            tm = np.array([tc[:, 0].mean(), 0, tc[:, 2].min() + 0.35 * np.ptp(tc[:, 2])])
+            tr = (tc[i] - tm) * [1, 0, 1]
+            tr /= np.linalg.norm(tr)
+            fs = (tv[ring] - tc[i]) @ tr > 0
+            assert min(fs.sum(), (~fs).sum()) > 3, "a tooth has no front or back gum points"
+            m0 = (np.percentile(xr[fs], 10) + np.percentile(xr[~fs], 90)) / 2
+            for side in (fs, ~fs):
+                A = np.stack([np.ones(side.sum()), u[side], -np.abs(u[side]) ** 2.4], 1)
+                q0 = np.linalg.solve(A.T @ A + np.diag([1e-6, 0.3, 0.02]), A.T @ (v[ring][side][:, 1] - v[ring][side][:, 1].mean()))
+                q0[0] += v[ring][side][:, 1].mean()
+                q0[2] = sg * np.clip(sg * q0[2], 0.0006, 0.0030)
+                co.append(q0)
+            tip = (v[w][:, 1] * sg).min() * sg
+            J["teeth"].append(dict(c=c[i], r=r, a=a, m0=m0, hw=hw, co=co, tip=tip, width=np.ptp((v[w] - c[i]) @ a)))
+            e = w[~G["gums"][w]]
+            J["pts"].append(v[e])
+            J["lab"].append(np.full(len(e), i))
+        J["pts"] = np.concatenate(J["pts"])
+        J["lab"] = np.concatenate(J["lab"])
+        out.append(J)
+    return out
+
+
+def crown(J):
+    """height and width of the two central teeth, seen from the front"""
+    k = np.argsort([abs(t["c"][0] - np.mean([q["c"][0] for q in J["teeth"]])) for t in J["teeth"]])[:2]
+    return (
+        float(np.mean([abs((J["teeth"][i]["co"][0][0]) - J["teeth"][i]["tip"]) for i in k])),
+        float(np.mean([J["teeth"][i]["width"] for i in k])),
+        float(np.mean([J["teeth"][i]["co"][0][0] for i in k])),
+    )
+
+
+def visible(v, F, G, J):
+    """gum line and tip of the two central teeth as they are seen from the front"""
+    f = F[G[J["q"]][F].all(1)]
+    S = 12000.0
+    o = v[f][:, :, :2].reshape(-1, 2).min(0)
+    p = (v[f][:, :, :2] - o) * S
+    w, h = np.ceil(p.reshape(-1, 2).max(0)).astype(int) + 2
+    fid, b = raster(p, v[f][:, :, 2], int(w), int(h))
+    k = fid >= 0
+    q = f[fid[k]]
+    d = field(J, (v[q] * b[k][..., None]).sum(1))
+    gum = ~G["teeth"][q].any(1)
+    d = np.where(gum, -1.0, np.where(~G["gums"][q].any(1), 1.0, d))
+    m = np.zeros(k.shape, bool)
+    m[k] = d > 0
+    top, tip = [], []
+    mid = np.mean([t["c"][0] for t in J["teeth"]])
+    for i in np.argsort([abs(t["c"][0] - mid) for t in J["teeth"]])[:2]:
+        for x in range(int((J["teeth"][i]["c"][0] - 0.0015 - o[0]) * S), int((J["teeth"][i]["c"][0] + 0.0015 - o[0]) * S)):
+            r = np.flatnonzero(m[:, x])
+            if len(r) > 20:
+                top.append(r.max() if J["sg"] > 0 else r.min())
+                tip.append(r.min() if J["sg"] > 0 else r.max())
+    return np.median(top) / S + o[1], np.median(tip) / S + o[1]
+
+
+def field(J, P):
+    """>0 on the tooth, <0 on the gum, in metres"""
+    lab = J["lab"][cKDTree(J["pts"]).query(P, workers=8)[1]]
+    o = np.zeros(len(P))
+    for i, t in enumerate(J["teeth"]):
+        k = lab == i
+        x = P[k] - t["c"]
+        o[k] = J["sg"] * (line(t, x) - P[k][:, 1])
+    return o
+
+
+def bake(v, F, G, tv, uv, path, R=2048):
+    """texture 2R x R (upper jaw left, lower jaw right); returns faces and their UVs"""
+    im = np.zeros((R, 2 * R, 3), "f4")
+    Fs, Us = [], []
+    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    for h, J in enumerate(fit(v, F, G, tv)):
+        s = G[J["q"]][F].all(1)
+        f = F[s]
+        u = uv[s].astype("f8") % 1.0
+        u[..., 1] = 1 - u[..., 1]
+        fid, b = raster(u * R - 0.5, np.zeros((len(f), 3)), R, R)
+        k = fid >= 0
+        q = f[fid[k]]
+        P = (v[q] * b[k][..., None]).sum(1)
+        d = field(J, P)
+        gum = ~G["teeth"][q].any(1)
+        d = np.where(gum, np.minimum(d, -0.0004), d)
+        d = np.where(~G["gums"][q].any(1), np.maximum(d, 0.0006), d)
+        w = sm(d / 0.00024 + 0.5)[:, None]
+        rng = np.random.default_rng(3)
+        nz = cv2.GaussianBlur(rng.normal(size=(R, R)).astype("f4"), (0, 0), 9)
+        nz = (nz / nz.std())[k][:, None]
+        g = np.array([0.47, 0.165, 0.15]) * (1 - 0.25 * np.exp(-((np.minimum(d, 0) / 0.0004) ** 2)))[:, None] * (1 + 0.04 * nz)
+        t = (
+            np.array([0.80, 0.74, 0.62])
+            * (1 - 0.16 * np.exp(-np.maximum(d, 0) / 0.0016))[:, None]
+            * np.where(True, [1, 0.985, 0.955], 1) ** np.exp(-np.maximum(d, 0) / 0.003)[:, None]
+        )
+        c = g * (1 - w) + t * w
+        a = np.zeros((R, R, 3), "f4")
+        a[k] = c
+        m = k.astype("f4")
+        # bleed the colour past the UV islands
+        for _ in range(3):
+            bl = cv2.GaussianBlur(a, (0, 0), 3) / np.maximum(cv2.GaussianBlur(m, (0, 0), 3), 1e-4)[..., None]
+            nw = (m == 0) & (cv2.GaussianBlur(m, (0, 0), 3) > 0.02)
+            a[nw] = bl[nw]
+            m[nw] = 1
+        a[m == 0] = [0.4, 0.15, 0.14]
+        im[:, h * R : (h + 1) * R] = a
+        u2 = np.stack(((u[..., 0] + h) / 2, 1 - u[..., 1]), -1)
+        Fs.append(f)
+        Us.append(u2)
+    assert np.isfinite(im).all(), "tooth texture has empty values"
+    im = np.where(im <= 0.0031308, im * 12.92, 1.055 * np.maximum(im, 1e-6) ** (1 / 2.4) - 0.055)
+    Image.fromarray((im.clip(0, 1) * 255).round().astype("u1")).save(path)
+    return np.concatenate(Fs), np.concatenate(Us)

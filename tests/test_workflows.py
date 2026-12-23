@@ -5,7 +5,7 @@ import re
 import pytest
 
 WORKFLOWS = Path(__file__).parents[1] / "example_workflows"
-NAMES = ("01_MeRiTA_Generate", "02_MeRiTA_Animate", "03_MeRiTA_Full")
+NAMES = ("01_MeRiTA_Generate", "02_MeRiTA_Animate", "03_MeRiTA_Full", "04_MeRiTA_Animate_Head")
 GENERATION_ONLY = re.compile(r"Pixal|Trellis|Hi3D|UltraTex|KSampler|UNETLoader|VAELoader|CLIPLoader|CLIPVision|BackgroundRemoval", re.I)
 
 
@@ -87,3 +87,17 @@ def test_bridge_and_binding_share_the_rest_pose_with_fitted_arms():
         assert bridge == bind and graph[bind[0]]["class_type"] == "MeRiTA_FitRestArms"
         assert nodes_of(graph, "MeRiTA_FitRestArms")[0]["character_glb"] == nodes_of(graph, "MeRiTA_BindCharacter")[0]["character_glb"]
         assert nodes_of(graph, "MeRiTA_FitRestArms")[0]["front"] == nodes_of(graph, "SAM3DBodyMod_DetectShape")[0]["image"]
+
+
+def test_head_continues_from_the_unchanged_animate_workflow():
+    animate, head = api("02_MeRiTA_Animate"), api("04_MeRiTA_Animate_Head")
+    assert shape(animate) < shape(head)
+    finish = [k for k, n in head.items() if n["class_type"] == "MeRiTA_FinishCharacter"][0]
+    assert nodes_of(head, "MeRiTA_FitHead")[0]["animated_glb"] == [finish, 0]
+    assert nodes_of(head, "MeRiTA_FollowFace")[0]["frames"] == nodes_of(head, "SAM3DBody_Predict")[0]["image"]
+
+
+def test_head_uses_the_accepted_portrait_seeds():
+    head = api("04_MeRiTA_Animate_Head")
+    assert sorted((n["seed"], n["steps"], n["cfg"], n["sampler_name"], n["scheduler"]) for n in nodes_of(head, "KSampler")) == [(1, 25, 1, "euler", "simple")] * 2 + [(2, 25, 1, "euler", "simple")]
+    assert {(n["threshold"], n["refine_iterations"]) for n in nodes_of(head, "SAM3_Detect")} == {(0.4, 2)}

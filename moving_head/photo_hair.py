@@ -1,0 +1,1155 @@
+"""Replace the generated hair lumps by a smooth hair body that carries the photographed hair, with fine strands on top.
+
+Every number that differs between characters is measured from the portraits (strand direction, curliness, fuzz at the outline)."""
+
+import cv2
+import numpy as np
+from PIL import Image
+from scipy.ndimage import binary_fill_holes, distance_transform_edt as edt, gaussian_filter, map_coordinates
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation as Rn
+
+from . import say
+from . import gnm
+from .glb_edit import Writer, accessor, image, load
+from .hair_labels import label_hair
+from .neck import distance, neck_paint
+from .raster import raster
+
+
+def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair_masks, ear_masks, out, density=0.45):
+    """src: GLB with the new face; bent: the head bent to the portraits, warp: its GNM head (npz); first: work folder of the first fit.
+    portraits, hair_masks, ear_masks: view name (front, right, left, back) -> 1024x1024 picture or mask; crops: view name -> (x, y, side) of the crop in the sheet view.
+    """
+    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
+    rep = {}
+    rng = np.random.default_rng(0)
+    # --- which vertices are hair
+    labels = label_hair(bent, first)
+    hj = labels.hj
+    d, b = load(src)
+    p = d["meshes"][0]["primitives"][0]
+    V = accessor(d, b, p["attributes"]["POSITION"]).astype("f8")
+    F = accessor(d, b, p["indices"]).reshape(-1, 3).astype(int)
+    # --- portraits and their cameras
+    fit = np.load(first + "/fit.npz")
+    ph = np.load(photo_fit)
+    R0, T0, S0 = fit["R"], fit["t"], float(fit["s"])
+    PV = {str(n): k for k, n in enumerate(ph["names"])}
+    I = {n: portraits[n].astype("f4") / 255 for n in [*PV, "back"]}
+    CAM = {n: ph["P"][PV[n]].astype("f8") for n in PV}
+
+    def cam(n):
+        return CAM[n]
+
+    def pview(n, X):
+        q = cam(n)
+        Y = ((X - T0) @ R0 / S0 - ph["c0"]) @ Rn.from_rotvec(q[:3]).as_matrix().T
+        k = np.exp(q[3]) / (1 - Y[:, 2] / float(ph["D"]))
+        return np.stack((Y[:, 0] * k + q[4], -Y[:, 1] * k + q[5]), 1), Y[:, 2]
+
+    AX = {n: R0 @ Rn.from_rotvec(cam(n)[:3]).as_matrix().T for n in PV}
+    AXF = lambda n: R0 @ Rn.from_rotvec(cam(n)[:3]).as_matrix().T  # columns: right, up, towards the camera
+
+    def bgmask(img):
+        m = (img.min(2) > 0.86).astype("u1")
+        lb = cv2.connectedComponents(m)[1]
+        e = np.unique(np.r_[lb[0], lb[:, 0], lb[:, -1]])
+        return np.isin(lb, e[e > 0])
+
+    # the back view comes from the same sheet: same distance and scale as the side views, turned half round; its place is found from the outline
+    z = np.load(first + "/groups.npz")
+    gv = np.load(warp)["v"]
+    sk = z["skin_exterior"]
+    bx = crops
+    bb_ = crops["back"]
+    yaw = lambda n: Rn.from_rotvec(CAM[n][:3])
+    fr = yaw("front")
+    dirz = lambda r: (R0 @ r.as_matrix().T)[:, 2]
+    fz = dirz(fr)
+    half = Rn.from_euler("y", np.pi)
+    CAM["back"] = np.r_[(half * fr).as_rotvec(), CAM["right"][3] + np.log(bx["right"][2] / bb_[2]), 512, 512]
+    head = V[:, 1] > gv[z["chin_region"]][:, 1].max() + 0.01
+
+    def ext(m):
+        r = np.flatnonzero(m.any(1))
+        t_ = r[0]
+        x = np.flatnonzero(m[t_ : t_ + 420].any(0))
+        return np.array([(x[0] + x[-1]) / 2, t_, x[-1] - x[0]], float)
+
+    fgb = ~bgmask(I["back"])
+    for it in range(3):
+        q = np.round(pview("back", V[head])[0]).astype(int)
+        k = ((q >= 0) & (q < 1024)).all(1)
+        m = np.zeros((1024, 1024), bool)
+        m[q[k, 1], q[k, 0]] = True
+        a_ = ext(m)
+        b_ = ext(fgb)
+        CAM["back"][3] += np.clip(np.log(b_[2] / a_[2]), -0.05, 0.05) * (it == 0)
+        CAM["back"][4:6] += (b_ - a_)[:2] if it else 0
+    AX["back"] = AXF("back")
+    PX = {n: float(np.exp(cam(n)[3])) / S0 / 1000 for n in I}
+    say("pixels per mm", {n: round(v, 2) for n, v in PX.items()})
+    HM = {n: hair_masks[n].copy() for n in I}
+    EM = {n: ear_masks[n].copy() for n in I}
+    BG = {n: bgmask(I[n]) for n in I}
+    HMF = {}
+    for n in I:
+        if EM[n].any():
+            r_ = 0.35 * edt(EM[n]).max()
+            EM[n] = (edt(~(edt(EM[n]) > r_)) <= r_) & EM[n]
+            EM[n] = cv2.GaussianBlur(EM[n].astype("f4"), (0, 0), 0.8 * PX[n]) > 0.5
+        HM[n] &= ~EM[n]
+        HMF[n] = HM[n]
+        if EM[n].any():
+            r_ = edt(~EM[n]) < 1.2 * PX[n]
+            ix = edt(r_, return_distances=False, return_indices=True)
+            HMF[n] = HM[n][ix[0], ix[1]]
+    say("hair pixels", {n: int(x.sum()) for n, x in HM.items()})
+    # hair on the generated surface: what the portraits show there; hidden places follow their neighbours
+    MS = [(p, V, F)] + [
+        (q, accessor(d, b, q["attributes"]["POSITION"]).astype("f8"), accessor(d, b, q["indices"]).reshape(-1, 3).astype(int))
+        for m_ in d["meshes"]
+        if m_.get("name") == "gnm_face"
+        for q in m_["primitives"]
+        if q.get("material") == 0
+    ]
+    top = gv[sk][:, 1].max()
+    reg = [(v[:, 1] > gv[z["chin_region"]][:, 1].min() - 0.14) & (np.abs(v - gv[sk].mean(0))[:, [0, 2]].max(1) < 0.24) for _, v, _ in MS]
+    U = np.concatenate([v[r] for (_, v, _), r in zip(MS, reg)])
+    UN = np.concatenate([accessor(d, b, q["attributes"]["NORMAL"]).astype("f8")[r] for (q, _, _), r in zip(MS, reg)])
+    ow = np.concatenate([np.full(r.sum(), k) for k, r in enumerate(reg)])
+
+    def fit_ear(m, zb, px):
+        """the ear of the model is not exactly where the photographed ear is: slide and scale the outline to the step in depth around the ear of the model (mm)"""
+        c_ = max(cv2.findContours(m.astype("u1"), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float)
+        c_ = np.stack(
+            [np.interp(np.linspace(0, len(c_), 160, endpoint=False), np.arange(len(c_) + 1), np.r_[c_[:, k], c_[:1, k]]) for k in (0, 1)], 1
+        )
+        tg = np.roll(c_, -3, 0) - np.roll(c_, 3, 0)
+        nr_ = unit(np.stack((tg[:, 1], -tg[:, 0]), 1))
+        q = np.clip(np.round(c_ + nr_ * 4).astype(int), 0, 1023)
+        nr_ *= 1 - 2 * (m[q[:, 1], q[:, 0]].mean() > 0.5)
+        o = c_.mean(0)
+        zf = np.where(zb > -9, zb, np.nan)
+        zf = np.where(np.isnan(zf), np.nanmin(zf), zf) * S0 * 1000
+        dv = lambda e, w_: (lambda a, b_: np.clip(zf[a[:, 1], a[:, 0]] - zf[b_[:, 1], b_[:, 0]], -1, 4))(
+            *[np.clip(np.round(e + k * w_ * px * nr_).astype(int), 0, 1023) for k in (-1, 1)]
+        )
+        place = lambda x: (c_ - o) @ np.array([[x[2], 0], [x[4], x[3]]]) + o + np.array(x[:2]) * px
+
+        def score(x, W_=(1.0, 2.0)):
+            e = place(x)
+            return (
+                sum(dv(e, w_).mean() for w_ in W_) / len(W_) - 0.001 * (x[0] ** 2 + x[1] ** 2) - 5 * (x[2] - 1) ** 2 - (x[3] - 1) ** 2 - 2 * x[4] ** 2
+            )
+
+        G = [
+            (a, b_, s, u, k)
+            for a in range(-12, 13, 3)
+            for b_ in range(-12, 13, 3)
+            for s in (0.9, 1.05, 1.2)
+            for u in (0.9, 1.05, 1.2, 1.35)
+            for k in (-0.15, 0, 0.15)
+        ]
+        sc = np.array([score(g_, (2.0, 3.5)) for g_ in G])
+        B_ = []
+        for g_ in np.argsort(-sc)[:36:3]:
+            x = G[g_]
+            st = [2.0, 2.0, 0.07, 0.07, 0.07]
+            for _ in range(7):
+                for k in range(5):
+                    x = max([tuple(v + (j * st[k] if i == k else 0) for i, v in enumerate(x)) for j in (-1, -0.5, 0, 0.5, 1)], key=score)
+                st = [s * 0.65 for s in st]
+            B_.append((score(x), x))
+        x = max(B_)[1]
+        e = place(x)
+        tt = np.arange(-5, 5.1, 0.5)
+        # then every point of the outline moves to the step in depth next to it, neighbours together
+        g_ = np.stack([dv(e + q * px * nr_, 1.2) for q in tt], 1) - 0.02 * tt**2
+        n_ = len(e)
+        A_ = np.zeros(len(tt))
+        bk_ = []
+        for i in range(3 * n_):
+            s_ = np.stack([np.r_[-9e9, A_[:-1]], A_, np.r_[A_[1:], -9e9]]) - [[0.1], [0], [0.1]]
+            k_ = s_.argmax(0)
+            bk_.append(k_ - 1)
+            A_ = s_[k_, np.arange(len(tt))] + g_[i % n_]
+            A_ -= A_.max()
+        k_ = int(A_.argmax())
+        o_ = np.zeros(3 * n_)
+        for i in range(3 * n_ - 1, -1, -1):
+            o_[i] = tt[k_]
+            k_ += bk_[i][k_]
+        o_ = o_[n_ : 2 * n_]
+        o_ = np.convolve(np.r_[o_[-3:], o_, o_[:3]], np.ones(7) / 7, "valid")
+        e = e + o_[:, None] * px * nr_
+        m_ = np.zeros((1024, 1024), "u1")
+        cv2.fillPoly(m_, [np.round(e * 16).astype(np.int32)], 1, shift=4)
+        return m_ > 0, [round(float(v), 2) for v in x] + [round(float(dv(c_, 1.2).mean()), 2), round(float(dv(e, 1.2).mean()), 2)]
+
+    painted = False
+    EF = {}
+    vo = np.zeros(len(U), bool)
+    fa = [f[r[f].all(1)] for (_, _, f), r in zip(MS, reg)]
+    vs = np.zeros(len(U))
+    vw = np.zeros(len(U))
+    SEEN = {}
+    ve = np.zeros(len(U), bool)
+    for n in I:
+        zb = np.full((1024, 1024), -9.0)
+        for (_, v, _), f in zip(MS, fa):
+            xy, zz = pview(n, v)
+            fd, fb = raster(xy[f], zz[f], 1024, 1024)
+            k = fd >= 0
+            zb[k] = np.maximum(zb[k], (zz[f[fd[k]]] * fb[k]).sum(1))
+        xy, zz = pview(n, U)
+        q = np.clip(np.round(xy).astype(int), 0, 1023)
+        s = zz > zb[q[:, 1], q[:, 0]] - 0.004 / S0
+        SEEN[n] = s
+        a = s * (sm((UN @ AX[n][:, 2] + 0.1) / 0.6) + 0.02)
+        h_ = cv2.GaussianBlur(np.where(BG[n], np.nan_to_num(HM[n] * 1.0), HM[n] * 1.0).astype("f4"), (0, 0), 2)[q[:, 1], q[:, 0]]
+        out_ = BG[n][q[:, 1], q[:, 0]]
+        a = a * np.where(out_, 0.02, 1)
+        vs += a * h_
+        vw += a
+        if n in ("right", "left") and EM[n].any():
+            EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
+            i_ = EF[n][q[:, 1], q[:, 0]]
+            bk = (UN @ AX[n][:, 2] < -0.1) & (zz > zb[q[:, 1], q[:, 0]] - 0.012 / S0) & ~s
+            ve |= i_ & (s | bk)
+            vo = vo | (s & (edt(~EF[n]) > 0.8 * PX[n])[q[:, 1], q[:, 0]])
+    kn = vw > 0.3
+    pr = np.where(kn, vs / np.maximum(vw, 1e-6), 0)
+    j_ = cKDTree(U[kn]).query(U, k=16, workers=8)[1]
+    pr = 0.35 * pr * kn + (1 - 0.35 * kn) * pr[kn][j_].mean(1)
+    gl_ = U.min(0) - 0.03
+    gi = np.round((U - gl_) / 0.002).astype(int)
+    gs = tuple(gi.max(0) + 16)
+    gf = np.ravel_multi_index(gi.T, gs)
+    cn = np.bincount(gf, minlength=np.prod(gs)).astype("f4")
+    fld = lambda x, mm: (
+        gaussian_filter((np.bincount(gf, weights=x, minlength=len(cn)) / np.maximum(cn, 1)).astype("f4").reshape(gs), mm / 2, truncate=3)
+        / np.maximum(gaussian_filter((cn > 0).astype("f4").reshape(gs), mm / 2, truncate=3), 1e-6)
+    ).ravel()[gf]
+    pr = fld(pr, 3.0)
+    vD = labels.D
+    sk_ = (vD["skin"] < vD["hair"]).astype(float)
+    jx = cKDTree(labels.X).query(U, distance_upper_bound=2e-5, workers=8)
+    oks = np.isfinite(jx[0])
+    skc = np.zeros(len(U))
+    skc[oks] = sk_[jx[1][oks]]
+    de = cKDTree(gv[z["ears"]]).query(U, workers=8)[0]
+    EAR = ve & (de < 0.02)
+    EAR |= (de < 0.008) & (cKDTree(U[EAR]).query(U, workers=8)[0] < 0.0035) & ~vo if EAR.any() else False
+    hw = []
+    TX = (
+        np.asarray(
+            image(d, b, d["textures"][d["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]).convert("RGB")
+        ).astype("f4")
+        / 255
+    )
+    th_, tw_ = TX.shape[:2]
+    uvs = [accessor(d, b, q["attributes"]["TEXCOORD_0"]).astype("f8") for q, _, _ in MS]
+    uU = np.concatenate([u_[r] for u_, r in zip(uvs, reg)])
+    cU = TX[np.clip((uU[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[:, 0] * tw_).astype(int), 0, tw_ - 1)]
+    LU = np.c_[cU.sum(1) / 3, cU[:, 0] - cU[:, 1], cU[:, 1] - cU[:, 2]] * [0.6, 1.6, 1.6]
+    # an ear that the generator melted into the hair: its hair-coloured lumps are hair
+    if EAR.sum() > 100:
+        ei = np.flatnonzero(EAR)
+        nb = cKDTree(U[ei]).query(U[ei], k=16, workers=8)[1]
+        smooth_ear = float(np.median(np.linalg.norm(UN[ei][nb].mean(1), axis=1)))
+        core = np.zeros(len(U), bool)
+        for n in EF:
+            xy, zz = pview(n, U)
+            q = np.clip(np.round(xy).astype(int), 0, 1023)
+            core |= (edt(EF[n]) > 5 * PX[n])[q[:, 1], q[:, 0]] & EAR
+        hc = np.flatnonzero((pr > 0.6) & ~EAR & (de < 0.04))
+        if core.sum() > 100 and len(hc) > 100:
+            a = cKDTree(LU[core]).query(LU[ei], k=8)[0][:, -1]
+            h_ = cKDTree(LU[rng.choice(hc, min(len(hc), int(core.sum())))]).query(LU[ei], k=8)[0][:, -1]
+            vote = (h_ < a).astype(float)[nb].mean(1)
+        else:
+            vote = np.zeros(len(ei))
+        rep["ear_smoothness"] = round(smooth_ear, 2)
+        if smooth_ear < 0.58:
+            k_ = vote > 0.55
+            EAR[ei[k_]] = False
+            pr[ei[k_]] = 1.0
+            rep["ear_lumps_to_hair"] = int(k_.sum())
+    for (q_, _, _), r in zip(MS, reg):
+        at_ = q_["attributes"]
+        Jn = np.concatenate([accessor(d, b, at_[k]).astype(int) for k in ("JOINTS_0", "JOINTS_1") if k in at_], 1)[r]
+        Wt = np.concatenate([accessor(d, b, at_[k]).astype("f8") for k in ("WEIGHTS_0", "WEIGHTS_1") if k in at_], 1)[r]
+        hw.append(
+            np.stack(
+                [
+                    np.bincount(np.arange(len(Jn)).repeat(Jn.shape[1]), weights=(Wt * (Jn == j)).ravel(), minlength=len(Jn))
+                    for j in range(len(d["skins"][0]["joints"]))
+                ],
+                1,
+            )
+        )
+    BW = np.concatenate(hw)
+    BW /= np.maximum(BW.sum(1, keepdims=True), 1e-9)
+    hw = BW[:, hj]
+    HU = (pr > 0.5) & ~EAR
+    # generated hair often hangs a little lower than in the portraits: what looks like hair and stands off the skin is hair, also where they show skin
+    old = np.zeros(len(U), bool)
+    old[oks] = labels.hair[jx[1][oks]]
+    gs_ = np.flatnonzero(sk)
+    tri_ = gnm.shape(models).triangles
+    gn_ = np.zeros_like(gv)
+    c_ = np.cross(gv[tri_[:, 1]] - gv[tri_[:, 0]], gv[tri_[:, 2]] - gv[tri_[:, 0]])
+    for k in range(3):
+        np.add.at(gn_, tri_[:, k], c_)
+    j_ = cKDTree(gv[gs_]).query(U, workers=8)[1]
+    off_skin = ((U - gv[gs_[j_]]) * unit(gn_[gs_[j_]])).sum(1)
+    low = old & ~HU & ~EAR & (off_skin > 0.005) & (cKDTree(U[HU]).query(U, workers=8)[0] < 0.03)
+    low = (fld(low * 1.0, 4.0) > 0.35) & (old | low) & ~EAR & ~HU & (off_skin > 0.003)
+    # what the surface looks like: hair, skin or garment (known by the shoulders)
+    chin_y = gv[z["chin_region"]][:, 1].min()
+    shoulders = (ow == 0) & ~HU & ~low & (np.abs(U[:, 0] - np.median(gv[sk][:, 0])) > 0.10) & (U[:, 1] < chin_y - 0.02)
+    bare = (ow == 0) & ~HU & ~low & ~EAR & (cKDTree(gv[z["hockey_mask"]]).query(U, workers=8)[0] < 0.004)
+    garment = np.zeros(len(U), bool)
+    sure = HU & (pr > 0.8)
+    if min(shoulders.sum(), bare.sum(), sure.sum()) > 500:
+        g_ = np.random.default_rng(0)
+        d_garment, d_hair, d_skin = (
+            distance(LU[g_.choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)], LU) for m in (shoulders, sure, bare)
+        )
+        # hair-coloured lumps between the lumps that hang lower belong to them, also where they touch the skin
+        if low.any():
+            more = ~HU & ~low & ~EAR & (ow == 0) & (off_skin > -0.003) & (d_hair < 0.6 * d_skin) & (d_hair < d_garment)
+            more &= cKDTree(U[low]).query(U, workers=8)[0] < 0.015
+            low |= (fld((more | low) * 1.0, 4.0) > 0.35) & more
+        # a collar that stands higher on the model than in the portraits is no hair, whatever they show behind it
+        cloth = (ow == 0) & (d_garment < 0.5 * d_hair) & (d_garment < d_skin)
+        base = cloth & ~HU & (U[:, 1] < chin_y + 0.03)
+        if base.any():
+            garment = cloth & (cKDTree(U[base]).query(U, workers=8)[0] < 0.015) & (fld(cloth * 1.0, 4.0) > 0.4)
+            rep["garment_not_hair"] = int((garment & (HU | low)).sum())
+            HU &= ~garment
+            low &= ~garment
+    HU |= low
+    rep["hair_below_the_photographed_edge"] = int(low.sum())
+    # a small spot in the middle of the hair is hair too
+    isl = ~HU & ~EAR & (fld(HU * 1.0, 8.0) > 0.8)
+    HU |= isl
+    rep["spots_in_the_hair"] = int(isl.sum())
+    rep["hair_not_on_head_bone"] = int((HU & (hw <= 0.6)).sum())
+    rep["ear_vertices_protected"] = int(EAR.sum())
+    off = np.cumsum([0] + [r.sum() for r in reg])
+    HV = []
+    for k, ((_, v, _), r) in enumerate(zip(MS, reg)):
+        x = np.zeros(len(v), bool)
+        x[r] = HU[off[k] : off[k + 1]]
+        HV.append(x)
+    hp = U[HU]
+    SKN = ~HU & ~EAR
+    np_ = U[SKN]
+    TN = cKDTree(np_)
+    DN = TN.query(hp, workers=8)[0]
+    gone = HU.copy()
+    gone[HU] = DN > 0
+    HR = []
+    for k, ((_, v, _), r) in enumerate(zip(MS, reg)):
+        x = np.zeros(len(v), bool)
+        x[r] = gone[off[k] : off[k + 1]]
+        HR.append(x)
+    say("hair on the surface", HU.sum(), "of", len(HU))
+    # height of the ear in the side views, and how far from the ear's outline every pixel is (mm, inside negative)
+    ZE = {}
+    OE = {}
+    for n in ("right", "left"):
+        if n not in EF or not EAR.any():
+            continue
+        zb = np.full((1024, 1024), -9.0)
+        mid_ = np.median(pview(n, gv[sk])[1])
+        for k, ((_, v, f), r) in enumerate(zip(MS, reg)):
+            x = np.zeros(len(v), bool)
+            x[r] = EAR[off[k] : off[k + 1]]
+            g_f = f[x[f].all(1)]
+            xy, zz = pview(n, v)
+            g_f = g_f[(zz[g_f] > mid_).all(1)]
+            if len(g_f):
+                fd, fb = raster(xy[g_f], zz[g_f], 1024, 1024)
+                k_ = fd >= 0
+                zb[k_] = np.maximum(zb[k_], (zz[g_f[fd[k_]]] * fb[k_]).sum(1))
+        # hair may cover part of the ear: the outline only counts where the model really has ear surface
+        e_ = lambda mm: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(mm * PX[n]) * 2 + 1,) * 2)
+        k_ = ((zb > -9) & EF[n]).astype("u1")
+        k_ = cv2.morphologyEx(cv2.morphologyEx(k_, cv2.MORPH_CLOSE, e_(2.0)), cv2.MORPH_OPEN, e_(1.5))
+        cc_, lb_, st_, _ = cv2.connectedComponentsWithStats(k_)
+        if cc_ > 1:
+            k_ = (lb_ == 1 + int(np.argmax(st_[1:, 4]))).astype("u1")
+            cs_ = cv2.findContours(k_, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+            k_ = cv2.drawContours(np.zeros_like(k_), cs_, -1, 1, -1)
+            k_ = (cv2.dilate(k_, e_(1.0)) > 0) & EF[n]
+            rep["ear_visible_part_" + n] = round(float(k_.sum() / max(EF[n].sum(), 1)), 2)
+            EF[n] = k_
+        k_ = (zb > -9) & EF[n]
+        if k_.sum() < 200:
+            continue
+        s_ = int(1.2 * PX[n]) * 2 + 1
+        zz = cv2.dilate(zb.astype("f4"), np.ones((s_, s_)))
+        k_ = (zz > -9) & EF[n]
+        ix = edt(~k_, return_distances=False, return_indices=True)
+        ZE[n] = cv2.GaussianBlur(zz[ix[0], ix[1]], (0, 0), 1.0 * PX[n])
+        OE[n] = (edt(~EF[n]) - edt(EF[n])) / PX[n]
+        k_ = (zb > -9) & EF[n]
+        ix = edt(~k_, return_distances=False, return_indices=True)
+        lo_ = cv2.erode(zb[ix[0], ix[1]].astype("f4"), np.ones((s_, s_)))
+        k_ = sm((-OE[n] - 1) / 1.0)
+        ZE[n] = ZE[n] * (1 - k_) + lo_ * k_
+
+    def in_ear(X, N=None):
+        """how deep inside the outline of an ear a point lies (mm, negative = outside), seen from the side"""
+        r = np.full(len(X), -99.0)
+        for n in ZE:
+            xy, zz = pview(n, X)
+            q = np.clip(np.round(xy).astype(int), 0, 1023)
+            o_ = -OE[n][q[:, 1], q[:, 0]]
+            o_[zz < ZE[n][q[:, 1], q[:, 0]] - 0.035 / S0] = -99
+            if N is not None:
+                o_[N @ AX[n][:, 2] < 0.15] = -99
+            r = np.maximum(r, o_)
+        return r
+
+    def under_ear(X, over=0.0):
+        """hair next to an ear gets thinner towards its outline and goes under it"""
+        X = X.copy()
+        mm = np.zeros(len(X))
+        for n in ZE:
+            xy, zz = pview(n, X)
+            q = np.clip(np.round(xy).astype(int), 0, 1023)
+            o_ = OE[n][q[:, 1], q[:, 0]]
+            L_ = ZE[n][q[:, 1], q[:, 0]] + (-1.0 + 1.2 * np.maximum(o_ + over, 0)) / 1000 / S0
+            ex = np.maximum(zz - L_, 0) * S0 * (1 - sm((o_ - 4) / 4))
+            X -= ex[:, None] * AX[n][:, 2]
+            mm = np.maximum(mm, ex)
+        return X, mm
+
+    # --- what the hair is like: strand direction and coherence (structure tensor), outline fuzz
+    TH = {}
+    CO = {}
+    fz = []
+    cl = []
+    for n in I:
+        g = cv2.cvtColor(I[n], cv2.COLOR_RGB2GRAY)
+        g = np.log(g + 0.04)
+        w = HM[n].astype("f4")
+        g = np.where(HM[n], g, (cv2.GaussianBlur(g * w, (0, 0), 6) / np.maximum(cv2.GaussianBlur(w, (0, 0), 6), 1e-3)))
+        gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
+        B = lambda x: cv2.GaussianBlur(x * w, (0, 0), 5)
+        xx, yy, xy = B(gx * gx), B(gy * gy), B(gx * gy)
+        TH[n] = 0.5 * np.arctan2(2 * xy, xx - yy) + np.pi / 2
+        CO[n] = np.sqrt((xx - yy) ** 2 + 4 * xy**2) / np.maximum(xx + yy, 1e-6)
+        cl.append(np.median(CO[n][HM[n]]))
+        fg = ~BG[n]
+        s = cv2.GaussianBlur(fg.astype("f4"), (0, 0), 4 * PX[n]) > 0.5
+        e = cv2.morphologyEx(s.astype("u1"), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 0
+        e &= cv2.dilate(HM[n].astype("u1"), np.ones((9, 9))) > 0
+        dd = cv2.distanceTransform((~s).astype("u1"), cv2.DIST_L2, 5)
+        o_ = fg & ~s & (cv2.dilate(HM[n].astype("u1"), np.ones((25, 25))) > 0)
+        fz.append(np.percentile(dd[o_], 80) / PX[n] if o_.sum() > 50 else 0.3)
+    curl = float(np.clip((0.62 - np.median(cl)) / 0.35, 0, 1))
+    fuzz = float(np.clip(np.median(fz), 0.4, 8))
+    rep.update(coherence=np.round(cl, 2).tolist(), curliness=round(curl, 2), outline_fuzz_mm=np.round(fz, 2).tolist())
+    say(rep)
+    # --- smooth hair body: generated lumps closed to a solid with the skull, then smoothed
+    h = 0.0015
+    lo = np.minimum(hp.min(0), gv[sk].min(0)) - 0.02
+    lo[1] = hp[:, 1].min() - 0.02
+    hi = np.maximum(hp.max(0), gv[sk].max(0)) + 0.02
+    sh = tuple(np.ceil((hi - lo) / h).astype(int))
+    say("grid", sh)
+
+    def vox(X):
+        o = np.zeros(sh, bool)
+        q = np.round((X - lo) / h).astype(int)
+        k = ((q >= 0) & (q < sh)).all(1)
+        o[tuple(q[k].T)] = True
+        return o
+
+    GF = gnm.shape(models).triangles
+    GF = GF[sk[GF].all(1)]
+
+    def surf(v, f, n=4):
+        r = rng.random((n, len(f), 3))
+        r /= r.sum(-1, keepdims=True)
+        return np.concatenate([(v[f] * r[i][..., None]).sum(1) for i in range(n)])
+
+    hs = np.concatenate([hp] + [surf(v, f[x[f].all(1)], 3) for (_, v, f), x in zip(MS, HV)])
+    oh = vox(hs)
+    eg = np.zeros(len(gv), bool)
+    eg[z["ears"]] = True
+    se = sk & ~eg if sk.dtype == bool else np.setdiff1d(sk, np.flatnonzero(eg))
+    GE = GF[~eg[GF].any(1)]
+    rim = []
+    mx_ = eg[GF].any(1) & ~eg[GF].all(1)
+    rg = np.setdiff1d(np.unique(GF[mx_]), np.flatnonzero(eg))
+    sx = gv[rg][:, 0] > np.median(gv[sk][:, 0])
+    for s_ in (sx, ~sx):
+        r_ = gv[rg[s_]]
+        i_ = rng.integers(0, len(r_), (3, 120000))
+        u_ = rng.dirichlet((1, 1, 1), 120000)
+        rim.append((r_[i_] * u_.T[..., None]).sum(0))
+    rep["ear_gap_rim_points"] = [int(sx.sum()), int((~sx).sum())]
+    os_ = vox(np.concatenate([gv[se], surf(gv, GE, 30)] + rim))
+    Rc = 0.009 / h
+    c = edt(~(oh | os_)) <= Rc
+    for j in range(sh[1]):
+        c[:, j] = binary_fill_holes(c[:, j])
+    c = edt(c) > Rc
+    sd = (edt(~c) - edt(c)).astype("f4") * h * 1000
+    sd = gaussian_filter(sd, 0.0035 / h)
+    rep["solid_share_filled"] = round(float(c.mean()), 3)
+    rep["head_slices_filled"] = round(
+        float(
+            np.mean(
+                [
+                    c[:, int((y_ - lo[1]) / h)][int((np.median(gv[sk][:, 0]) - lo[0]) / h), int((np.median(gv[sk][:, 2]) - lo[2]) / h)]
+                    for y_ in np.linspace(np.percentile(gv[eg][:, 1], 10), top - 0.03, 20)
+                ]
+            )
+        ),
+        2,
+    )
+    say("solid done", c.mean().round(3), "slices filled", rep["head_slices_filled"])
+
+    def nets(sd, level):
+        q = sd - level
+        i = q < 0
+        n = np.zeros(tuple(np.array(sd.shape) - 1), "i1")
+        P = np.zeros(n.shape + (3,), "f4")
+        C = np.zeros(n.shape, "f4")
+        cor = [(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+        sl = lambda c: tuple(slice(k, k + s) for k, s in zip(c, n.shape))
+        for a in cor:
+            n += i[sl(a)]
+        for a in cor:
+            for ax in range(3):
+                if a[ax]:
+                    continue
+                e = list(a)
+                e[ax] = 1
+                qa, qb = q[sl(a)], q[sl(tuple(e))]
+                m = (qa < 0) != (qb < 0)
+                t = np.where(m, qa / np.where(m, qa - qb, 1), 0)
+                C += m
+                for k in range(3):
+                    P[..., k] += m * (a[k] + (t if k == ax else 0))
+        act = (n > 0) & (n < 8)
+        idx = np.full(n.shape, -1)
+        idx[act] = np.arange(act.sum())
+        vv = np.argwhere(act) + P[act] / C[act][:, None]
+        Q = []
+        for ax in range(3):
+            u, w = [(1, 2), (2, 0), (0, 1)][ax]
+            s = [slice(1, -1)] * 3
+            s[ax] = slice(0, -1)
+            e = np.argwhere(np.diff(i.astype("i1"), axis=ax)[tuple(s[k] if k != ax else slice(None) for k in range(3))] != 0)
+            off = np.ones(3, int)
+            off[ax] = 0
+            e = e + off
+            f = lambda du, dw: idx[tuple((e + [(-du if k == u else -dw if k == w else 0) for k in range(3)]).T)]
+            q4 = np.stack((f(1, 1), f(0, 1), f(0, 0), f(1, 0)), 1)
+            flip = i[tuple(e.T)]
+            q4[~flip] = q4[~flip][:, ::-1]
+            Q.append(q4)
+        return vv, np.concatenate(Q)
+
+    lvl = -float(np.clip(0.35 * fuzz, 0.3, 2.0))
+    sv, sq = nets(sd, lvl)
+    sq = sq[(sq >= 0).all(1)]
+    sv = lo + sv * h
+    gr = np.stack(np.gradient(sd), -1)
+    sN = unit(np.stack([map_coordinates(gr[..., k], ((sv - lo) / h).T, order=1) for k in range(3)], 1))
+    # keep the part under real hair; its edge goes a little under the skin around it
+    hh = gaussian_filter(oh.astype("f4"), 2.5)
+    oo = gaussian_filter(
+        vox(
+            np.concatenate(
+                [np_]
+                + [
+                    accessor(d, b, q["attributes"]["POSITION"]).astype("f8")
+                    for m_ in d["meshes"]
+                    if m_.get("name") == "gnm_face"
+                    for q in m_["primitives"][1:2]
+                ]
+            )
+        ).astype("f4"),
+        2.5,
+    )
+    kf = map_coordinates(hh / (hh + oo + 1e-4), ((sv - lo) / h).T, order=1)
+    dh = cKDTree(hp).query(sv, workers=8)[0]
+    # the portraits decide here too: no hair body where they show skin or an ear
+    a_ = np.zeros(len(sv))
+    b_ = np.zeros(len(sv))
+    for n in I:
+        xy, zz = pview(n, sv)
+        zb = np.full((1024, 1024), -9.0)
+        q = np.clip(np.round(xy).astype(int), 0, 1023)
+        np.maximum.at(zb, (q[:, 1], q[:, 0]), zz)
+        zb = cv2.dilate(zb.astype("f4"), np.ones((5, 5)))
+        s = zz > zb[q[:, 1], q[:, 0]] - 0.006 / S0
+        w = s * sm((sN @ AX[n][:, 2] - 0.05) / 0.5) * (~BG[n][q[:, 1], q[:, 0]])
+        a_ += w * cv2.GaussianBlur(HMF[n].astype("f4"), (0, 0), 2)[q[:, 1], q[:, 0]]
+        b_ += w
+    pm = np.where(b_ > 0.05, a_ / np.maximum(b_, 1e-6), 1.0)
+    if low.any():
+        pm = np.maximum(pm, 1 - sm((cKDTree(U[low]).query(sv, workers=8)[0] - 0.002) / 0.004))
+    ds = TN.query(sv, workers=8)[0]
+    if garment.any():
+        clear = sm(0.5 + (cKDTree(U[garment]).query(sv, workers=8)[0] - dh) / 0.006)
+    fr_ = ds / (ds + dh + 1e-9)
+    far_ = sm((np.minimum(dh, ds) - 0.002) / 0.004)
+    kf = kf * (1 - far_) + sm((fr_ - 0.4) / 0.2) * far_
+    kf = np.maximum(kf * sm((pm - 0.15) / 0.4), sm((pm - 0.7) / 0.2) * sm((b_ - 0.15) / 0.25))
+    if garment.any():
+        kf *= clear
+    kv = (dh < 0.008) | ((dh < 0.025) & (ds > 1.5 * dh)) | ((dh < 0.025) & (pm > 0.3) & (b_ > 0.15))
+    ie = in_ear(sv, sN)
+    kv |= ie > 0.5
+    kf0 = kf.copy()
+    kf = np.where(ie > -99, kf * (1 - sm((ie - 0.3) / 1.2)), kf)
+    sq = sq[kv[sq].all(1)]
+    u, sq = np.unique(sq, return_inverse=True)
+    sq = sq.reshape(-1, 4)
+    sv, sN, kf, ds, kf0 = sv[u], sN[u], kf[u], ds[u], kf0[u]
+    E = np.concatenate([sq[:, [k, (k + 1) % 4]] for k in range(4)])
+    cc = connected_components(coo_matrix((np.ones(len(E)), (E[:, 0], E[:, 1])), shape=(len(sv),) * 2), directed=False)[1]
+    big = np.bincount(cc).argmax()
+    sq = sq[cc[sq[:, 0]] == big]
+    u, sq = np.unique(sq, return_inverse=True)
+    sq = sq.reshape(-1, 4)
+    sv, sN, kf, ds, kf0 = sv[u], sN[u], kf[u], ds[u], kf0[u]
+    # where the hair hangs clear of the skin its edge follows a smooth line, not single drips
+    E = np.concatenate([sq[:, [k, (k + 1) % 4]] for k in range(4)])
+    AD = coo_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(len(sv),) * 2).tocsr()
+    dg = np.maximum(np.asarray(AD.sum(1)), 1).ravel()
+    ks = kf.copy()
+    for _ in range(12):
+        ks = 0.5 * ks + 0.5 * (AD @ ks) / dg
+    # and the edge that goes under the skin ends a few millimetres after the last hair, or it would come through further down
+    rim = kf > 0.2
+    for _ in range(3):
+        rim |= AD @ rim > 0
+    back = in_ear(sv, sN) > -4.0  # the part behind an ear stays: it closes the ear canal
+    sq = sq[~(((ks < 0.35) & (ds > 0.008) | ~rim) & ~back)[sq].any(1)]
+    u, sq = np.unique(sq, return_inverse=True)
+    sq = sq.reshape(-1, 4)
+    sv, sN, kf, ds, kf0 = sv[u], sN[u], kf[u], ds[u], kf0[u]
+    NU = UN[SKN]
+    _, jn = TN.query(sv, workers=8)
+    nn = NU[jn]
+    hs_ = ((sv - np_[jn]) * nn).sum(1)
+    mv = (
+        -nn * (np.maximum(hs_ + 0.0015, 0) * (1 - sm((kf - 0.2) / 0.4)) * (hs_ < 0.012))[:, None]
+        - sN * ((1 - sm((kf - 0.25) / 0.35)) * 0.0022)[:, None]
+    )
+    E = np.concatenate([sq[:, [k, (k + 1) % 4]] for k in range(4)])
+    AD = coo_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(len(sv),) * 2).tocsr()
+    dg = np.maximum(np.asarray(AD.sum(1)), 1)
+    for _ in range(6):
+        mv = 0.5 * mv + 0.5 * (AD @ mv) / dg
+    sv = sv + mv
+    sv, mm_ = under_ear(sv)
+    # where that leaves the hair level with the skin it goes under the skin
+    d_, j_ = TN.query(sv, workers=8)
+    h_ = ((sv - np_[j_]) * NU[j_]).sum(1)
+    k_ = (mm_ > 0.0002) & (d_ < 0.008) & (h_ < 0.0012) & (h_ > -0.0015)
+    sv = sv - NU[j_] * ((h_ + 0.0015) * k_)[:, None]
+    kf = np.where(k_, np.minimum(kf, 0.2), kf)
+    ie = in_ear(sv, sN)
+    rep["ear_backing_vertices"] = int((ie > 3).sum())
+    t_ = np.cross(sv[sq[:, 2]] - sv[sq[:, 0]], sv[sq[:, 3]] - sv[sq[:, 1]])
+    gN = np.stack([np.bincount(sq.ravel(), weights=np.repeat(t_[:, k], 4), minlength=len(sv)) for k in range(3)], 1)
+    gN = unit(gN)
+    gN *= np.sign((gN * sN).sum(1).mean())
+    gN = unit(gN + (AD @ gN) / dg)
+    m_ = sm(mm_ / 0.001)[:, None]
+    sN = unit(sN * (1 - m_) + gN * m_)
+    rep["pressed_under_ear_vertices"] = int((mm_ > 0.0002).sum())
+    say("hair body", len(sv), "vertices", len(sq), "quads")
+    # --- photograph on the hair body
+    FILL = {}
+    OPEN = {}
+    # the white background shines through the curls near the outline: there nothing may be lighter than the hair further in
+    HZ = {}
+    for n in I:
+        lum = I[n] @ np.array([0.3, 0.59, 0.11], "f4")
+        dp = edt(~BG[n]) / PX[n]
+        inner = HM[n] & (dp > 25)
+        lim = np.percentile(lum[inner], 97) if inner.sum() > 5000 else 1.0
+        HZ[n] = cv2.dilate((HM[n] & (dp < 25) & (cv2.GaussianBlur(lum, (0, 0), 1.0) > lim)).astype("u1"), np.ones((5, 5))) > 0
+    rep["background_in_the_hair"] = {n: round(float(HZ[n].sum() / max(HM[n].sum(), 1)), 3) for n in I}
+    for n in I:
+        m = (cv2.erode(HM[n].astype("u1"), np.ones((3, 3))) > 0) & ~HZ[n]
+        nr = (edt(~HM[n]) < PX[n] * 5) & ~cv2.dilate((BG[n] | EM[n]).astype("u1"), np.ones((9, 9))).astype(bool)
+        far = edt(~BG[n]) < np.clip(1.2 * fuzz * PX[n], 3, 9)
+        for D_, m in ((FILL, m & ~far), (OPEN, (m & ~far) | nr)):
+            j = edt(~m, return_distances=False, return_indices=True)
+            r = np.random.default_rng(1).integers(-14, 15, (2, 1024, 1024))
+            y, x = np.clip(j[0] + np.where(m, 0, r[0]), 0, 1023), np.clip(j[1] + np.where(m, 0, r[1]), 0, 1023)
+            y, x = np.where(m[y, x], y, j[0]), np.where(m[y, x], x, j[1])
+            # outside its edge the hair goes on as its own mirror image, where that is hair
+            v_, u_ = np.mgrid[:1024, :1024]
+            v_, u_ = np.clip(2 * j[0] - v_, 0, 1023), np.clip(2 * j[1] - u_, 0, 1023)
+            y, x = np.where(m[v_, u_], v_, y), np.where(m[v_, u_], u_, x)
+            D_[n] = np.where(m[..., None], I[n], I[n][y, x])
+
+    def bil(im, xy):
+        return (
+            cv2.remap(im, xy[None, :, 0].astype("f4"), xy[None, :, 1].astype("f4"), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)[0]
+            if len(xy) < 32000
+            else np.concatenate([bil(im, x) for x in np.array_split(xy, len(xy) // 30000 + 1)])
+        )
+
+    def near(im, xy):
+        q = np.clip(np.round(xy).astype(int), 0, 1023)
+        return im[q[:, 1], q[:, 0]]
+
+    def weights(P, N):
+        w = np.stack(
+            [sm(((N @ AX[n][:, 2]) - 0.12) / 0.5) ** 2 * (1.0 if n == "front" else 1.0) + 1e-4 * np.maximum(N @ AX[n][:, 2] + 1, 0) for n in I], 1
+        )
+        return w / w.sum(1, keepdims=True)
+
+    def colour(P, N, op):
+        w = weights(P, N)
+        w = w**3
+        w /= w.sum(1, keepdims=True)
+        C = 0
+        for k, n in enumerate(I):
+            q = pview(n, P)[0]
+            C = C + np.clip(bil(FILL[n], q) * (1 - op) + bil(OPEN[n], q) * op, 0, 1) * w[:, k : k + 1]
+        return np.clip(C, 0, 1)
+
+    K = 6
+    nq = len(sq)
+    side = int(np.ceil(np.sqrt(nq)))
+    TW = side * K
+    gi = np.arange(K) / (K - 1)
+    a_, b_ = np.meshgrid(gi, gi)
+    bw = np.stack(((1 - a_) * (1 - b_), a_ * (1 - b_), a_ * b_, (1 - a_) * b_), -1).reshape(-1, 4)
+    P = (sv[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3)
+    N = unit((sN[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3))
+    op_ = 1 - sm((ds - 0.002) / 0.004)
+    if low.any():  # hair below the photographed edge: the portraits show skin there
+        op_ *= sm((cKDTree(U[low]).query(sv, workers=8)[0] - 0.002) / 0.004)
+    op_ = op_[sq]
+    C = colour(P, N, (op_[:, None] * bw[None]).sum(2).reshape(-1, 1)).reshape(nq, K, K, 3)
+    if ZE:
+        et = np.median(np.concatenate([I[n][edt(EM[n]) > 2 * PX[n]] for n in ZE]), 0) * 0.45
+        k_ = np.maximum(sm((ie - 0.3) / 1.2), (1 - sm(kf / 0.2)) * (in_ear(sv) > -8))  # also next to it, where the body carries no hair
+        k_ = k_[sq].max(1)[:, None, None, None]
+        C = C * (1 - k_) + np.clip(et, 0, 1) * k_
+    AT = np.zeros((TW, TW, 3), "f4")
+    r, cq = np.divmod(np.arange(nq), side)
+    for y in range(K):
+        for x in range(K):
+            AT[r * K + y, cq * K + x] = C[:, y, x]
+    qu = np.stack([np.stack((cq * K + x + 0.5, r * K + y + 0.5), 1) for x, y in ((0, 0), (K - 1, 0), (K - 1, K - 1), (0, K - 1))], 1) / TW
+    say("photo on the hair body, texture", TW)
+    # --- strands
+    ar = np.linalg.norm(np.cross(sv[sq[:, 2]] - sv[sq[:, 0]], sv[sq[:, 3]] - sv[sq[:, 1]]), axis=1) / 2 * 1e6
+    ar = ar * (kf[sq].mean(1) > 0.45) * (0.35 + 0.65 * sm(ds[sq].mean(1) / 0.008))
+    ns_ = int(np.clip(ar.sum() * density, 2000, 60000))
+    qi = rng.choice(nq, ns_, p=ar / ar.sum())
+    ab = rng.random((ns_, 2))
+    bb = np.stack(((1 - ab[:, 0]) * (1 - ab[:, 1]), ab[:, 0] * (1 - ab[:, 1]), ab[:, 0] * ab[:, 1], (1 - ab[:, 0]) * ab[:, 1]), 1)
+    Rt = (sv[sq[qi]] * bb[..., None]).sum(1)
+    Rn_ = unit((sN[sq[qi]] * bb[..., None]).sum(1))
+    ruv = (qu[qi] * bb[..., None]).sum(1)
+    kr = (kf[sq[qi]] * bb).sum(1)
+    dr_ = (ds[sq[qi]] * bb).sum(1)
+    fe = sm(dr_ / 0.010)
+    w = weights(Rt, Rn_)
+    bv = w.argmax(1)
+    T = np.zeros((ns_, 3))
+    co = np.zeros(ns_)
+    for k, n in enumerate(I):
+        s = bv == k
+        xy, _ = pview(n, Rt[s])
+        th = near(TH[n], xy)
+        co[s] = near(CO[n], xy)
+        T[s] = np.cos(th)[:, None] * AX[n][:, 0] - np.sin(th)[:, None] * AX[n][:, 1]
+    T = unit(T - (T * Rn_).sum(1, keepdims=True) * Rn_)
+    crown = gv[sk][gv[sk][:, 1].argmax()] + [0, 0, -0.02]
+    gdir = Rt - crown
+    gdir = unit(gdir - (gdir * Rn_).sum(1, keepdims=True) * Rn_)
+    T *= np.sign((T * gdir).sum(1, keepdims=True) + 1e-9)
+    thick = float(np.median(cKDTree(gv[sk]).query(sv[kf > 0.8], workers=8)[0]) * 1000)
+    rep["hair_thickness_mm"] = round(thick, 1)
+    c1 = 1 - curl
+    Ls = (
+        (np.clip(0.55 * thick, 3, 26) * c1 + (fuzz * 2.2 + 3) * curl)
+        * (0.6 + 0.8 * rng.random(ns_))
+        / 1000
+        * sm((kr - 0.35) / 0.4) ** 0.5
+        * (0.3 + 0.7 * fe)
+    )
+    lift = np.clip(np.arcsin(np.clip(1.3 * fuzz / np.maximum(Ls * 1000, 1e-3), 0, 0.95)) / (np.pi / 2), 0.05, 0.9)
+    lift = lift * (0.5 + rng.random(ns_))
+    nc = max(ns_ // 22, 1)
+    ci = rng.choice(ns_, nc, replace=False)
+    j = cKDTree(Rt[ci]).query(Rt, workers=8)[1]
+    cs = ci[j]
+    A = unit(Rn_ * lift[:, None] + T * (1 - lift[:, None]) * (co[:, None] * 0.8 + 0.2) + 0.35 * curl * rng.normal(size=(ns_, 3)))
+    M = 9
+    t = np.linspace(0, 1, M)
+    u1 = unit(np.cross(A, Rn_ + 1e-3))
+    u2 = np.cross(A, u1)
+    rad = curl * np.clip(0.5 * fuzz, 0.5, 2.2) / 1000 * (0.6 + 0.8 * rng.random(ns_))
+    turn = 2 * np.pi * (1.0 + 1.6 * curl) * (0.7 + 0.6 * rng.random(ns_))
+    pha = rng.random(ns_) * 2 * np.pi
+    bend = -Rn_ * (1 - curl) * 0.35
+    # walk along the photographed direction, staying on the hair body
+    ks = cKDTree(sv)
+    wp = [Rt]
+    wn = [Rn_]
+    cur, cd_, cn_ = Rt, T, Rn_
+    for q in range(M - 1):
+        cur = cur + cd_ * (Ls / (M - 1))[:, None]
+        _, j = ks.query(cur, workers=8)
+        cn_ = unit(cn_ + sN[j])
+        cur = cur - (((cur - sv[j]) * sN[j]).sum(1)[:, None]) * sN[j]
+        nd = cd_.copy()
+        for k, n in enumerate(I):
+            s = bv == k
+            xy = pview(n, cur[s])[0]
+            th = near(TH[n], xy)
+            e = np.cos(th)[:, None] * AX[n][:, 0] - np.sin(th)[:, None] * AX[n][:, 1]
+            ok_ = near(HM[n] * 1.0, xy)[:, None] * near(CO[n], xy)[:, None]
+            e = e - (e * cn_[s]).sum(1, keepdims=True) * cn_[s]
+            e = unit(e) * np.sign((e * cd_[s]).sum(1, keepdims=True) + 1e-9)
+            nd[s] = cd_[s] * (1 - 0.75 * ok_) + e * 0.75 * ok_
+        cd_ = unit(nd - (nd * cn_).sum(1, keepdims=True) * cn_)
+        wp.append(cur)
+        wn.append(cn_)
+    wp, wn = np.stack(wp, 1), np.stack(wn, 1)
+    fly = np.where(rng.random(ns_) < 0.12, 1.0, 0.18) * fuzz / 1000 * rng.random(ns_)
+    SW = wp - Rn_[:, None] * 0.0003 + wn * (fly[:, None] * t**1.5 + 0.0004 * np.sin(np.pi * t) + 0.0002)[..., None]
+    PT = (
+        Rt[:, None]
+        - Rn_[:, None] * 0.0004
+        + A[:, None] * (Ls[:, None] * t)[..., None]
+        + bend[:, None] * (Ls[:, None] * t**2)[..., None] * lift[:, None, None]
+    )
+    ang = pha[:, None] + turn[:, None] * t
+    hel = (rad[:, None] * np.minimum(t * 3, 1))[..., None] * (np.cos(ang)[..., None] * u1[:, None] + np.sin(ang)[..., None] * u2[:, None])
+    PT = PT + hel
+    PT = PT * (1 - (0.55 * t**1.2)[None, :, None]) + (PT[cs] + (Rt - Rt[cs])[:, None] * 0.35) * (0.55 * t**1.2)[None, :, None]
+    hgt = ((PT - Rt[:, None]) * Rn_[:, None]).sum(-1).max(1)
+    rs = float(np.clip(fuzz * 1.1 / 1000 / max(np.percentile(hgt, 80), 1e-6), 0.2, 1.6))
+    PT = PT + ((rs * (0.25 + 0.75 * fe)[:, None] - 1) * np.maximum(((PT - Rt[:, None]) * Rn_[:, None]).sum(-1), 0))[..., None] * Rn_[:, None]
+    rep["strand_height_scale"] = round(rs, 2)
+    mx = curl**0.7
+    PT = PT * mx + SW * (1 - mx)
+    tan = unit(np.gradient(PT, axis=1))
+    sd_ = unit(np.cross(tan, Rn_[:, None]))
+    sd2 = np.cross(tan, sd_)
+    ra = ((rng.random(ns_) - 0.5) * np.radians(110))[:, None, None]
+    sd_ = sd_ * np.cos(ra) + sd2 * np.sin(ra)
+    wd = (0.00016 * (1 - 0.75 * t**2))[None, :, None]
+    PT = under_ear(PT.reshape(-1, 3), 1.0)[0].reshape(PT.shape)
+    rn = unit(np.cross(sd_, tan))
+    rn *= np.sign((rn * Rn_[:, None]).sum(-1, keepdims=True) + 1e-9)
+    SV = []
+    SNn = []
+    SF = []
+    b0 = np.arange(ns_)[:, None] * M * 2 + np.arange(M - 1) * 2
+    for g_s in (1, -1):
+        q = np.stack((PT - sd_ * wd, PT + sd_ * wd), 2) + rn[:, :, None] * g_s * 0.00001
+        f = np.stack((b0, b0 + 1, b0 + 3, b0, b0 + 3, b0 + 2), -1).reshape(ns_, -1, 3)
+        q = q.reshape(-1, 3)
+        fn = np.cross(q[f[:, 5, 1]] - q[f[:, 5, 0]], q[f[:, 5, 2]] - q[f[:, 5, 0]])
+        fl = (fn * rn[:, M // 2]).sum(1) * g_s < 0
+        f[fl] = f[fl][:, :, ::-1]
+        SV.append(q)
+        SF.append(f.reshape(-1, 3) + len(q) * (g_s < 0))
+        SNn.append(np.repeat(unit(0.45 * g_s * rn + Rn_[:, None] * 0.75), 2, 1).reshape(-1, 3))
+    SV, SNn, SF = np.concatenate(SV), np.concatenate(SNn), np.concatenate(SF)
+    SU = np.tile(np.repeat(ruv[:, None], M * 2, 1).reshape(-1, 2), (2, 1))
+    say("strands", ns_, "triangles", len(SF), "length mm", np.percentile(Ls * 1000, [10, 50, 90]).round(1), "lift", np.median(lift).round(2))
+
+    def repaint(on, amount, colour_, photo=None):
+        """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds the weights of the views and photo(P, weights) gives the colours of the texels and how far to trust them"""
+        for k, ((_, v, f), r, u_) in enumerate(zip(MS, reg, uvs)):
+            am_ = np.zeros(len(v))
+            am_[r] = amount[off[k] : off[k + 1]]
+            cv_ = np.zeros((len(v), colour_.shape[1]))
+            cv_[r] = colour_[off[k] : off[k + 1]]
+            ev_ = np.zeros(len(v), bool)
+            ev_[r] = on[off[k] : off[k + 1]]
+            g_f = f[ev_[f].all(1) & (am_[f].max(1) > 0.02)]
+            for g_f in np.array_split(g_f, len(g_f) // 20000 + 1):
+                if not len(g_f):
+                    continue
+                pt = u_[g_f] * [tw_, th_] - 0.5
+                ce = pt.mean(1, keepdims=True)
+                pt = ce + (pt - ce) * (1 + 1.2 / np.maximum(np.linalg.norm(pt - ce, axis=2, keepdims=True), 0.5))
+                fd, fb = raster(pt, np.zeros(pt.shape[:2]), tw_, th_)
+                y, x = np.nonzero(fd >= 0)
+                wb = np.clip(fb[y, x], 0, 1)
+                wb /= wb.sum(1, keepdims=True)
+                al = (am_[g_f[fd[y, x]]] * wb).sum(1)[:, None]
+                c_ = (cv_[g_f[fd[y, x]]] * wb[..., None]).sum(1)
+                if photo is not None and len(y):
+                    c_, s_ = photo((v[g_f[fd[y, x]]] * wb[..., None]).sum(1), c_)
+                    al = al * s_[:, None]
+                TX[y, x] = TX[y, x] * (1 - al) + c_ * al
+
+    # --- hair colour that the generator painted on the ear itself is replaced by the colour of the ear
+    if ZE and EAR.any():
+        ei = np.flatnonzero(EAR)
+        nb = cKDTree(U[ei]).query(U[ei], k=16, workers=8)[1]
+        if len(vote) == len(ei):
+            bad = sm((vote - 0.3) / 0.35)
+            ok_ = vote < 0.15
+            rep["ear_vertices_repainted"] = int((bad > 0.5).sum())
+            if ok_.sum() > 100 and (bad > 0.5).sum() > 20:
+                dk, jk = cKDTree(U[ei][ok_]).query(U[ei], k=24, workers=8)
+                wk = 1 / (dk + 0.002) ** 2
+                nc_ = (cU[ei][ok_][jk] * wk[..., None]).sum(1) / wk.sum(1)[:, None]
+                nc_ = nc_[nb].mean(1)
+                BU = np.zeros(len(U))
+                BU[ei] = bad
+                CU = np.zeros((len(U), 3))
+                CU[ei] = nc_
+                repaint(EAR, BU, CU)
+                painted = True
+            say("ear repainted", rep["ear_vertices_repainted"])
+    # --- write: old hair triangles out, hair body and strands in
+    w_ = Writer(d, b)
+    ts_ = cKDTree(sv)
+    DU = TN.query(U, workers=8)[0]
+    dd_, jj = ts_.query(U, workers=8)
+    full = kf > 0.7
+    df_ = cKDTree(sv[full]).query(U, workers=8)[0]
+    up = ((U - sv[jj]) * sN[jj]).sum(1)
+    HU = HU | ((kf[jj] > 0.9) & (dd_ < 0.02) & ~EAR & (ow == 0) & ~garment)
+    # the skin of the neck between hair, face and garment comes from the portraits
+    face_ = (cKDTree(gv[z["hockey_mask"]]).query(U, workers=8)[0] < 0.004) & (U[:, 1] < gv[z["eyes"]][:, 1].mean())
+    region = ~EAR & ~face_ & ~garment & (HU | (off_skin < 0.03) & (U[:, 1] > chin_y - 0.10) & (U[:, 1] < gv[z["ears"]][:, 1].max()))
+    photo_face = [
+        accessor(d, b, q["attributes"]["POSITION"]).astype("f8")
+        for m_ in d["meshes"]
+        if m_.get("name") == "gnm_face"
+        for q in m_["primitives"]
+        if q.get("material") != 0
+    ]
+    photo_face = np.concatenate(photo_face) if photo_face else np.zeros((0, 3))
+    # direction of the surface over a few millimetres, from the neighbours that face the same way: the inner wall lies just behind it
+    j_ = cKDTree(U).query(U, k=32, workers=8)[1]
+    SM = unit((UN[j_] * ((UN[j_] * UN[:, None]).sum(-1) > 0.3)[..., None]).sum(1))
+    views = [
+        (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], SEEN[n], I[n], HM[n], BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
+        for n in ("right", "left", "back")
+    ]
+    amount, share, photo, rep["neck"] = neck_paint(U, cU, region, HU, face_, shoulders, HU & (pr > 0.8), photo_face, views, rng)
+    say("neck repainted", rep["neck"])
+    if amount is not None:
+        repaint(region, amount, share, photo)
+        painted = True
+    if painted:
+        m0 = d["materials"][0]["pbrMetallicRoughness"]
+        m0["baseColorTexture"] = dict(m0["baseColorTexture"], index=w_.png(Image.fromarray((TX * 255).round().clip(0, 255).astype("u1"))))
+    gone = HU & (DU > 0.012) & (df_ < 1.3 * np.abs(up) + 0.005)
+    keep = HU & ~gone
+    mvo = -sN[jj] * (np.maximum(up + 0.0008, 0) * sm((kf0[jj] - 0.3) / 0.4) * HU * (dd_ < 0.03) * sm((DU - 0.0005) / 0.005))[:, None]
+    mvo[HU] = under_ear(U[HU] + mvo[HU])[0] - U[HU]
+    # lumps of old hair that are painted as skin now are levelled to the skin around them
+    flat = np.zeros(len(U))
+    if amount is not None:
+        gu_ = unit(gn_[gs_[cKDTree(gv[gs_]).query(U, workers=8)[1]]])
+        facing = (UN * gu_).sum(1)
+        covered = (kf[jj] > 0.35) & (dd_ < 0.012)
+        bare = HU & ~covered
+        if bare.any():
+            flat = fld(sm((0.010 - cKDTree(U[bare]).query(U, workers=8)[0]) / 0.006) * sm((amount - 0.3) / 0.4) * (ow == 0), 3.0) * ~covered
+            use = (ow == 0) & ~garment & ~EAR & (facing > 0.2) & (amount > 0.3)
+            level = np.where(use, off_skin, 0.0)
+            for _ in range(2):  # the second round leaves out what stands above the mean
+                mean = fld(level * use, 12.0) / np.maximum(fld(use * 1.0, 12.0), 1e-3)
+                level = np.minimum(level, mean + 0.0005)
+            flat *= (facing > -0.3) & (np.abs(off_skin - mean) < 0.012) & (fld(use * 1.0, 12.0) > 0.05)
+            mvo += gu_ * ((mean - off_skin) * flat)[:, None]
+        rep["bare_lumps_levelled"] = int((flat > 0.5).sum())
+    HR = []
+    NP = []
+    for k, ((_, v, _), r) in enumerate(zip(MS, reg)):
+        x = np.zeros(len(v), bool)
+        x[r] = gone[off[k] : off[k + 1]]
+        HR.append(x)
+        y = v.copy()
+        y[r] += mvo[off[k] : off[k + 1]]
+        NP.append(y)
+    rep.update(
+        old_hair_removed=int(gone.sum()),
+        old_hair_pressed_under=int((np.abs(mvo).max(1) > 0).sum()),
+        pressed_mm_p95=round(float(np.percentile(np.linalg.norm(mvo[keep], axis=1), 95) * 1000), 1) if keep.any() else 0,
+    )
+    for k, ((q, _, _), y, r) in enumerate(zip(MS, NP, reg)):
+        q["attributes"]["POSITION"] = w_.accessor(y.astype("float32"), "VEC3", 34962, True)
+        t_ = flat[off[k] : off[k + 1], None]
+        if t_.max() > 0:
+            nn_ = accessor(d, b, q["attributes"]["NORMAL"]).astype("f8")
+            nn_[r] = unit(nn_[r] * (1 - t_) + gu_[off[k] : off[k + 1]] * t_)
+            q["attributes"]["NORMAL"] = w_.accessor(nn_.astype("float32"), "VEC3", 34962)
+    # old hair triangles that the move stretched into long shards go too (the hair body is behind them)
+    ed_ = lambda y, f: np.linalg.norm(y[f] - y[np.roll(f, 1, 1)], axis=2).max(1)
+    KF = []
+    nst = 0
+    under = (kf[jj] > 0.7) & (dd_ < 0.010)
+    for k, ((q, v, f), x, h_, y, r) in enumerate(zip(MS, HR, HV, NP, reg)):
+        l1 = ed_(y, f)
+        c_ = np.zeros(len(v), bool)
+        c_[r] = under[off[k] : off[k + 1]]
+        st_ = c_[f].all(1) & h_[f].any(1) & (l1 > 0.004) & (l1 > 2.5 * ed_(v, f))
+        k_ = ~x[f].all(1) & ~st_
+        nst += int((st_ & ~x[f].all(1)).sum())
+        KF.append(f[k_])
+        q["indices"] = w_.accessor(f[k_].astype("uint32").ravel(), "SCALAR", 34963)
+    rep["stretched_old_hair_removed"] = nst
+    tx = w_.png(Image.fromarray((AT * 255).round().clip(0, 255).astype("u1")))
+    mt = len(d["materials"])
+    d["materials"].append(
+        {
+            "name": "photo_hair",
+            "doubleSided": False,
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": tx}, "metallicFactor": 0, "roughnessFactor": 0.9},
+            "extensions": {"KHR_materials_specular": {"specularFactor": 0.25}},
+        }
+    )
+
+    # the hair follows the same bones as the surface it grows from: at the nape the skin moves with the neck, not with the head alone
+    ub = np.flatnonzero(BW.max(0) > 0)
+    dw_, jw_ = cKDTree(U[HU]).query(sv, k=12, workers=8)
+    dw_ = 1 / (dw_ + 0.002)
+    SW = (BW[HU][:, ub][jw_] * dw_[..., None]).sum(1) / dw_.sum(1)[:, None]
+    for _ in range(4):
+        SW = 0.5 * SW + 0.5 * (AD @ SW) / dg
+    top4 = np.argsort(-SW, 1)[:, :4]
+    SQ = np.take_along_axis(SW, top4, 1)
+    SQ /= SQ.sum(1, keepdims=True)
+    SJ = np.where(SQ > 0, ub[top4], 0)
+
+    def prim(v, n, uv, f, row):
+        J = SJ[row].astype("uint16")
+        Q = SQ[row].astype("float32")
+        return {
+            "attributes": {
+                "POSITION": w_.accessor(v.astype("float32"), "VEC3", 34962, True),
+                "NORMAL": w_.accessor(unit(n).astype("float32"), "VEC3", 34962),
+                "TEXCOORD_0": w_.accessor(uv.astype("float32"), "VEC2", 34962),
+                "JOINTS_0": w_.accessor(J, "VEC4", 34962),
+                "WEIGHTS_0": w_.accessor(Q, "VEC4", 34962),
+            },
+            "indices": w_.accessor(f.astype("uint32").ravel(), "SCALAR", 34963),
+            "material": mt,
+        }
+
+    bf = np.arange(nq)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3])
+    PR = [prim(sv[sq].reshape(-1, 3), sN[sq].reshape(-1, 3), qu.reshape(-1, 2), bf.reshape(-1, 3), sq.ravel())]
+    # --- small holes that the generator left in the skin of the head are closed with flat pieces in the colour of their edge
+    VC = np.concatenate([y for y in NP])
+    of_ = np.cumsum([0] + [len(y) for y in NP])
+    FC = np.concatenate([f + o for (_, _, f), o in zip(MS, of_)])
+    _, wi = np.unique(np.round(np.concatenate([v for _, v, _ in MS]), 6), axis=0, return_inverse=True)
+    wi = wi.ravel()
+    e_ = np.concatenate([FC[:, [0, 1]], FC[:, [1, 2]], FC[:, [2, 0]]])
+    we = wi[e_]
+    ok_ = we[:, 0] != we[:, 1]
+    e_, we = e_[ok_], we[ok_]
+    nw = int(wi.max()) + 1
+    ke = we[:, 0].astype("i8") * nw + we[:, 1]
+    kr_ = we[:, 1].astype("i8") * nw + we[:, 0]
+    op = ~np.isin(ke, kr_)
+    nx = {}
+    for (a, b_), (c0, c1) in zip(we[op], e_[op]):
+        nx.setdefault(int(b_), []).append((int(a), int(c1)))
+    hair_ = np.concatenate([x for x in HV])
+    seen = set()
+    LP = []
+    chin_ = gv[z["chin_region"]][:, 1].min() - 0.03
+    for s0 in list(nx):
+        if s0 in seen or len(nx[s0]) != 1:
+            continue
+        c_ = s0
+        L = []
+        while c_ in nx and len(nx[c_]) == 1 and len(L) < 40:
+            L.append(nx[c_][0][1])
+            seen.add(c_)
+            c_ = nx[c_][0][0]
+            if c_ == s0:
+                break
+        if c_ != s0 or len(L) < 3:
+            continue
+        X = VC[L]
+        if np.linalg.norm(X - np.roll(X, 1, 0), axis=1).sum() < 0.035 and X[:, 1].min() > chin_ and hair_[L].mean() < 0.3:
+            LP.append(L)
+    rep["small_skin_holes_closed"] = len(LP)
+    ln_ = KF[0][cKDTree(U[EAR]).query(NP[0][KF[0]].mean(1), workers=8)[0] < 0.012] if EAR.any() else KF[0][:0]
+    rep["ear_lining_triangles"] = len(ln_)
+    if LP or len(ln_):
+        cat = lambda k: np.concatenate([accessor(d, b, q["attributes"][k]).astype("f8") for q, _, _ in MS])
+        uvc, nc = cat("TEXCOORD_0"), cat("NORMAL")
+        ks_ = [k for k in MS[0][0]["attributes"] if k[:6] in ("JOINTS", "WEIGHT")]
+        at = {k: [] for k in ks_}
+        pp, nn_, uu = [], [], []
+        sk_c = {k: np.concatenate([accessor(d, b, q["attributes"][k]) for q, _, _ in MS]) for k in ks_}
+        for L in LP:
+            L = np.array(L)
+            M_ = np.roll(L, -1)
+            ce = VC[L].mean(0)
+            n0 = unit(nc[L].mean(0))
+            for a, b_ in zip(L, M_):
+                tr = np.array([VC[a], VC[b_], ce])
+                if np.cross(tr[1] - tr[0], tr[2] - tr[0]) @ n0 < 0:
+                    tr = tr[[1, 0, 2]]
+                    a, b_ = b_, a
+                pp.append(tr)
+                nn_.append([nc[a], nc[b_], n0])
+                uu.append([uvc[a]] * 3)
+                for k in ks_:
+                    at[k].append(sk_c[k][[a, b_, a]])
+        if len(ln_):  # the ear is a thin shell: a lining 0.3 mm behind it, so that it is not see-through from behind
+            y = NP[0]
+            fn_ = np.cross(y[ln_[:, 1]] - y[ln_[:, 0]], y[ln_[:, 2]] - y[ln_[:, 0]])
+            gn_ = np.stack([np.bincount(ln_.ravel(), weights=np.repeat(fn_[:, i], 3), minlength=len(y)) for i in range(3)], 1)
+            gn_ = unit(gn_)
+            r_ = ln_[:, ::-1].ravel()
+            pp.extend((y[r_] - 0.0003 * gn_[r_]).reshape(-1, 3, 3))
+            nn_.extend((-gn_[r_]).reshape(-1, 3, 3))
+            uu.extend(uvc[r_].reshape(-1, 3, 2))
+            for k in ks_:
+                at[k].append(sk_c[k][r_])
+        pp = np.concatenate(pp)
+        A_ = {
+            "POSITION": w_.accessor(pp.astype("float32"), "VEC3", 34962, True),
+            "NORMAL": w_.accessor(unit(np.concatenate(nn_)).astype("float32"), "VEC3", 34962),
+            "TEXCOORD_0": w_.accessor(np.concatenate(uu).astype("float32"), "VEC2", 34962),
+        }
+        for k in ks_:
+            x = np.concatenate(at[k])
+            A_[k] = w_.accessor(x.astype("uint16") if k[0] == "J" else x.astype("float32"), "VEC4", 34962)
+        PR.append({"attributes": A_, "indices": w_.accessor(np.arange(len(pp)).astype("uint32"), "SCALAR", 34963), "material": MS[0][0]["material"]})
+    PR.append(prim(SV, SNn, SU, SF, np.tile(np.repeat(sq[qi, bb.argmax(1)], M * 2), 2)))
+    en = next(i for i, x in enumerate(d["nodes"]) if x.get("mesh") == len(d["meshes"]) - 1)
+    d["meshes"].append({"name": "photo_hair", "primitives": PR})
+    d["nodes"].append({"name": "photo_hair", "mesh": len(d["meshes"]) - 1, "skin": d["nodes"][en]["skin"]})
+    for sc in d["scenes"]:
+        if en in sc["nodes"]:
+            sc["nodes"].append(len(d["nodes"]) - 1)
+    par = [x for x in d["nodes"] if en in x.get("children", [])]
+    if par:
+        par[0]["children"].append(len(d["nodes"]) - 1)
+    d["extensionsUsed"] = sorted(set(d.get("extensionsUsed", [])) | {"KHR_materials_specular"})
+    w_.save(out)
+    return rep

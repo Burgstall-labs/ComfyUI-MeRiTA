@@ -21,6 +21,9 @@ code from the projects below; it calls them when they are installed.
   ComfyUI-SAM3D-BodyMod (Apache-2.0) https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod
   SAM 3D Body (SAM License)         https://huggingface.co/facebook/sam-3d-body-dinov3
   MediaPipe (Apache-2.0)            https://github.com/google-ai-edge/mediapipe
+  GNM (Apache-2.0)                  https://github.com/google/GNM
+  Qwen-Image-2.1 (Qwen Research)    https://huggingface.co/Qwen/Qwen-Image-2.1
+  SAM 3.1 (SAM License)             https://huggingface.co/facebook/sam3.1
 
 Powered by Hi3D 1.0 - http://hi3d.ai/
 
