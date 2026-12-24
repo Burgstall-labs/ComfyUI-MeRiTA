@@ -1,9 +1,15 @@
 """Puts the photographed ear on the ear of the generated head. The two are not in exactly the same place, so the photograph is stretched from one outline to the other."""
 
+import cv2
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
 NEAR, FAR = 10.0, 18.0  # mm outside the outline: up to NEAR the skin takes the photograph fully, at FAR not any more
+SHADE = 0.85  # what lies behind an opening gets less light
+NARROW, DEEP = 5.0, 1.5  # mm: pits up to this width and deeper than this are closed
+LARGE = 30.0  # mm2: from here on it is the ear canal, which stays open
 LIGHT = np.array([0.3, 0.59, 0.11])
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
@@ -40,20 +46,27 @@ def gain(photo, old, weight):
 def settle(points, photo, skin, cheek=None):
     """The photograph is lit differently from the finished skin of face and neck. points: finished skin around the ear, photo, skin: its colour there and here
     cheek: the same two colours all over this side of the face. The hue comes from there: right beside the ear a generated beard or hair can wash out the skin
+    Outside its outline (mm) the ear, which is redder, gives way to the very colours of the skin around it, so that the end of the photograph does not show
     -> function that gives the factor for every place; it changes slowly from one side of the ear to the other"""
     if len(points) < 100:
-        return lambda p: np.ones((len(p), 3))
+        return lambda p, outside=0.0: np.ones((len(p), 3))
     change = lambda photo, skin: np.log((skin + 0.02) / (photo + 0.02))
-    ratio, tree = change(photo, skin), cKDTree(points)
+    here, tree = change(photo, skin), cKDTree(points)
+    ratio, clean = here, np.ones(len(points))
     if cheek is not None and len(cheek[0]) >= 100:
         hue = np.median(change(*cheek) - change(cheek[0] @ LIGHT, cheek[1] @ LIGHT)[:, None], 0)
         # the brightness of what comes out is that of the skin here
+        chroma = lambda x: np.log(x + 0.02) - np.log(x + 0.02).mean(1, keepdims=True)
+        clean = 1 - sm((np.linalg.norm(chroma(skin) - np.median(chroma(cheek[1]), 0), axis=1) - 0.12) / 0.12)
         ratio = hue + np.log((skin @ LIGHT + 0.02) / ((photo * np.exp(hue)) @ LIGHT + 0.02))[:, None]
 
-    def tone(p):
+    def tone(p, outside=0.0):
         d, j = tree.query(p, k=min(150, len(points)), workers=8)
         w = 1 / (d + 0.004) ** 2
-        return np.exp(np.clip((ratio[j] * w[..., None]).sum(1) / w.sum(1)[:, None], -0.5, 0.35))
+        skin_ = w * clean[j]
+        around = (sm(np.broadcast_to(outside, len(p)) / NEAR) * sm(skin_.sum(1) / w.sum(1) / 0.3))[:, None]
+        mean = lambda x, w: (x[j] * w[..., None]).sum(1) / np.maximum(w.sum(1), 1e-9)[:, None]
+        return np.exp(np.clip(mean(ratio, w) * (1 - around) + mean(here, skin_) * around, -0.5, 0.35))
 
     return tone
 
@@ -67,9 +80,82 @@ def beside(points, old, seen, colour):
     return near * np.clip(light, 0.5, 1.05)[:, None]
 
 
+def unseen(points, old, outside, ear, skin):
+    """The colours of what the camera does not see: on the ear those of the ear, beside it those of the finished skin there. ear, skin: (points, colours);
+    outside: mm outside the outline of the ear"""
+    colour = beside(points, old, *ear)
+    if len(skin[0]) < 100:
+        return colour
+    share_ = sm(outside / NEAR)[:, None]
+    return colour * (1 - share_) + beside(points, old, *skin) * share_
+
+
+def join(face, outside):
+    """How much of the paint a place takes next to the new face, whose colours the skin there already continues. face: mm to it; outside: mm outside the outline of the ear"""
+    return np.maximum(sm((face - 2.0) / 7.0), 1 - sm(outside / 4.0))
+
+
 def clear_of_hair(mm):
     """How far a place in the photograph can be trusted to show the ear. mm: to the nearest hair in it"""
     return sm((mm - 0.3) / 1.0)
+
+
+def floor(height, outside, px, mm):
+    """Closes small openings and deep narrow pits of the generated ear, which would show the inside of the head or a black hole, with a skin that carries on the height of their edge.
+    height: picture of the ear seen from the side, bigger is closer, -9 where there is nothing; outside: mm outside its outline; px: pixels per mm; mm: per unit of height
+    -> (N, 2) pixels, (N,) heights, (M, 4) corners"""
+    height = height.astype("f8")
+    size = 2 * int(round(NARROW / 2 * px)) + 1
+    level = cv2.morphologyEx(height.astype("f4"), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    inside = outside < -1.5
+    open_ = inside & ((height < -8) | (height < level - DEEP / mm))
+    _, piece, about, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(open_.astype("u1"), cv2.MORPH_OPEN, np.ones((2, 2), "u1")))
+    small = about[:, cv2.CC_STAT_AREA] < LARGE * px**2
+    small[0] = False
+    open_ = small[piece]
+    step = max(int(round(0.5 * px)), 1)
+    around = np.ones((2 * step + 1,) * 2, "u1")
+    if not open_.any():
+        return np.zeros((0, 2)), np.zeros(0), np.zeros((0, 4), int)
+    skin = cv2.erode(np.where((height > -8) & ~open_, height, 9.0).astype("f4"), around)  # the rim goes under the skin around the opening
+    level = np.where(open_, across(height, open_) - 0.2 / mm, np.where(skin < 8, skin - 0.4 / mm, -9))
+    wide = (cv2.dilate(cv2.dilate(open_.astype("u1"), around), around) > 0) & (level > -8)
+    rows, columns = np.arange(0, height.shape[0], step), np.arange(0, height.shape[1], step)
+    corner = wide[np.ix_(rows, columns)]
+    cell = np.argwhere(corner[:-1, :-1] & corner[1:, :-1] & corner[1:, 1:] & corner[:-1, 1:])
+    quads = np.stack([(cell[:, 0] + a) * len(columns) + cell[:, 1] + b for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))], 1)
+    used, quads = np.unique(quads, return_inverse=True)
+    y, x = rows[used // len(columns)], columns[used % len(columns)]
+    return np.stack((x, y), 1).astype("f8"), level[y, x], quads.reshape(-1, 4)
+
+
+def across(height, open_):
+    """The height of the surface around, carried smoothly across the open places"""
+    number = np.full(open_.shape, -1)
+    number[open_] = np.arange(open_.sum())
+    y, x = np.nonzero(open_)
+    n = len(y)
+    degree, right, rows, columns = np.zeros(n), np.zeros(n), [], []
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        v, u = np.clip(y + dy, 0, open_.shape[0] - 1), np.clip(x + dx, 0, open_.shape[1] - 1)
+        k = number[v, u]
+        skin = (k < 0) & (height[v, u] > -8)
+        degree += skin | (k >= 0)
+        right += np.where(skin, height[v, u], 0)
+        rows.append(np.flatnonzero(k >= 0))
+        columns.append(k[k >= 0])
+    rows, columns = np.concatenate(rows), np.concatenate(columns)
+    matrix = coo_matrix((np.r_[degree + 1e-9, -np.ones(len(rows))], (np.r_[np.arange(n), rows], np.r_[np.arange(n), columns])), shape=(n, n)).tocsc()
+    out = height.copy()
+    out[open_] = spsolve(matrix, right)
+    return out
+
+
+def behind(photo, outside, hair, dark):
+    """What is seen through an opening of the generated ear: the photograph of that place, a little in the shade. The ear canal is dark in it as well.
+    outside, hair: mm to the outline of the ear and to the nearest hair; dark: for places that the photograph does not show"""
+    share = (sm(-outside / 2.0) * clear_of_hair(hair))[:, None]
+    return photo * SHADE * share + dark * (1 - share)
 
 
 def known(outside, ear):

@@ -1,0 +1,228 @@
+"""Long hair: how far down it reaches on the character sheet, and the cameras of the larger pictures that hold all of it."""
+
+import cv2
+import numpy as np
+from scipy.ndimage import distance_transform_edt, label
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+from .neck import code, distance
+from .under_hair import border
+
+LONG_HAIR, LONGEST_HAIR = 0.165, 0.45  # shares of the height: hair that reaches further down is not whole in the picture of the head, and how far it is followed
+smooth = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+
+
+def standing_figure(view):
+    """(mask, first row, height, background colour) of a standing figure on a plain background"""
+    a = view.astype(float)
+    background = np.median(a[:8].reshape(-1, 3), axis=0)
+    figure = np.abs(a - background).sum(2) > 60
+    rows = np.flatnonzero(figure.mean(1) > 0.004)
+    if len(rows) < 50:
+        raise ValueError("No standing figure on a plain background was found in a view of the character sheet.")
+    return figure, rows[0], rows[-1] - rows[0], background
+
+
+def hair_end(view):
+    """How far down from the top of the head the surface goes on in the colour of the hair, as a share of the height of the figure"""
+    figure, top, height, _ = standing_figure(view)
+    c = view.astype(float) / 255
+    colour = np.stack((c.sum(2) * 0.2, (c[..., 0] - c[..., 1]) * 1.6, (c[..., 1] - c[..., 2]) * 1.6), -1)
+    crown = figure.copy()
+    crown[top + int(0.04 * height) :] = False
+    crown = cv2.erode(crown.astype("u1"), np.ones((3, 3))) > 0
+    if crown.sum() < 50:
+        return 0.0
+    known = colour[crown]
+    known = known[np.random.default_rng(0).permutation(len(known))[:3000]]
+    tree = cKDTree(known)
+    limit = np.percentile(tree.query(known, k=13)[0][:, -1], 95) * 1.5 + 0.02
+    upper = figure.copy()
+    upper[top + int(0.6 * height) :] = False
+    alike = np.zeros(figure.shape, "u1")
+    alike[upper] = tree.query(colour[upper], k=12)[0][:, -1] < limit
+    k = max(int(height * 0.006), 1)
+    _, part = cv2.connectedComponents(cv2.morphologyEx(alike, cv2.MORPH_OPEN, np.ones((k, k))))
+    count = np.bincount(part[crown & (part > 0)], minlength=1)
+    if not count.any():
+        return 0.0
+    rows = np.flatnonzero((part == count.argmax()).sum(1) > 0.02 * height)
+    return float((rows[-1] - top) / height) if len(rows) else 0.0
+
+
+def long_hair(views):
+    """How far down the hair reaches (share of the height) when the pictures of the head do not hold it, else None.
+    The view from behind decides: there the nape keeps short hair apart from a garment of the same colour."""
+    end = {name: hair_end(view) for name, view in views.items()}
+    sides = min(end["right"], end["left"])
+    if end["back"] < LONG_HAIR or sides < LONG_HAIR:
+        return None
+    return min(max(end["back"], sides, end["front"] if end["front"] < end["back"] + 0.1 else 0), LONGEST_HAIR)
+
+
+def to_larger(crop, larger, size=1024):
+    """(scale, shift x, shift y): where a pixel of the picture of the head lies in the larger picture that is cut from the same view. crop, larger: (x, y, side)"""
+    scale = crop[2] / larger[2]
+    return np.array([scale, *((np.array(crop[:2], float) - larger[:2]) * size / larger[2])])
+
+
+def settle(small, larger, guess, without=None):
+    """The two pictures were restored apart from each other: a few pixels between them are measured on what both show, but for the places `without`.
+    Returns (scale, shift x, shift y)"""
+    size = larger.shape[0]
+    grey = lambda x: cv2.GaussianBlur(cv2.cvtColor(x, cv2.COLOR_RGB2GRAY).astype("f4") / 255, (0, 0), 2)
+    place = lambda s: np.array([[s[0], 0, s[1]], [0, s[0], s[2]]], "f4")
+    shown = cv2.warpAffine(cv2.GaussianBlur(small, (0, 0), 0.5 / guess[0]), place(guess), (size, size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    there = cv2.warpAffine(np.full(small.shape[:2], 255, "u1"), place(guess), (size, size), flags=cv2.INTER_NEAREST)
+    there = cv2.erode(there, np.ones((9, 9)))
+    if without is not None:
+        there[without] = 0
+    try:
+        # w: place in the larger picture -> place in the shown one
+        w = cv2.findTransformECC(grey(larger), grey(shown), np.eye(2, 3, dtype="f4"), cv2.MOTION_AFFINE, (3, 100, 1e-5), there, 5)[1].astype(float)
+    except cv2.error:
+        return guess
+    back = np.linalg.inv(np.r_[w, [[0, 0, 1]]])
+    s = np.sqrt(np.linalg.det(back[:2, :2]))
+    centre = np.array([guess[0] * size / 2 + guess[1], guess[0] * size / 2 + guess[2]])
+    moved = back[:2, :2] @ centre + back[:2, 2]
+    if abs(s - 1) > 0.05 or np.abs(moved - centre).max() > 0.04 * size:
+        return guess
+    return np.array([guess[0] * s, *(moved - guess[0] * s * size / 2)])
+
+
+def larger_cameras(cameras, names, small, larger, crops):
+    """Cameras (rotation 3, log scale, middle x, y) of the pictures of the head -> those of the larger pictures"""
+    out = np.array(cameras, "f8")
+    for k, name in enumerate(names):
+        scale, x, y = settle(small[name], larger[name], to_larger(crops[name], crops["hair"][name]))
+        out[k, 3] += np.log(scale)
+        out[k, 4:6] = out[k, 4:6] * scale + [x, y]
+    return out
+
+
+def like_hair(hair, cloth, skin):
+    """How much points look like hair, from the distances of their colours to those of the hair, the garment and the skin; and how much paint of the hair they would carry
+    if they were garment"""
+    other = np.minimum(cloth, skin)
+    return smooth((other / np.maximum(hair + other, 1e-6) - 0.42) / 0.2), smooth((cloth / np.maximum(hair + cloth, 1e-6) - 0.3) / 0.12)
+
+
+def below_the_chin(points, shown, seen, colour, field, chin, hair):
+    """Which points are hair. Above the chin that is known (hair); below it long hair lies on the shoulders, seen from no side, and the generated one ends elsewhere than
+    the photographed one: there what the portraits show (shown, by how well they see it) and what has the colour of hair (colour, 0 to 1) count together, evened out over 8 mm.
+    Only what hangs together with the hair further up counts: a shadow on the sleeve can have its colour too"""
+    p = field(np.maximum(shown * np.clip(seen / 0.4, 0, 1), colour), 8.0)
+    hair = np.where(points[:, 1] < chin, p > 0.5, hair)
+    if hair.any():
+        cell = np.round((points - points.min(0)) / 0.004).astype(int) + 1
+        grid = np.zeros(cell.max(0) + 2, bool)
+        grid[tuple(cell[hair].T)] = True
+        part = label(grid, np.ones((3, 3, 3)))[0][tuple(cell.T)]
+        above = np.bincount(part[hair & (points[:, 1] > chin)], minlength=part.max() + 1) > 0
+        hair = hair & above[part]
+    return hair
+
+
+ENDS = 0.055  # m: how far beyond the hair the garment still carries painted hair
+ARMS = [*range(39, 74), *range(75, 110)]  # joints of the skeleton from the shoulder to the fingers
+STRANDS = 0.015  # m: how far beyond the hair body single strands may lie on the garment
+
+
+def deep_inside(mask, scale, deep=12.0, least=3.0):
+    """The part of the hair in a picture (scale: pixels per mm) that lies `deep` mm from its edge, where the background shines through; less where it is thin"""
+    far = distance_transform_edt(mask) / scale
+    return far > max(min(deep, 0.6 * far.max()), least)
+
+
+def solid(distance):
+    """How far a picture shows the colour of hair so many mm from the background, and not the white that shines through the loose strands at the outline"""
+    return smooth((distance - 6) / 12)
+
+
+def shows(hair, cloth, other):
+    """hair, cloth, other: samples of what they look like in the pictures. Returns a function: colours -> (how sure they are hair or cloth and not skin or background,
+    how much of them is cloth)"""
+
+    def judge(colour):
+        x = code(colour)
+        h, c, o = (distance(code(s), x) for s in (hair, cloth, other))
+        return smooth((o / np.maximum(o + np.minimum(h, c), 1e-6) - 0.45) / 0.15), smooth((h / np.maximum(h + c, 1e-6) - 0.25) / 0.5)
+
+    return judge
+
+
+def ends(points, hair, garment, stain, old, shown, seen):
+    """The generated paint of hair and garment runs together around the ends of long hair; there the pictures show it. hair, garment: which points are which;
+    stain: how much paint of the hair a point carries; old, shown: their colours now and in the pictures, seen: how well the pictures show them.
+    Returns how much of the picture each point takes and the step from its garment to the one of the character: where the paint is clean again that stays as it is"""
+    distance = np.full(len(points), np.inf)
+    distance[garment] = cKDTree(points[hair]).query(points[garment], distance_upper_bound=2.5 * ENDS, workers=8)[0]
+    found = np.isfinite(distance)
+    amount = np.maximum(np.where(found, 1 - smooth((distance - 0.7 * ENDS) / (0.3 * ENDS)), 0) * smooth(seen / 0.4), stain * found) * garment * ~hair
+    clean = garment & ~hair & (distance > ENDS) & found & (seen > 0.5) & (stain < 0.1)
+    offset = np.median(old[clean] - shown[clean], 0).clip(-0.2, 0.2) if clean.sum() > 200 else np.zeros(3)
+    return amount, offset
+
+
+def gaps(cloth, white, colours):
+    """0 to 1: how much a colour is the white that the generator left where it painted nothing, and not one of the garment. cloth, white: samples of both"""
+    x = code(colours)
+    c, w = distance(code(cloth), x), distance(code(white), x)
+    return smooth((c / np.maximum(c + w, 1e-6) - 0.6) / 0.2)
+
+
+def unseen(points, hair, hair_colours, clean, colours, arm):
+    """What to paint where no picture shows the garment beside long hair: near the hair its ends, further away the garment next to it. hair, hair_colours: points of
+    the hair with their colours in the pictures; clean: which points carry good paint of the garment, colours: of all points; arm: how much they belong to an arm, which
+    hangs in the pictures but not on the model, so that hair on that sleeve does not belong on this one.
+    Returns how much each point belongs to the ends of the hair, and the colour"""
+    d, j = cKDTree(hair).query(points, k=16, workers=8)
+    near = (1 - smooth((d[:, 0] - STRANDS) / (0.7 * STRANDS))) * (1 - smooth((arm - 0.2) / 0.4))
+    e, i = cKDTree(points[clean]).query(points, k=32, workers=8)
+    mean = lambda c, far: (c / (far + 0.002)[..., None]).sum(1) / (1 / (far + 0.002)).sum(1, keepdims=True)
+    return near, mean(hair_colours[j], d) * near[:, None] + mean(colours[clean][i], e) * (1 - near)[:, None]
+
+
+def small_holes(quads, points, keep, size=0.07):
+    """Which of the faces that are taken away (~keep) form a hole of less than `size` in the middle of the rest"""
+    gone = np.flatnonzero(~keep)
+    if not len(gone):
+        return np.zeros(len(quads), bool)
+    q = quads[gone]
+    part = connected_components(coo_matrix((np.ones(3 * len(q)), (q[:, [0, 0, 0]].ravel(), q[:, 1:].ravel())), shape=(len(points),) * 2), directed=False)[1][q[:, 0]]
+    low, high = np.full((part.max() + 1, 3), np.inf), np.full((part.max() + 1, 3), -np.inf)
+    for k in range(4):
+        np.minimum.at(low, part, points[q[:, k]])
+        np.maximum.at(high, part, points[q[:, k]])
+    small = (high - low).max(1) < size
+    small[part[border(quads, len(points))[q].any(1)]] = False  # the end of the surface is no hole
+    out = np.zeros(len(quads), bool)
+    out[gone[small[part]]] = True
+    return out
+
+
+def calm_edge(points, quads, where, rounds=30, reach=10):
+    """The faces of the sheet of hair are taken away one by one, which leaves an edge like a saw. Only `where`: it becomes a smooth line, and what lies next to it follows"""
+    e = np.sort(np.concatenate([quads[:, [k, (k + 1) % 4]] for k in range(4)]), 1)
+    e, used = np.unique(e, axis=0, return_counts=True)
+
+    def beside(e):
+        a = coo_matrix((np.ones(2 * len(e)), (e.ravel(), e[:, ::-1].ravel())), shape=(len(points),) * 2).tocsr()
+        return a, np.maximum(np.asarray(a.sum(1)), 1)
+
+    (line, count), (sheet, many) = beside(e[used == 1]), beside(e)
+    edge = np.zeros(len(points), bool)
+    edge[e[used == 1]] = True
+    moved = edge & where
+    out = points.copy()
+    for _ in range(rounds):
+        out[moved] = 0.5 * out[moved] + 0.5 * (line[moved] @ out) / count[moved]
+    step = out - points
+    step *= np.minimum(1, 0.01 / np.maximum(np.linalg.norm(step, axis=1, keepdims=True), 1e-9))
+    rest = where & ~edge
+    for _ in range(reach):
+        step[rest] = 0.9 * (sheet[rest] @ step) / many[rest]
+    return points + step

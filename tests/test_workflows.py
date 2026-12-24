@@ -99,5 +99,19 @@ def test_head_continues_from_the_unchanged_animate_workflow():
 
 def test_head_uses_the_accepted_portrait_seeds():
     head = api("04_MeRiTA_Animate_Head")
-    assert sorted((n["seed"], n["steps"], n["cfg"], n["sampler_name"], n["scheduler"]) for n in nodes_of(head, "KSampler")) == [(1, 25, 1, "euler", "simple")] * 2 + [(2, 25, 1, "euler", "simple")]
+    assert sorted((n["seed"], n["steps"], n["cfg"], n["sampler_name"], n["scheduler"]) for n in nodes_of(head, "KSampler")) == [(1, 25, 1, "euler", "simple")] * 2 + [(2, 25, 1, "euler", "simple")] * 2
     assert {(n["threshold"], n["refine_iterations"]) for n in nodes_of(head, "SAM3_Detect")} == {(0.4, 2)}
+
+
+def test_everything_after_the_portraits_works_without_glasses():
+    head = api("04_MeRiTA_Animate_Head")
+    clean = next(k for k, n in head.items() if n["class_type"] == "MeRiTA_TakeOffGlasses")
+    bare = head[head[clean]["inputs"]["bare_portraits"][0]]["inputs"]["samples"][0]
+    portraits = head[clean]["inputs"]["portraits"]
+    readers = {k for k, n in head.items() if portraits in n["inputs"].values()}
+    ask = head[bare]["inputs"]["positive"][0]
+    find = head[clean]["inputs"]["glasses_masks"][0]
+    assert readers == {clean, ask, find} and "without glasses" in head[ask]["inputs"]["prompt"]
+    assert head[head[find]["inputs"]["conditioning"][0]]["inputs"]["text"] == "glasses"
+    fit = nodes_of(head, "MeRiTA_FitHead")[0]
+    assert fit["portraits"] == [clean, 0] and fit["glasses"] == [clean, 1] and fit["head_crops"] == nodes_of(head, "MeRiTA_PhotoHair")[0]["head_crops"]

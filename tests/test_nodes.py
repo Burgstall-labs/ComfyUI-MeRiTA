@@ -6,10 +6,46 @@ import sys
 import numpy as np
 import pytest
 import torch
+import trimesh
+
+
+def as_mesh(shape):
+    from comfy_api.latest import Types
+    return Types.MESH(vertices=torch.from_numpy(np.array(shape.vertices, "f4"))[None], faces=torch.from_numpy(np.array(shape.faces, "i8"))[None])
+
+
+def test_a_refinement_with_a_hole_is_made_again(merita):
+    """The thin wall of the clothes is sometimes torn open, another seed closes it"""
+    whole = trimesh.creation.box((0.5, 1.8, 0.3)).subdivide_to_size(0.04)
+    centre = whole.triangles_center
+    torn = whole.copy()
+    torn.update_faces(~((centre[:, 2] < -0.149) & (np.linalg.norm(centre[:, :2] - [0, 0.3], axis=1) < 0.08)))
+    tried = []
+
+    class Handle:
+        def __init__(self, bad):
+            self.bad = bad
+
+        def _load(self, progress, device):
+            return None
+
+        def refine(self, image, mesh, resolution, steps, seed):
+            tried.append(seed)
+            made = (torn if seed in self.bad else whole).copy()
+            made.apply_transform(np.diag([0.5, 0.5, 0.5, 1]))  # it comes back in a scale of its own
+            return made, {"status": "succeeded"}
+
+    run = lambda bad: merita.generate_nodes.MeRiTA_Hi3DDirectRefine.execute(Handle(bad), torch.ones(1, 4, 4, 3), torch.zeros(1, 4, 4), as_mesh(whole), "1536", 25, 7).result
+    refined, report = run([7])
+    assert tried == [7, 8] and refined.faces.shape[1] == len(whole.faces)
+    assert json.loads(report)["seed"] == 8 and json.loads(report)["holes"][1] == 0 < json.loads(report)["holes"][0]
+    tried.clear()
+    assert json.loads(run([])[1])["holes"] == [0] and tried == [7]
+    tried.clear()
+    assert run([7, 8, 9])[0].faces.shape[1] == len(torn.faces) and tried == [7, 8, 9]
 
 
 def test_hi3d_direct_pass_uses_the_unmodified_handle(merita, monkeypatch):
-    from comfy_api.latest import Types
     calls = {}
 
     class Pipeline:
@@ -19,7 +55,7 @@ def test_hi3d_direct_pass_uses_the_unmodified_handle(merita, monkeypatch):
 
         def refine_voxels(self, image, coords, structure, resolution, num_inference_steps, seed):
             calls["refine"] = (image.mode, image.getpixel((0, 0)), coords, structure, resolution, num_inference_steps, seed)
-            return SimpleNamespace(mesh=SimpleNamespace(vertices=np.zeros((3, 3)), faces=np.array([[0, 1, 2]])))
+            return SimpleNamespace(mesh=trimesh.creation.box((1, 2, 0.5)))
 
         def __call__(self, *_, **__):
             raise AssertionError("the 512/1024/1536 ladder must not run")
@@ -40,7 +76,7 @@ def test_hi3d_direct_pass_uses_the_unmodified_handle(merita, monkeypatch):
                              "sparc3d.sparcubes.postprocess": {"validate_mesh": lambda mesh: mesh}}.items():
         monkeypatch.setitem(sys.modules, name, SimpleNamespace(**attributes))
     handle = Handle()
-    mesh = Types.MESH(vertices=torch.rand(1, 3, 3), faces=torch.tensor([[[0, 1, 2]]]))
+    mesh = as_mesh(trimesh.creation.box((1, 2, 0.5)))
     background = torch.ones(1, 4, 4)
     _, report = merita.generate_nodes.MeRiTA_Hi3DDirectRefine.execute(handle, torch.ones(1, 4, 4, 3), background, mesh, "1536", 25, 0).result
     assert calls == {"voxelize": (192, 3), "refine": ("RGBA", (255, 255, 255, 0), "coords", 192, 1536, 25, 0)}

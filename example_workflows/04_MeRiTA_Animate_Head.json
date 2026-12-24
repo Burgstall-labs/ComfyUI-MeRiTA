@@ -1,8 +1,8 @@
 {
- "id": "ea241a1c-c5d2-4967-a170-1dfa50b50dad",
+ "id": "ef9c6aee-501f-42d4-b7f4-1c3d798ee33d",
  "revision": 0,
- "last_node_id": 44,
- "last_link_id": 91,
+ "last_node_id": 50,
+ "last_link_id": 109,
  "nodes": [
   {
    "id": 1,
@@ -222,7 +222,7 @@
      "slot_index": null,
      "links": [
       5,
-      78
+      96
      ]
     },
     {
@@ -259,7 +259,7 @@
       19,
       21,
       26,
-      79
+      97
      ]
     },
     {
@@ -678,7 +678,7 @@
     166
    ],
    "flags": {},
-   "order": 16,
+   "order": 17,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -841,7 +841,7 @@
     194
    ],
    "flags": {},
-   "order": 19,
+   "order": 20,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -1027,7 +1027,7 @@
     130
    ],
    "flags": {},
-   "order": 22,
+   "order": 23,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -1164,7 +1164,7 @@
     78
    ],
    "flags": {},
-   "order": 25,
+   "order": 26,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -1275,7 +1275,7 @@
     86
    ],
    "flags": {},
-   "order": 17,
+   "order": 18,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -1394,7 +1394,7 @@
     142
    ],
    "flags": {},
-   "order": 28,
+   "order": 29,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -1936,7 +1936,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      75
+      91
      ]
     },
     {
@@ -2200,7 +2200,7 @@
     86
    ],
    "flags": {},
-   "order": 18,
+   "order": 19,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -2299,7 +2299,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      54
+      66
      ]
     },
     {
@@ -2317,7 +2317,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      85
+      93,
+      103
      ]
     }
    ],
@@ -2494,7 +2495,8 @@
      "links": [
       37,
       46,
-      55
+      58,
+      67
      ]
     }
    ],
@@ -2515,8 +2517,8 @@
    "id": 20,
    "type": "CLIPLoader",
    "pos": [
-    2560,
-    60
+    2180,
+    636
    ],
    "size": [
     340,
@@ -2597,7 +2599,8 @@
      "links": [
       34,
       43,
-      52
+      55,
+      64
      ]
     }
    ],
@@ -2621,7 +2624,7 @@
    "type": "VAELoader",
    "pos": [
     2560,
-    226
+    60
    ],
    "size": [
     340,
@@ -2670,8 +2673,10 @@
       42,
       44,
       51,
-      53,
-      60
+      56,
+      63,
+      65,
+      72
      ]
     }
    ],
@@ -2691,7 +2696,7 @@
    "type": "EmptyLatentImage",
    "pos": [
     2560,
-    344
+    178
    ],
    "size": [
     340,
@@ -2771,7 +2776,7 @@
      "slot_index": null,
      "links": [
       40,
-      58
+      70
      ]
     }
    ],
@@ -2795,14 +2800,14 @@
    "type": "TextEncodeQwenImage21",
    "pos": [
     2560,
-    510
+    344
    ],
    "size": [
     340,
     226
    ],
    "flags": {},
-   "order": 20,
+   "order": 21,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -2991,15 +2996,15 @@
    "id": 24,
    "type": "KSampler",
    "pos": [
-    2940,
-    60
+    2560,
+    630
    ],
    "size": [
     340,
     262
    ],
    "flags": {},
-   "order": 23,
+   "order": 24,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -3213,15 +3218,15 @@
    "id": 25,
    "type": "VAEDecode",
    "pos": [
-    2940,
-    382
+    2560,
+    952
    ],
    "size": [
     340,
     46
    ],
    "flags": {},
-   "order": 26,
+   "order": 27,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -3273,9 +3278,8 @@
      "slot_index": null,
      "links": [
       45,
-      64,
-      67,
-      76
+      52,
+      77
      ]
     }
    ],
@@ -3289,14 +3293,14 @@
    "type": "TextEncodeQwenImage21",
    "pos": [
     2940,
-    488
+    60
    ],
    "size": [
     340,
     226
    ],
    "flags": {},
-   "order": 29,
+   "order": 30,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -3468,17 +3472,17 @@
      ]
     }
    ],
-   "title": "Prompt: portraits with the hair tied back",
+   "title": "Prompt: portraits without glasses",
    "properties": {
     "Node name for S&R": "TextEncodeQwenImage21"
    },
    "widgets_values": [
-    "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
+    "Same photo of the same person, but without glasses: the whole eyes, both complete eyebrows, the bridge of the nose and the temples are fully visible, with no frame, no shadow and no reflection left of the glasses. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, hairstyle, every hair strand, ears, skin tone, skin texture, head angle, head size, position and framing. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.",
     "",
     1024
    ],
    "widgets_values_named": {
-    "prompt": "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
+    "prompt": "Same photo of the same person, but without glasses: the whole eyes, both complete eyebrows, the bridge of the nose and the temples are fully visible, with no frame, no shadow and no reflection left of the glasses. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, hairstyle, every hair strand, ears, skin tone, skin texture, head angle, head size, position and framing. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.",
     "negative_prompt": "",
     "resolution": 1024
    }
@@ -3488,7 +3492,7 @@
    "type": "KSampler",
    "pos": [
     2940,
-    774
+    346
    ],
    "size": [
     340,
@@ -3682,7 +3686,7 @@
      ]
     }
    ],
-   "title": "Sample portraits with the hair tied back",
+   "title": "Sample portraits without glasses",
    "properties": {
     "Node name for S&R": "KSampler"
    },
@@ -3709,8 +3713,8 @@
    "id": 28,
    "type": "VAEDecode",
    "pos": [
-    3320,
-    60
+    2940,
+    668
    ],
    "size": [
     340,
@@ -3768,28 +3772,136 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      82
+      54
      ]
     }
    ],
-   "title": "Portraits with the hair tied back",
+   "title": "Portraits without glasses",
    "properties": {
     "Node name for S&R": "VAEDecode"
    }
   },
   {
    "id": 29,
+   "type": "MeRiTA_TakeOffGlasses",
+   "pos": [
+    2940,
+    774
+   ],
+   "size": [
+    340,
+    66
+   ],
+   "flags": {},
+   "order": 39,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "portraits",
+     "locked": null,
+     "name": "portraits",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 52
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "glasses_masks",
+     "locked": null,
+     "name": "glasses_masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MASK",
+     "pos": null,
+     "link": 53
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bare_portraits",
+     "locked": null,
+     "name": "bare_portraits",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 54
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "portraits",
+     "locked": null,
+     "name": "portraits",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 6,
+     "type": "IMAGE",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      57,
+      80,
+      83,
+      92
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "glasses",
+     "locked": null,
+     "name": "glasses",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MERITA_GLASSES",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      94
+     ]
+    }
+   ],
+   "title": "MeRiTA_TakeOffGlasses",
+   "properties": {
+    "Node name for S&R": "MeRiTA_TakeOffGlasses"
+   }
+  },
+  {
+   "id": 30,
    "type": "TextEncodeQwenImage21",
    "pos": [
-    3320,
-    166
+    2940,
+    900
    ],
    "size": [
     340,
     226
    ],
    "flags": {},
-   "order": 21,
+   "order": 40,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -3806,7 +3918,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 52
+     "link": 55
     },
     {
      "color_off": null,
@@ -3821,7 +3933,7 @@
      "shape": 7,
      "type": "IMAGE",
      "pos": null,
-     "link": 54
+     "link": 57
     },
     {
      "color_off": null,
@@ -3851,7 +3963,7 @@
      "shape": 7,
      "type": "VAE",
      "pos": null,
-     "link": 53
+     "link": 56
     },
     {
      "color_off": null,
@@ -3921,7 +4033,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      56
+      59
      ]
     },
     {
@@ -3939,7 +4051,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      57
+      60
      ]
     },
     {
@@ -3956,37 +4068,39 @@
      "type": "LATENT",
      "pos": null,
      "slot_index": null,
-     "links": null
+     "links": [
+      61
+     ]
     }
    ],
-   "title": "Prompt: back of the head",
+   "title": "Prompt: portraits with the hair tied back",
    "properties": {
     "Node name for S&R": "TextEncodeQwenImage21"
    },
    "widgets_values": [
-    "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
+    "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
     "",
     1024
    ],
    "widgets_values_named": {
-    "prompt": "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
+    "prompt": "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
     "negative_prompt": "",
     "resolution": 1024
    }
   },
   {
-   "id": 30,
+   "id": 31,
    "type": "KSampler",
    "pos": [
     3320,
-    452
+    60
    ],
    "size": [
     340,
     262
    ],
    "flags": {},
-   "order": 24,
+   "order": 44,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4003,7 +4117,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 55
+     "link": 58
     },
     {
      "color_off": null,
@@ -4018,7 +4132,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 56
+     "link": 59
     },
     {
      "color_off": null,
@@ -4033,7 +4147,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 57
+     "link": 60
     },
     {
      "color_off": null,
@@ -4048,7 +4162,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 58
+     "link": 61
     },
     {
      "color_off": null,
@@ -4169,7 +4283,498 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      59
+      62
+     ]
+    }
+   ],
+   "title": "Sample portraits with the hair tied back",
+   "properties": {
+    "Node name for S&R": "KSampler"
+   },
+   "widgets_values": [
+    2,
+    "randomize",
+    25,
+    1,
+    "euler",
+    "simple",
+    1
+   ],
+   "widgets_values_named": {
+    "seed": 2,
+    "control_after_generate": "randomize",
+    "steps": 25,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1
+   }
+  },
+  {
+   "id": 32,
+   "type": "VAEDecode",
+   "pos": [
+    3320,
+    382
+   ],
+   "size": [
+    340,
+    46
+   ],
+   "flags": {},
+   "order": 46,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "samples",
+     "locked": null,
+     "name": "samples",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "LATENT",
+     "pos": null,
+     "link": 62
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "vae",
+     "locked": null,
+     "name": "vae",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "VAE",
+     "pos": null,
+     "link": 63
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "IMAGE",
+     "locked": null,
+     "name": "IMAGE",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      100
+     ]
+    }
+   ],
+   "title": "Portraits with the hair tied back",
+   "properties": {
+    "Node name for S&R": "VAEDecode"
+   }
+  },
+  {
+   "id": 33,
+   "type": "TextEncodeQwenImage21",
+   "pos": [
+    3320,
+    488
+   ],
+   "size": [
+    340,
+    226
+   ],
+   "flags": {},
+   "order": 22,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "clip",
+     "locked": null,
+     "name": "clip",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CLIP",
+     "pos": null,
+     "link": 64
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image_1",
+     "locked": null,
+     "name": "images.image_1",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 66
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image_2",
+     "locked": null,
+     "name": "images.image_2",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "IMAGE",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "vae",
+     "locked": null,
+     "name": "vae",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "VAE",
+     "pos": null,
+     "link": 65
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "prompt",
+     "locked": null,
+     "name": "prompt",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "widget": {
+      "name": "prompt"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative_prompt",
+     "locked": null,
+     "name": "negative_prompt",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "widget": {
+      "name": "negative_prompt"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "resolution",
+     "locked": null,
+     "name": "resolution",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "resolution"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "positive",
+     "locked": null,
+     "name": "positive",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CONDITIONING",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      68
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative",
+     "locked": null,
+     "name": "negative",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CONDITIONING",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      69
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "latent",
+     "locked": null,
+     "name": "latent",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "LATENT",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "Prompt: back of the head",
+   "properties": {
+    "Node name for S&R": "TextEncodeQwenImage21"
+   },
+   "widgets_values": [
+    "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
+    "",
+    1024
+   ],
+   "widgets_values_named": {
+    "prompt": "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
+    "negative_prompt": "",
+    "resolution": 1024
+   }
+  },
+  {
+   "id": 34,
+   "type": "KSampler",
+   "pos": [
+    3320,
+    774
+   ],
+   "size": [
+    340,
+    262
+   ],
+   "flags": {},
+   "order": 25,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "model",
+     "locked": null,
+     "name": "model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MODEL",
+     "pos": null,
+     "link": 67
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "positive",
+     "locked": null,
+     "name": "positive",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CONDITIONING",
+     "pos": null,
+     "link": 68
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative",
+     "locked": null,
+     "name": "negative",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CONDITIONING",
+     "pos": null,
+     "link": 69
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "latent_image",
+     "locked": null,
+     "name": "latent_image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "LATENT",
+     "pos": null,
+     "link": 70
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "seed",
+     "locked": null,
+     "name": "seed",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "seed"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "steps",
+     "locked": null,
+     "name": "steps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "steps"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "cfg",
+     "locked": null,
+     "name": "cfg",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "cfg"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "sampler_name",
+     "locked": null,
+     "name": "sampler_name",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "sampler_name"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "scheduler",
+     "locked": null,
+     "name": "scheduler",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "COMBO",
+     "widget": {
+      "name": "scheduler"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "denoise",
+     "locked": null,
+     "name": "denoise",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "denoise"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "LATENT",
+     "locked": null,
+     "name": "LATENT",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "LATENT",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      71
      ]
     }
    ],
@@ -4197,18 +4802,18 @@
    }
   },
   {
-   "id": 31,
+   "id": 35,
    "type": "VAEDecode",
    "pos": [
     3320,
-    774
+    1096
    ],
    "size": [
     340,
     46
    ],
    "flags": {},
-   "order": 27,
+   "order": 28,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4225,7 +4830,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 59
+     "link": 71
     },
     {
      "color_off": null,
@@ -4240,7 +4845,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 60
+     "link": 72
     }
    ],
    "outputs": [
@@ -4259,9 +4864,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      70,
-      73,
-      86
+      86,
+      89,
+      104
      ]
     }
    ],
@@ -4271,7 +4876,7 @@
    }
   },
   {
-   "id": 32,
+   "id": 36,
    "type": "CheckpointLoaderSimple",
    "pos": [
     3760,
@@ -4320,10 +4925,11 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      63,
-      66,
-      69,
-      72
+      76,
+      79,
+      82,
+      85,
+      88
      ]
     },
     {
@@ -4341,8 +4947,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      61,
-      62
+      73,
+      74,
+      75
      ]
     },
     {
@@ -4374,7 +4981,7 @@
    }
   },
   {
-   "id": 33,
+   "id": 37,
    "type": "CLIPTextEncode",
    "pos": [
     3760,
@@ -4402,7 +5009,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 61
+     "link": 73
     },
     {
      "color_off": null,
@@ -4438,8 +5045,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      65,
-      71
+      81,
+      87
      ]
     }
    ],
@@ -4455,7 +5062,7 @@
    }
   },
   {
-   "id": 34,
+   "id": 38,
    "type": "CLIPTextEncode",
    "pos": [
     3760,
@@ -4483,7 +5090,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 62
+     "link": 74
     },
     {
      "color_off": null,
@@ -4519,8 +5126,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      68,
-      74
+      84,
+      90
      ]
     }
    ],
@@ -4536,18 +5143,98 @@
    }
   },
   {
-   "id": 35,
-   "type": "SAM3_Detect",
+   "id": 39,
+   "type": "CLIPTextEncode",
    "pos": [
     3760,
     738
    ],
    "size": [
     340,
+    200
+   ],
+   "flags": {},
+   "order": 16,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "clip",
+     "locked": null,
+     "name": "clip",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CLIP",
+     "pos": null,
+     "link": 75
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "text",
+     "locked": null,
+     "name": "text",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "STRING",
+     "widget": {
+      "name": "text"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "CONDITIONING",
+     "locked": null,
+     "name": "CONDITIONING",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "CONDITIONING",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      78
+     ]
+    }
+   ],
+   "title": "CLIPTextEncode",
+   "properties": {
+    "Node name for S&R": "CLIPTextEncode"
+   },
+   "widgets_values": [
+    "glasses"
+   ],
+   "widgets_values_named": {
+    "text": "glasses"
+   }
+  },
+  {
+   "id": 40,
+   "type": "SAM3_Detect",
+   "pos": [
+    3760,
+    998
+   ],
+   "size": [
+    340,
     206
    ],
    "flags": {},
-   "order": 30,
+   "order": 31,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4564,7 +5251,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 63
+     "link": 76
     },
     {
      "color_off": null,
@@ -4579,7 +5266,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 64
+     "link": 77
     },
     {
      "color_off": null,
@@ -4594,7 +5281,7 @@
      "shape": 7,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 65
+     "link": 78
     },
     {
      "color_off": null,
@@ -4709,7 +5396,216 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      87
+      53
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "Glasses",
+   "properties": {
+    "Node name for S&R": "SAM3_Detect"
+   },
+   "widgets_values": [
+    0.4,
+    2,
+    false
+   ],
+   "widgets_values_named": {
+    "threshold": 0.4,
+    "refine_iterations": 2,
+    "individual_masks": false
+   }
+  },
+  {
+   "id": 41,
+   "type": "SAM3_Detect",
+   "pos": [
+    4140,
+    60
+   ],
+   "size": [
+    340,
+    206
+   ],
+   "flags": {},
+   "order": 41,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "model",
+     "locked": null,
+     "name": "model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MODEL",
+     "pos": null,
+     "link": 79
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image",
+     "locked": null,
+     "name": "image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 80
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "conditioning",
+     "locked": null,
+     "name": "conditioning",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "CONDITIONING",
+     "pos": null,
+     "link": 81
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "positive_coords",
+     "locked": null,
+     "name": "positive_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative_coords",
+     "locked": null,
+     "name": "negative_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "threshold",
+     "locked": null,
+     "name": "threshold",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "threshold"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "refine_iterations",
+     "locked": null,
+     "name": "refine_iterations",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "refine_iterations"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "individual_masks",
+     "locked": null,
+     "name": "individual_masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "individual_masks"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "masks",
+     "locked": null,
+     "name": "masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MASK",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      105
      ]
     },
     {
@@ -4745,18 +5641,18 @@
    }
   },
   {
-   "id": 36,
+   "id": 42,
    "type": "SAM3_Detect",
    "pos": [
     4140,
-    60
+    326
    ],
    "size": [
     340,
     206
    ],
    "flags": {},
-   "order": 31,
+   "order": 42,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4773,7 +5669,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 66
+     "link": 82
     },
     {
      "color_off": null,
@@ -4788,7 +5684,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 67
+     "link": 83
     },
     {
      "color_off": null,
@@ -4803,7 +5699,7 @@
      "shape": 7,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 68
+     "link": 84
     },
     {
      "color_off": null,
@@ -4918,7 +5814,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      88
+      106
      ]
     },
     {
@@ -4954,11 +5850,11 @@
    }
   },
   {
-   "id": 37,
+   "id": 43,
    "type": "SAM3_Detect",
    "pos": [
     4140,
-    326
+    592
    ],
    "size": [
     340,
@@ -4982,7 +5878,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 69
+     "link": 85
     },
     {
      "color_off": null,
@@ -4997,7 +5893,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 70
+     "link": 86
     },
     {
      "color_off": null,
@@ -5012,7 +5908,7 @@
      "shape": 7,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 71
+     "link": 87
     },
     {
      "color_off": null,
@@ -5127,7 +6023,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      89
+      107
      ]
     },
     {
@@ -5163,11 +6059,11 @@
    }
   },
   {
-   "id": 38,
+   "id": 44,
    "type": "SAM3_Detect",
    "pos": [
     4140,
-    592
+    858
    ],
    "size": [
     340,
@@ -5191,7 +6087,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 72
+     "link": 88
     },
     {
      "color_off": null,
@@ -5206,7 +6102,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 73
+     "link": 89
     },
     {
      "color_off": null,
@@ -5221,7 +6117,7 @@
      "shape": 7,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 74
+     "link": 90
     },
     {
      "color_off": null,
@@ -5336,7 +6232,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      90
+      108
      ]
     },
     {
@@ -5372,7 +6268,7 @@
    }
   },
   {
-   "id": 39,
+   "id": 45,
    "type": "MeRiTA_FitHead",
    "pos": [
     4580,
@@ -5380,10 +6276,10 @@
    ],
    "size": [
     340,
-    78
+    118
    ],
    "flags": {},
-   "order": 39,
+   "order": 43,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5400,7 +6296,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 75
+     "link": 91
     },
     {
      "color_off": null,
@@ -5415,7 +6311,37 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 76
+     "link": 92
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "head_crops",
+     "locked": null,
+     "name": "head_crops",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MERITA_HEAD_CROPS",
+     "pos": null,
+     "link": 93
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "glasses",
+     "locked": null,
+     "name": "glasses",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "MERITA_GLASSES",
+     "pos": null,
+     "link": 94
     },
     {
      "color_off": null,
@@ -5451,9 +6377,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      77,
-      80,
-      84
+      95,
+      98,
+      102
      ]
     },
     {
@@ -5485,18 +6411,18 @@
    }
   },
   {
-   "id": 40,
+   "id": 46,
    "type": "MeRiTA_FollowFace",
    "pos": [
     4580,
-    198
+    238
    ],
    "size": [
     340,
     118
    ],
    "flags": {},
-   "order": 40,
+   "order": 45,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5513,7 +6439,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 77
+     "link": 95
     },
     {
      "color_off": null,
@@ -5528,7 +6454,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 78
+     "link": 96
     },
     {
      "color_off": null,
@@ -5558,7 +6484,7 @@
      "shape": 7,
      "type": "FLOAT",
      "pos": null,
-     "link": 79
+     "link": 97
     },
     {
      "color_off": null,
@@ -5594,7 +6520,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      81
+      99
      ]
     },
     {
@@ -5626,18 +6552,18 @@
    }
   },
   {
-   "id": 41,
+   "id": 47,
    "type": "MeRiTA_BuildFace",
    "pos": [
     4580,
-    376
+    416
    ],
    "size": [
     340,
     66
    ],
    "flags": {},
-   "order": 41,
+   "order": 47,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5654,7 +6580,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 80
+     "link": 98
     },
     {
      "color_off": null,
@@ -5669,7 +6595,7 @@
      "shape": null,
      "type": "MERITA_FACE_MOTION",
      "pos": null,
-     "link": 81
+     "link": 99
     },
     {
      "color_off": null,
@@ -5684,7 +6610,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 82
+     "link": 100
     }
    ],
    "outputs": [
@@ -5703,7 +6629,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      83
+      101
      ]
     },
     {
@@ -5729,18 +6655,18 @@
    }
   },
   {
-   "id": 42,
+   "id": 48,
    "type": "MeRiTA_PhotoHair",
    "pos": [
     4580,
-    502
+    542
    ],
    "size": [
     340,
     166
    ],
    "flags": {},
-   "order": 42,
+   "order": 48,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5757,7 +6683,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 83
+     "link": 101
     },
     {
      "color_off": null,
@@ -5772,7 +6698,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 84
+     "link": 102
     },
     {
      "color_off": null,
@@ -5787,7 +6713,7 @@
      "shape": null,
      "type": "MERITA_HEAD_CROPS",
      "pos": null,
-     "link": 85
+     "link": 103
     },
     {
      "color_off": null,
@@ -5802,7 +6728,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 86
+     "link": 104
     },
     {
      "color_off": null,
@@ -5817,7 +6743,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 87
+     "link": 105
     },
     {
      "color_off": null,
@@ -5832,7 +6758,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 88
+     "link": 106
     },
     {
      "color_off": null,
@@ -5847,7 +6773,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 89
+     "link": 107
     },
     {
      "color_off": null,
@@ -5862,7 +6788,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 90
+     "link": 108
     }
    ],
    "outputs": [
@@ -5881,7 +6807,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      91
+      109
      ]
     },
     {
@@ -5907,18 +6833,18 @@
    }
   },
   {
-   "id": 43,
+   "id": 49,
    "type": "SaveGLB",
    "pos": [
     4580,
-    728
+    768
    ],
    "size": [
     340,
     550
    ],
    "flags": {},
-   "order": 43,
+   "order": 49,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5935,7 +6861,7 @@
      "shape": null,
      "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
      "pos": null,
-     "link": 91
+     "link": 109
     },
     {
      "color_off": null,
@@ -5985,7 +6911,7 @@
    }
   },
   {
-   "id": 44,
+   "id": 50,
    "type": "MarkdownNote",
    "pos": [
     20,
@@ -6424,321 +7350,465 @@
   ],
   [
    52,
-   20,
+   25,
    0,
    29,
    0,
-   "CLIP"
-  ],
-  [
-   54,
-   17,
-   1,
-   29,
-   1,
    "IMAGE"
   ],
   [
    53,
-   21,
+   40,
    0,
    29,
-   3,
-   "VAE"
+   1,
+   "MASK"
+  ],
+  [
+   54,
+   28,
+   0,
+   29,
+   2,
+   "IMAGE"
   ],
   [
    55,
-   19,
+   20,
    0,
    30,
    0,
-   "MODEL"
-  ],
-  [
-   56,
-   29,
-   0,
-   30,
-   1,
-   "CONDITIONING"
+   "CLIP"
   ],
   [
    57,
    29,
-   1,
+   0,
    30,
-   2,
-   "CONDITIONING"
+   1,
+   "IMAGE"
   ],
   [
-   58,
-   22,
+   56,
+   21,
    0,
    30,
    3,
-   "LATENT"
+   "VAE"
+  ],
+  [
+   58,
+   19,
+   0,
+   31,
+   0,
+   "MODEL"
   ],
   [
    59,
    30,
    0,
    31,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   60,
+   30,
+   1,
+   31,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   61,
+   30,
+   2,
+   31,
+   3,
+   "LATENT"
+  ],
+  [
+   62,
+   31,
+   0,
+   32,
    0,
    "LATENT"
   ],
   [
-   60,
+   63,
    21,
    0,
-   31,
+   32,
    1,
    "VAE"
   ],
   [
-   61,
-   32,
-   1,
+   64,
+   20,
+   0,
    33,
    0,
    "CLIP"
   ],
   [
-   62,
-   32,
+   66,
+   17,
    1,
-   34,
-   0,
-   "CLIP"
-  ],
-  [
-   63,
-   32,
-   0,
-   35,
-   0,
-   "MODEL"
-  ],
-  [
-   64,
-   25,
-   0,
-   35,
+   33,
    1,
    "IMAGE"
   ],
   [
    65,
-   33,
+   21,
    0,
-   35,
-   2,
-   "CONDITIONING"
+   33,
+   3,
+   "VAE"
   ],
   [
-   66,
-   32,
+   67,
+   19,
    0,
-   36,
+   34,
    0,
    "MODEL"
   ],
   [
-   67,
-   25,
-   0,
-   36,
-   1,
-   "IMAGE"
-  ],
-  [
    68,
-   34,
+   33,
    0,
-   36,
-   2,
+   34,
+   1,
    "CONDITIONING"
   ],
   [
    69,
-   32,
-   0,
-   37,
-   0,
-   "MODEL"
+   33,
+   1,
+   34,
+   2,
+   "CONDITIONING"
   ],
   [
    70,
-   31,
+   22,
    0,
-   37,
-   1,
-   "IMAGE"
+   34,
+   3,
+   "LATENT"
   ],
   [
    71,
-   33,
+   34,
    0,
-   37,
-   2,
-   "CONDITIONING"
+   35,
+   0,
+   "LATENT"
   ],
   [
    72,
-   32,
+   21,
    0,
+   35,
+   1,
+   "VAE"
+  ],
+  [
+   73,
+   36,
+   1,
+   37,
+   0,
+   "CLIP"
+  ],
+  [
+   74,
+   36,
+   1,
    38,
+   0,
+   "CLIP"
+  ],
+  [
+   75,
+   36,
+   1,
+   39,
+   0,
+   "CLIP"
+  ],
+  [
+   76,
+   36,
+   0,
+   40,
    0,
    "MODEL"
   ],
   [
-   73,
-   31,
+   77,
+   25,
    0,
-   38,
+   40,
    1,
    "IMAGE"
   ],
   [
-   74,
-   34,
+   78,
+   39,
    0,
-   38,
+   40,
    2,
    "CONDITIONING"
   ],
   [
-   75,
-   14,
-   0,
-   39,
-   0,
-   "FILE_3D_GLB"
-  ],
-  [
-   76,
-   25,
-   0,
-   39,
-   1,
-   "IMAGE"
-  ],
-  [
-   77,
-   39,
-   0,
-   40,
-   0,
-   "MERITA_HEAD"
-  ],
-  [
-   78,
-   3,
-   0,
-   40,
-   1,
-   "IMAGE"
-  ],
-  [
    79,
-   3,
-   2,
-   40,
-   3,
-   "FLOAT"
+   36,
+   0,
+   41,
+   0,
+   "MODEL"
   ],
   [
    80,
-   39,
-   0,
-   41,
-   0,
-   "MERITA_HEAD"
-  ],
-  [
-   81,
-   40,
+   29,
    0,
    41,
    1,
-   "MERITA_FACE_MOTION"
-  ],
-  [
-   82,
-   28,
-   0,
-   41,
-   2,
    "IMAGE"
   ],
   [
-   83,
+   81,
+   37,
+   0,
    41,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   82,
+   36,
    0,
    42,
    0,
-   "FILE_3D_GLB"
+   "MODEL"
   ],
   [
-   84,
-   39,
+   83,
+   29,
    0,
    42,
    1,
-   "MERITA_HEAD"
+   "IMAGE"
+  ],
+  [
+   84,
+   38,
+   0,
+   42,
+   2,
+   "CONDITIONING"
   ],
   [
    85,
-   17,
-   2,
-   42,
-   2,
-   "MERITA_HEAD_CROPS"
+   36,
+   0,
+   43,
+   0,
+   "MODEL"
   ],
   [
    86,
-   31,
+   35,
    0,
-   42,
-   3,
+   43,
+   1,
    "IMAGE"
   ],
   [
    87,
-   35,
+   37,
    0,
-   42,
-   4,
-   "MASK"
+   43,
+   2,
+   "CONDITIONING"
   ],
   [
    88,
    36,
    0,
-   42,
-   5,
-   "MASK"
+   44,
+   0,
+   "MODEL"
   ],
   [
    89,
-   37,
+   35,
    0,
-   42,
-   6,
-   "MASK"
+   44,
+   1,
+   "IMAGE"
   ],
   [
    90,
    38,
    0,
+   44,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   91,
+   14,
+   0,
+   45,
+   0,
+   "FILE_3D_GLB"
+  ],
+  [
+   92,
+   29,
+   0,
+   45,
+   1,
+   "IMAGE"
+  ],
+  [
+   93,
+   17,
+   2,
+   45,
+   2,
+   "MERITA_HEAD_CROPS"
+  ],
+  [
+   94,
+   29,
+   1,
+   45,
+   3,
+   "MERITA_GLASSES"
+  ],
+  [
+   95,
+   45,
+   0,
+   46,
+   0,
+   "MERITA_HEAD"
+  ],
+  [
+   96,
+   3,
+   0,
+   46,
+   1,
+   "IMAGE"
+  ],
+  [
+   97,
+   3,
+   2,
+   46,
+   3,
+   "FLOAT"
+  ],
+  [
+   98,
+   45,
+   0,
+   47,
+   0,
+   "MERITA_HEAD"
+  ],
+  [
+   99,
+   46,
+   0,
+   47,
+   1,
+   "MERITA_FACE_MOTION"
+  ],
+  [
+   100,
+   32,
+   0,
+   47,
+   2,
+   "IMAGE"
+  ],
+  [
+   101,
+   47,
+   0,
+   48,
+   0,
+   "FILE_3D_GLB"
+  ],
+  [
+   102,
+   45,
+   0,
+   48,
+   1,
+   "MERITA_HEAD"
+  ],
+  [
+   103,
+   17,
+   2,
+   48,
+   2,
+   "MERITA_HEAD_CROPS"
+  ],
+  [
+   104,
+   35,
+   0,
+   48,
+   3,
+   "IMAGE"
+  ],
+  [
+   105,
+   41,
+   0,
+   48,
+   4,
+   "MASK"
+  ],
+  [
+   106,
    42,
+   0,
+   48,
+   5,
+   "MASK"
+  ],
+  [
+   107,
+   43,
+   0,
+   48,
+   6,
+   "MASK"
+  ],
+  [
+   108,
+   44,
+   0,
+   48,
    7,
    "MASK"
   ],
   [
-   91,
-   42,
+   109,
+   48,
    0,
-   43,
+   49,
    0,
    "FILE_3D_GLB"
   ]
@@ -6788,19 +7858,19 @@
     2160,
     0,
     1520,
-    1076
+    1182
    ],
    "color": "#3f789e",
    "flags": {}
   },
   {
    "id": 5,
-   "title": "Hair and ears (SAM 3)",
+   "title": "Glasses, hair and ears (SAM 3)",
    "bounding": [
     3740,
     0,
     760,
-    984
+    1244
    ],
    "color": "#3f789e",
    "flags": {}
@@ -6812,7 +7882,7 @@
     4560,
     0,
     380,
-    1318
+    1358
    ],
    "color": "#3f789e",
    "flags": {}

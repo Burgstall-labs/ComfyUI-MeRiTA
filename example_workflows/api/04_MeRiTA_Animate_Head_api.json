@@ -425,7 +425,7 @@
  "26": {
   "class_type": "TextEncodeQwenImage21",
   "inputs": {
-   "prompt": "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
+   "prompt": "Same photo of the same person, but without glasses: the whole eyes, both complete eyebrows, the bridge of the nose and the temples are fully visible, with no frame, no shadow and no reflection left of the glasses. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, hairstyle, every hair strand, ears, skin tone, skin texture, head angle, head size, position and framing. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.",
    "negative_prompt": "",
    "resolution": 1024,
    "clip": [
@@ -442,7 +442,7 @@
    ]
   },
   "_meta": {
-   "title": "Prompt: portraits with the hair tied back"
+   "title": "Prompt: portraits without glasses"
   }
  },
  "27": {
@@ -472,7 +472,7 @@
    ]
   },
   "_meta": {
-   "title": "Sample portraits with the hair tied back"
+   "title": "Sample portraits without glasses"
   }
  },
  "28": {
@@ -488,10 +488,99 @@
    ]
   },
   "_meta": {
-   "title": "Portraits with the hair tied back"
+   "title": "Portraits without glasses"
   }
  },
  "29": {
+  "class_type": "MeRiTA_TakeOffGlasses",
+  "inputs": {
+   "portraits": [
+    "25",
+    0
+   ],
+   "glasses_masks": [
+    "40",
+    0
+   ],
+   "bare_portraits": [
+    "28",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "MeRiTA_TakeOffGlasses"
+  }
+ },
+ "30": {
+  "class_type": "TextEncodeQwenImage21",
+  "inputs": {
+   "prompt": "Same photo of the same person, but all hair is pulled tightly back behind the head into a bun: the whole forehead, both temples, both complete eyebrows, the ears and the jawline are fully visible, with no hair strands on the face. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, skin tone, skin texture, head angle, head size, position and framing. Flat even diffuse lighting, matte skin without shiny highlights or shadows. Plain white background.",
+   "negative_prompt": "",
+   "resolution": 1024,
+   "clip": [
+    "20",
+    0
+   ],
+   "images.image_1": [
+    "29",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Prompt: portraits with the hair tied back"
+  }
+ },
+ "31": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 2,
+   "steps": 25,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1,
+   "model": [
+    "19",
+    0
+   ],
+   "positive": [
+    "30",
+    0
+   ],
+   "negative": [
+    "30",
+    1
+   ],
+   "latent_image": [
+    "30",
+    2
+   ]
+  },
+  "_meta": {
+   "title": "Sample portraits with the hair tied back"
+  }
+ },
+ "32": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "31",
+    0
+   ],
+   "vae": [
+    "21",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Portraits with the hair tied back"
+  }
+ },
+ "33": {
   "class_type": "TextEncodeQwenImage21",
   "inputs": {
    "prompt": "Restore this blurry low-resolution photo of the back of a head into a sharp high-resolution studio photograph, seen exactly from behind. Keep exactly the same person, head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.",
@@ -514,7 +603,7 @@
    "title": "Prompt: back of the head"
   }
  },
- "30": {
+ "34": {
   "class_type": "KSampler",
   "inputs": {
    "seed": 1,
@@ -528,11 +617,11 @@
     0
    ],
    "positive": [
-    "29",
+    "33",
     0
    ],
    "negative": [
-    "29",
+    "33",
     1
    ],
    "latent_image": [
@@ -544,11 +633,11 @@
    "title": "Sample back of the head"
   }
  },
- "31": {
+ "35": {
   "class_type": "VAEDecode",
   "inputs": {
    "samples": [
-    "30",
+    "34",
     0
    ],
    "vae": [
@@ -560,7 +649,7 @@
    "title": "Back of the head"
   }
  },
- "32": {
+ "36": {
   "class_type": "CheckpointLoaderSimple",
   "inputs": {
    "ckpt_name": "sam3.1_multiplex_fp16.safetensors"
@@ -569,12 +658,12 @@
    "title": "CheckpointLoaderSimple"
   }
  },
- "33": {
+ "37": {
   "class_type": "CLIPTextEncode",
   "inputs": {
    "text": "hair",
    "clip": [
-    "32",
+    "36",
     1
    ]
   },
@@ -582,12 +671,12 @@
    "title": "CLIPTextEncode"
   }
  },
- "34": {
+ "38": {
   "class_type": "CLIPTextEncode",
   "inputs": {
    "text": "ear",
    "clip": [
-    "32",
+    "36",
     1
    ]
   },
@@ -595,14 +684,27 @@
    "title": "CLIPTextEncode"
   }
  },
- "35": {
+ "39": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": "glasses",
+   "clip": [
+    "36",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "CLIPTextEncode"
+  }
+ },
+ "40": {
   "class_type": "SAM3_Detect",
   "inputs": {
    "threshold": 0.4,
    "refine_iterations": 2,
    "individual_masks": false,
    "model": [
-    "32",
+    "36",
     0
    ],
    "image": [
@@ -610,7 +712,30 @@
     0
    ],
    "conditioning": [
-    "33",
+    "39",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Glasses"
+  }
+ },
+ "41": {
+  "class_type": "SAM3_Detect",
+  "inputs": {
+   "threshold": 0.4,
+   "refine_iterations": 2,
+   "individual_masks": false,
+   "model": [
+    "36",
+    0
+   ],
+   "image": [
+    "29",
+    0
+   ],
+   "conditioning": [
+    "37",
     0
    ]
   },
@@ -618,22 +743,22 @@
    "title": "Hair"
   }
  },
- "36": {
+ "42": {
   "class_type": "SAM3_Detect",
   "inputs": {
    "threshold": 0.4,
    "refine_iterations": 2,
    "individual_masks": false,
    "model": [
-    "32",
+    "36",
     0
    ],
    "image": [
-    "25",
+    "29",
     0
    ],
    "conditioning": [
-    "34",
+    "38",
     0
    ]
   },
@@ -641,22 +766,22 @@
    "title": "Ears"
   }
  },
- "37": {
+ "43": {
   "class_type": "SAM3_Detect",
   "inputs": {
    "threshold": 0.4,
    "refine_iterations": 2,
    "individual_masks": false,
    "model": [
-    "32",
+    "36",
     0
    ],
    "image": [
-    "31",
+    "35",
     0
    ],
    "conditioning": [
-    "33",
+    "37",
     0
    ]
   },
@@ -664,22 +789,22 @@
    "title": "Hair, back"
   }
  },
- "38": {
+ "44": {
   "class_type": "SAM3_Detect",
   "inputs": {
    "threshold": 0.4,
    "refine_iterations": 2,
    "individual_masks": false,
    "model": [
-    "32",
+    "36",
     0
    ],
    "image": [
-    "31",
+    "35",
     0
    ],
    "conditioning": [
-    "34",
+    "38",
     0
    ]
   },
@@ -687,7 +812,7 @@
    "title": "Ears, back"
   }
  },
- "39": {
+ "45": {
   "class_type": "MeRiTA_FitHead",
   "inputs": {
    "device": "gpu",
@@ -696,20 +821,28 @@
     0
    ],
    "portraits": [
-    "25",
+    "29",
     0
+   ],
+   "head_crops": [
+    "17",
+    2
+   ],
+   "glasses": [
+    "29",
+    1
    ]
   },
   "_meta": {
    "title": "MeRiTA_FitHead"
   }
  },
- "40": {
+ "46": {
   "class_type": "MeRiTA_FollowFace",
   "inputs": {
    "device": "gpu",
    "head": [
-    "39",
+    "45",
     0
    ],
    "frames": [
@@ -725,19 +858,19 @@
    "title": "MeRiTA_FollowFace"
   }
  },
- "41": {
+ "47": {
   "class_type": "MeRiTA_BuildFace",
   "inputs": {
    "head": [
-    "39",
+    "45",
     0
    ],
    "face_motion": [
-    "40",
+    "46",
     0
    ],
    "tied_portraits": [
-    "28",
+    "32",
     0
    ]
   },
@@ -745,15 +878,15 @@
    "title": "MeRiTA_BuildFace"
   }
  },
- "42": {
+ "48": {
   "class_type": "MeRiTA_PhotoHair",
   "inputs": {
    "animated_glb": [
-    "41",
+    "47",
     0
    ],
    "head": [
-    "39",
+    "45",
     0
    ],
    "head_crops": [
@@ -761,23 +894,23 @@
     2
    ],
    "back_portrait": [
-    "31",
-    0
-   ],
-   "hair_masks": [
     "35",
     0
    ],
+   "hair_masks": [
+    "41",
+    0
+   ],
    "ear_masks": [
-    "36",
+    "42",
     0
    ],
    "back_hair_mask": [
-    "37",
+    "43",
     0
    ],
    "back_ear_mask": [
-    "38",
+    "44",
     0
    ]
   },
@@ -785,12 +918,12 @@
    "title": "MeRiTA_PhotoHair"
   }
  },
- "43": {
+ "49": {
   "class_type": "SaveGLB",
   "inputs": {
    "filename_prefix": "merita/animated_head",
    "mesh": [
-    "42",
+    "48",
     0
    ]
   },

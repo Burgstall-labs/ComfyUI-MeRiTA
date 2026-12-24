@@ -4,6 +4,7 @@ Everything except the face detector runs on the CPU. The steps hand files to eac
 
     head/   first/                 head mesh of the bound character, its GNM fit, the fit to the portraits
             bent.glb, bent.npz     the generated head bent to the portraits
+            worn.glb               the same before its glasses were levelled, only for a character with glasses
             bent_hair.glb          the same with its hair on the head bone
     work/   build/                 the new face with its textures
 """
@@ -24,11 +25,13 @@ from .export_face import export_face
 from .eye_white import tone_eye_white
 from .face_build import build_face
 from .fit_shape import fit_shape
+from .glasses import level, put_on, take_off, worn  # noqa: F401
 from .glb_edit import accessor, load
 from .hair_labels import bind_hair
 from .head_mesh import head_mesh
 from .lid_colour import colour_lids
 from .lip_colour import colour_lips
+from .long_hair import larger_cameras, long_hair, standing_figure  # noqa: F401
 from .mouth_light import light_mouth
 from .photo_fit import photo_fit
 from .photo_hair import photo_hair
@@ -96,8 +99,9 @@ def bridge_missing(values, seen, away=AWAY):
     return out
 
 
-def fit_head(glb, folder, portraits, detector, models):
-    """Fit the GNM head to the bound character and to its portraits, and bend the generated head to the portraits."""
+def fit_head(glb, folder, portraits, detector, models, hair_length=None, glasses=None):
+    """Fit the GNM head to the bound character and to its portraits, and bend the generated head to the portraits.
+    hair_length: from long_hair, how far down long hair reaches; glasses: from take_off, the portraits are then without them"""
     folder = Path(folder)
     first = folder / "first"
     first.mkdir(parents=True, exist_ok=True)
@@ -112,7 +116,10 @@ def fit_head(glb, folder, portraits, detector, models):
     report["portraits"] = photo_fit(portraits, marks, str(first), str(models))
     build_face(str(glb), str(first), str(models))
     warp_head(str(glb), str(first), str(folder / "bent.glb"))
-    bind_hair(str(folder / "bent.glb"), str(first), str(folder / "bent_hair.glb"))
+    if glasses:
+        (folder / "bent.glb").rename(folder / "worn.glb")
+        report["glasses"] = level(str(folder / "worn.glb"), str(first), glasses, str(folder / "bent.npz"), str(models), str(folder / "bent.glb"))
+    bind_hair(str(folder / "bent.glb"), str(first), str(folder / "bent_hair.glb"), hair_length)
     return report
 
 
@@ -312,23 +319,41 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     return report
 
 
-def make_hair(glb, head, portraits, crops, hair_masks, ear_masks, models, out):
-    """Replace the generated hair by a body with the photographed hair and fine strands."""
+def finish_glasses(glb, head, glasses, models):
+    """Put the glasses that fit_head has taken off back on, as a part of their own"""
+    head = Path(head)
+    return put_on(str(glb), str(head / "first"), str(head / "bent.npz"), str(head / "worn.glb"), glasses, str(models), str(glb))
+
+
+def make_hair(glb, head, portraits, crops, hair_masks, ear_masks, models, out, face_portraits=None):
+    """Replace the generated hair by a body with the photographed hair and fine strands.
+    For long hair the crops have the larger pictures under "hair" and the head has the portraits that the cameras belong to; portraits and masks are then the larger ones."""
     head = Path(head)
     step = str(out) + ".part"
+    cameras, more = head / "first/photo_fit.npz", {}
+    if crops.get("hair"):
+        with np.load(cameras) as z:
+            fit = dict(z)
+        names = [str(n) for n in fit["names"]]
+        fit["P"] = larger_cameras(fit["P"], names, face_portraits, portraits, crops)
+        cameras = Path(str(out) + ".cameras.npz")
+        np.savez(cameras, **fit)
+        more = {"length": crops["hair_length"], "zoom": crops["front"][2] / crops["hair"]["front"][2]}
+        crops = crops["hair"]
     try:
         report = photo_hair(
             str(glb),
             str(head / "bent.glb"),
             str(head / "bent.npz"),
             str(head / "first"),
-            str(head / "first/photo_fit.npz"),
+            str(cameras),
             str(models),
             portraits,
             crops,
             hair_masks,
             ear_masks,
             step,
+            **more,
         )
     except NoHair as why:
         logging.getLogger("MeRiTA").warning("The hair step changes nothing: %s", why)
@@ -343,17 +368,11 @@ def make_hair(glb, head, portraits, crops, hair_masks, ear_masks, models, out):
 HEAD_SHARE, HEAD_TOP = 0.185, 0.08  # the crop's side as a share of the figure's height, and the room above the head as a share of the side
 
 
-def head_crop(view):
+def head_crop(view, share=HEAD_SHARE):
     """Square around the head of a standing figure on a plain background: (picture, side) with the corner of the square."""
-    a = view.astype(float)
-    background = np.median(a[:8].reshape(-1, 3), axis=0)
-    figure = np.abs(a - background).sum(2) > 60
-    rows = np.flatnonzero(figure.mean(1) > 0.004)
-    if len(rows) < 50:
-        raise ValueError("No standing figure on a plain background was found in a view of the character sheet.")
-    top, height = rows[0], rows[-1] - rows[0]
+    figure, top, height, background = standing_figure(view)
     columns = np.flatnonzero(figure[top : top + int(height * 0.1)].any(0))
-    middle, side = (columns[0] + columns[-1]) / 2, int(height * HEAD_SHARE)
+    middle, side = (columns[0] + columns[-1]) / 2, int(height * share)
     corner = int(middle - side / 2), int(top - side * HEAD_TOP)
     crop = Image.new("RGB", (side, side), tuple(int(c) for c in background))
     crop.paste(Image.fromarray(view), (-corner[0], -corner[1]))

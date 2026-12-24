@@ -82,3 +82,107 @@ def test_the_ear_keeps_the_hue_of_the_photograph_where_the_skin_beside_it_is_pal
     got = ear.settle(around, photo, skin, (cheek, cheek * 0.95))(around[:50])
     assert np.allclose(got / got.mean(1, keepdims=True), 1, atol=0.01)  # no change of hue
     assert np.allclose((photo[:50] * got) @ ear.LIGHT, skin[:50] @ ear.LIGHT, rtol=0.03)
+
+
+def test_an_opening_in_the_lobe_shows_skin_and_the_ear_canal_stays_dark(merita):
+    skin, canal, dark = np.array([0.8, 0.6, 0.5]), np.array([0.2, 0.1, 0.1]), np.array([0.3, 0.2, 0.2])
+    photo = np.stack((skin, canal, skin))
+    got = part(merita).behind(photo, outside=np.array([-5.0, -8.0, 4.0]), hair=np.array([20.0, 20.0, 20.0]), dark=dark)
+    assert np.all(got[0] > 0.7 * skin) and np.all(got[0] < skin)
+    assert np.all(got[1] <= canal)
+    assert np.allclose(got[2], dark)  # beside the ear the photograph shows something else
+
+
+def test_hair_over_the_ear_does_not_colour_what_lies_behind_it(merita):
+    dark = np.array([0.3, 0.2, 0.2])
+    got = part(merita).behind(np.array([[0.05, 0.05, 0.05]]), outside=np.array([-5.0]), hair=np.array([0.0]), dark=dark)
+    assert np.allclose(got[0], dark)
+
+
+def test_a_narrow_opening_in_the_ear_is_closed_level_with_its_edge_and_the_bowl_keeps_its_depth(merita):
+    px, mm = 4.0, 100.0  # pixels per mm; mm per unit of height
+    y, x = np.mgrid[:240, :240] / px
+    outside = np.hypot(x - 30, y - 30) - 28.0
+    height = np.where(outside < 0, 0.05, -9.0).astype("f4")
+    height[np.hypot(x - 18, y - 30) < 1.5] = -9.0  # an opening of 3 mm
+    height[np.hypot(x - 40, y - 30) < 8.0] = 0.05 - 0.08  # a bowl, 16 mm wide and 8 mm deep
+    xy, z, quads = part(merita).floor(height, outside, px, mm)
+    at = xy[quads].mean(1) / px
+    deep = (0.05 - z[quads].mean(1)) * mm
+    hole = np.hypot(at[:, 0] - 18, at[:, 1] - 30) < 1.5
+    assert hole.sum() >= 4 and np.all((deep[hole] > 0.0) & (deep[hole] < 1.0))
+    assert not np.any(np.hypot(at[:, 0] - 40, at[:, 1] - 30) < 3.0)
+    assert np.all(np.interp(np.hypot(at[:, 0] - 30, at[:, 1] - 30), [0, 28], [-28, 0]) < -1.0)  # not at the rim of the ear
+
+
+def test_an_ear_without_openings_gets_no_floor(merita):
+    y, x = np.mgrid[:240, :240] / 4.0
+    outside = np.hypot(x - 30, y - 30) - 28.0
+    xy, z, quads = part(merita).floor(np.where(outside < 0, 0.05, -9.0).astype("f4"), outside, 4.0, 100.0)
+    assert len(quads) == 0
+
+
+def test_the_floor_ends_below_the_skin_around_the_opening(merita):
+    px, mm = 4.0, 100.0
+    y, x = np.mgrid[:240, :240] / px
+    outside = np.hypot(x - 30, y - 30) - 28.0
+    height = 0.05 - np.clip(6.0 - np.abs(x - 30), 0, None) * 0.003  # a valley with slanting sides
+    height = np.where(outside < 0, height, -9.0).astype("f4")
+    height[np.hypot(x - 30, y - 30) < 1.0] = -9.0
+    xy, z, quads = part(merita).floor(height, outside, px, mm)
+    edges = np.sort(np.concatenate([quads[:, [k, (k + 1) % 4]] for k in range(4)]), 1)
+    edge, count = np.unique(edges, axis=0, return_counts=True)
+    rim = np.unique(edge[count == 1])
+    there = height[xy[rim, 1].astype(int), xy[rim, 0].astype(int)]
+    assert len(rim) > 8 and np.all((z[rim] < there) | (there < -8))
+
+
+def test_the_ear_canal_is_left_open(merita):
+    y, x = np.mgrid[:240, :240] / 4.0
+    outside = np.hypot(x - 30, y - 30) - 28.0
+    height = np.where(outside < 0, 0.05, -9.0).astype("f4")
+    height[(np.abs(x - 30) < 3) & (np.abs(y - 30) < 6)] = -9.0
+    assert len(part(merita).floor(height, outside, 4.0, 100.0)[2]) == 0
+
+
+def test_the_photograph_of_the_ear_fades_out_towards_the_new_face(merita):
+    """The skin next to the new face already has its colours; the ear itself takes the photograph however near the face is"""
+    paint = part(merita)
+    beside_the_ear = paint.join(np.array([0.0, 2.0, 5.0, 9.0, 40.0]), np.full(5, 6.0))
+    assert beside_the_ear[:2].max() == 0 and 0 < beside_the_ear[2] < 1 and beside_the_ear[3:].min() == 1
+    assert paint.join(np.zeros(1), np.zeros(1)).min() == 1
+
+
+def test_the_photograph_takes_the_hue_of_the_skin_around_it_before_it_fades_out(merita):
+    """The ear is redder than the neck: its paint would end in a visible line"""
+    grid = np.random.default_rng(0).uniform(-0.03, 0.03, (2000, 3))
+    photo, skin = np.array([0.60, 0.35, 0.24]), np.array([0.48, 0.33, 0.25])
+    cheek = np.tile([0.5, 0.35, 0.25], (500, 1))
+    tone = part(merita).settle(grid, np.tile(photo, (2000, 1)), np.tile(skin, (2000, 1)), (cheek, cheek))
+    place = np.zeros((1, 3))
+    ear, edge = (photo * tone(place, np.array([o]))[0] for o in (0.0, 12.0))
+    assert abs(ear[0] / ear[1] - photo[0] / photo[1]) < 0.05
+    assert np.abs(edge - skin).max() < 0.01
+
+
+def test_a_beard_that_ran_into_the_skin_does_not_give_the_hue(merita):
+    rng = np.random.default_rng(0)
+    grid = rng.uniform(-0.03, 0.03, (2000, 3))
+    photo, skin, washed = np.array([0.80, 0.55, 0.44]), np.array([0.78, 0.56, 0.45]), np.array([0.74, 0.74, 0.76])
+    cheek = np.tile(photo, (500, 1)), np.tile(skin, (500, 1))
+    place = np.zeros((1, 3))
+    for much in (0.4, 1.0):
+        there = np.where((rng.random(2000) < much)[:, None], washed, skin)
+        edge = photo * part(merita).settle(grid, np.tile(photo, (2000, 1)), there, cheek)(place, np.array([12.0]))[0]
+        assert abs(edge[0] / edge[2] - skin[0] / skin[2]) < 0.12
+
+
+def test_unseen_skin_beside_the_ear_takes_the_colour_of_the_skin(merita):
+    rng = np.random.default_rng(0)
+    ear, skin = rng.uniform(-0.005, 0.005, (500, 3)), rng.uniform(-0.005, 0.005, (200, 3)) + [0.02, 0, 0]
+    red, brown = np.array([0.6, 0.35, 0.2]), np.array([0.48, 0.36, 0.28])
+    place, old = np.array([[0.004, 0, 0], [0.008, 0, 0]]), np.full((2, 3), 0.4)
+    colour = part(merita).unseen(place, old, np.array([0.0, 12.0]), (ear, np.tile(red, (500, 1))), (skin, np.tile(brown, (200, 1))))
+    assert abs(colour[0, 0] / colour[0, 2] - red[0] / red[2]) < 0.05
+    assert abs(colour[1, 0] / colour[1, 2] - brown[0] / brown[2]) < 0.05
+    assert len(part(merita).unseen(place, old, np.zeros(2), (ear, np.tile(red, (500, 1))), (skin[:0], skin[:0]))) == 2

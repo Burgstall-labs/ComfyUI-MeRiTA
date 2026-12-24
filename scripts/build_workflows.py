@@ -117,6 +117,10 @@ RESTORE_BACK = ("Restore this blurry low-resolution photo of the back of a head 
                 "head shape, hairstyle, hair length, hair colour, neck, clothing, head angle, position and framing. The face is not visible. Individual hair strands, natural hair "
                 "texture. Even soft frontal lighting without shadows or shiny highlights. Plain white background.")
 
+NO_GLASSES = ("Same photo of the same person, but without glasses: the whole eyes, both complete eyebrows, the bridge of the nose and the temples are fully visible, with no frame, no shadow "
+              "and no reflection left of the glasses. Keep exactly the same face, face shape, eyes, gaze, eyebrows, nose, lips, neutral closed-mouth expression, hairstyle, every hair strand, ears, "
+              "skin tone, skin texture, head angle, head size, position and framing. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.")
+
 
 def head():
     """Animated GLB (node "finish") + character sheet -> moving face and photographed hair. `face_views` is a list: the nodes after it run once per view."""
@@ -141,14 +145,18 @@ def head():
         "qwen_vae": ("VAELoader", {"vae_name": "qwen_image_2.1_vae_bf16.safetensors"}, None, "portraits"),
         "portrait_size": ("EmptyLatentImage", {"width": 1024, "height": 1024, "batch_size": 1}, None, "portraits"),
         **portrait("portraits", ["crops", 0], RESTORE, "portraits", 1, ["portrait_size", 0]),
-        **portrait("tied", ["portraits", 0], TIE_HAIR, "portraits with the hair tied back", 2),
+        **portrait("bare", ["portraits", 0], NO_GLASSES, "portraits without glasses", 2),
+        "clean": ("MeRiTA_TakeOffGlasses", {"portraits": ["portraits", 0], "glasses_masks": ["glasses", 0], "bare_portraits": ["bare", 0]}, None, "portraits"),
+        **portrait("tied", ["clean", 0], TIE_HAIR, "portraits with the hair tied back", 2),
         **portrait("back", ["crops", 1], RESTORE_BACK, "back of the head", 1, ["portrait_size", 0]),
         "sam": ("CheckpointLoaderSimple", {"ckpt_name": "sam3.1_multiplex_fp16.safetensors"}, None, "masks"),
         "say_hair": ("CLIPTextEncode", {"clip": ["sam", 1], "text": "hair"}, None, "masks"),
         "say_ear": ("CLIPTextEncode", {"clip": ["sam", 1], "text": "ear"}, None, "masks"),
-        **find("hair", ["portraits", 0], "say_hair", "Hair"), **find("ears", ["portraits", 0], "say_ear", "Ears"),
+        "say_glasses": ("CLIPTextEncode", {"clip": ["sam", 1], "text": "glasses"}, None, "masks"),
+        **find("glasses", ["portraits", 0], "say_glasses", "Glasses"),
+        **find("hair", ["clean", 0], "say_hair", "Hair"), **find("ears", ["clean", 0], "say_ear", "Ears"),
         **find("back_hair", ["back", 0], "say_hair", "Hair, back"), **find("back_ears", ["back", 0], "say_ear", "Ears, back"),
-        "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["portraits", 0], "device": "gpu"}, None, "head"),
+        "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["clean", 0], "head_crops": ["crops", 2], "device": "gpu", "glasses": ["clean", 1]}, None, "head"),
         "follow": ("MeRiTA_FollowFace", {"head": ["fit", 0], "frames": ["frames", 0], "device": "gpu", "fps": ["frames", 2]}, None, "head"),
         "face": ("MeRiTA_BuildFace", {"head": ["fit", 0], "face_motion": ["follow", 0], "tied_portraits": ["tied", 0]}, None, "head"),
         "photo_hair": ("MeRiTA_PhotoHair", {"animated_glb": ["face", 0], "head": ["fit", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
@@ -165,7 +173,7 @@ def workflows():
 
 GROUPS = {"input": "INPUT: character sheet", "views": "Views and masks", "pixal": "Coarse shape (Pixal3D)", "detail": "Surface detail (Hi3D)",
           "texture": "Texture (UltraTex)", "save": "RESULT: reusable character", "input_motion": "INPUT: motion", "motion": "Motion (SAM 3D Body)",
-          "rig": "RESULT: rig and animation", "portraits": "Portraits (Qwen Image 2.1)", "masks": "Hair and ears (SAM 3)", "head": "RESULT: moving face and hair"}
+          "rig": "RESULT: rig and animation", "portraits": "Portraits (Qwen Image 2.1)", "masks": "Glasses, hair and ears (SAM 3)", "head": "RESULT: moving face and hair"}
 COLUMNS = {"input": 1, "views": 2, "pixal": 5, "detail": 1, "texture": 3, "save": 1, "input_motion": 1, "motion": 3, "rig": 1, "portraits": 4, "masks": 2, "head": 1}
 
 

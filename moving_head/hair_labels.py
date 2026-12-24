@@ -16,13 +16,20 @@ from .head_mesh import head_joint, head_top, joint_places
 from .raster import tex
 
 
-def label_hair(src, folder):
-    """Hair and garment vertices of the head part of a character, with the values the next steps need"""
+def surface_colour(d, b, primitive, ids):
+    """Colours that the texture gives to these vertices"""
+    base = d["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    picture = np.asarray(image(d, b, d["textures"][base]["source"]).convert("RGB")).astype("f4") / 255
+    return tex(picture, accessor(d, b, primitive["attributes"]["TEXCOORD_0"])[ids] * [1, -1] + [0, 1])  # for tex v runs upwards
+
+
+def label_hair(src, folder, length=None):
+    """Hair and garment vertices of the head part of a character, with the values the next steps need.
+    length: how far down long hair reaches, as a share of the height of the character"""
     d, b = load(src)
     p = d["meshes"][0]["primitives"][0]
     a = p["attributes"]
     V = accessor(d, b, a["POSITION"]).astype("f8")
-    uv = accessor(d, b, a["TEXCOORD_0"])
     z = np.load(folder + "/fit.npz")
     G = np.load(folder + "/groups.npz")
     v = z["v"]
@@ -30,16 +37,18 @@ def label_hair(src, folder):
     Js = np.c_[accessor(d, b, a["JOINTS_0"]), accessor(d, b, a["JOINTS_1"])].astype(int)
     Ws = np.c_[accessor(d, b, a["WEIGHTS_0"]), accessor(d, b, a["WEIGHTS_1"])].astype("f8")
     top, hj = head_top(V, Js, Ws, joint_places(d, b)), head_joint(V, Js, Ws)
-    ids = np.flatnonzero(V[:, 1] > top - 0.46)
+    end = None if length is None else V[:, 1].max() - length * np.ptp(V[:, 1])  # height of the ends of long hair
+    ids = np.flatnonzero(V[:, 1] > (top - 0.46 if end is None else min(top - 0.46, end - 0.14)))
     X = V[ids]
-    IM = np.asarray(image(d, b).convert("RGB")).astype("f4") / 255
-    C = tex(IM, uv[ids])
+    C = surface_colour(d, b, p, ids)
     lab = np.c_[C.sum(1) / 3, C[:, 0] - C[:, 1], C[:, 1] - C[:, 2]] * [0.6, 1.6, 1.6]
     dn, j = cKDTree(v[sk]).query(X)
     chin = v[np.flatnonzero(G["chin_region"])][:, 1].min()
     eyes = v[G["eyes"]][:, 1].mean()
     face = G["hockey_mask"][sk][j]
-    S = {"hair": (X[:, 1] > eyes + 0.02) & ~face, "skin": face & (dn < 0.006) & (X[:, 1] < eyes) & (X[:, 1] > chin), "cloth": (X[:, 1] < chin - 0.12)}
+    S = {"hair": (X[:, 1] > eyes + 0.02) & ~face, "skin": face & (dn < 0.006) & (X[:, 1] < eyes) & (X[:, 1] > chin), "cloth": X[:, 1] < chin - 0.12}
+    if end is not None:  # below the shoulders there is hair too: the garment is known by what comes under the hair
+        S["cloth"] = (X[:, 1] < end - 0.02) & (X[:, 1] > end - 0.12) & (np.abs(X[:, 0] - np.median(v[sk][:, 0])) < 0.2)
     rng = np.random.default_rng(0)
     D = {k: np.sort(cKDTree(lab[rng.choice(np.flatnonzero(m), 4000)]).query(lab, k=12)[0], 1)[:, -1] for k, m in S.items()}
     raw = (D["hair"] < D["cloth"]).astype(float)
@@ -60,7 +69,7 @@ def label_hair(src, folder):
     vote, vs = field(raw, 10), field(rsk, 10)
     cloth = (vote < 0.5) & (X[:, 1] < eyes)
     skn = ((dn < 0.006) | (vs > 0.6)) & (X[:, 1] < eyes)
-    hair = ~cloth & ~skn & (X[:, 1] > chin - 0.16)
+    hair = ~cloth & ~skn & (X[:, 1] > (chin - 0.16 if end is None else end - 0.03))
     hair = (field(hair * 1.0, 6) > 0.5) & ~cloth
     # keep only what hangs together with the hair above the eyes
     g = np.round(X / 0.006).astype(int)
@@ -74,13 +83,15 @@ def label_hair(src, folder):
     return SimpleNamespace(d=d, b=b, a=a, X=X, ids=ids, Js=Js, Ws=Ws, hj=hj, D=D, hair=hair, cloth=cloth, chin=chin, field=field, sm=sm)
 
 
-def bind_hair(src, folder, out):
-    """Write the character with its hair on the head bone"""
-    q = label_hair(src, folder)
+def bind_hair(src, folder, out, length=None):
+    """Write the character with its hair on the head bone. Long hair (see label_hair) lies on the shoulders: below the chin it keeps the weights it has"""
+    q = label_hair(src, folder, length)
     d, b, a, X, ids, Js, Ws, hj, hair, cloth, chin, field, sm = q.d, q.b, q.a, q.X, q.ids, q.Js, q.Ws, q.hj, q.hair, q.cloth, q.chin, q.field, q.sm
     # head weight: a smooth field, full inside the hair, fading over about 2 cm into the skin below it; the garment is left alone
     kf = field(hair * 1.0, 9)
     k = np.where(cloth, sm((kf - 0.6) / 0.4), np.where(hair, sm((kf - 0.05) / 0.4), sm((kf - 0.05) / 0.6)))
+    if length is not None:
+        k *= sm((X[:, 1] - chin - 0.02) / 0.08)
     W8 = Ws[ids] * (1 - k[:, None])
     J8 = Js[ids].copy()
     is_ = J8 == hj

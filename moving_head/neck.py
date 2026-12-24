@@ -54,7 +54,8 @@ def garment_in_picture(picture, free, skin, cloth, px):
 
 def carry_tone(points, before, photo, amount, free):
     """Change of the generated colours (of log(colour + 0.02)) that takes skin which the portraits do not reach to the tone of the painted skin around it.
-    amount: how much each point is painted over; free: 0 for points that keep their colour"""
+    amount: how much each point is painted over; free: 0 for points that keep their colour
+    It makes nothing lighter than the painted skin is: what the portraits lighten can be a shadow, and the skin beside it is light already"""
     shift = np.zeros((len(points), 3))
     b = np.flatnonzero(amount > 0.7)
     if len(b) < 100:
@@ -65,7 +66,11 @@ def carry_tone(points, before, photo, amount, free):
     d, j = t.query(points, k=40, workers=8)
     w = 1 / (d + 0.004) ** 2
     far = 1 - sm((d[:, 0] - 0.02) / 0.03)  # a wide area that no portrait shows is no strip
-    return (step[j] * w[..., None]).sum(1) / w.sum(1)[:, None] * (far * free)[:, None]
+    mean = lambda x: (x[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    here = np.log(before + 0.02)[cKDTree(points).query(points, k=min(40, len(points)), workers=8)[1]].mean(1)
+    step, light = mean(step), lambda x: np.exp(x).mean(1)
+    most = np.maximum(light(mean(np.log(photo[b] + 0.02))), light(here))
+    return (step - np.maximum(np.log(light(here + step) / most), 0)[:, None]) * (far * free)[:, None]
 
 
 def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):

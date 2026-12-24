@@ -20,6 +20,7 @@ MODELS = Path(folder_paths.models_dir, "gnm")
 Crops = io.Custom("MERITA_HEAD_CROPS")
 Head = io.Custom("MERITA_HEAD")
 FaceMotion = io.Custom("MERITA_FACE_MOTION")
+Glasses = io.Custom("MERITA_GLASSES")
 FACE_VIEWS = ("front", "right", "left")
 VIEWS = (*FACE_VIEWS, "back")
 
@@ -44,6 +45,13 @@ def _models():
 
 def _picture(image):
     return (image[0, ..., :3].cpu().numpy() * 255).round().clip(0, 255).astype(np.uint8)
+
+
+def _face_and_hair(images):
+    """Long hair has the three views twice: (the pictures of the head, the larger ones that hold all of the hair or None)"""
+    images = list(images)
+    n = len(FACE_VIEWS)
+    return (images[:n], images[n:]) if len(images) == 2 * n else (images, None)
 
 
 def _portraits(images, names):
@@ -96,16 +104,65 @@ class MeRiTA_HeadCrops(io.ComfyNode):
             category=CATEGORY,
             inputs=[io.Image.Input("front", tooltip="The front view from Split Character Sheet, or a larger picture of the same standing figure on a plain background. Best is the picture that the sheet and the motion video were made from: the face then keeps its proportions."),
                     *[io.Image.Input(view) for view in ("right", "back", "left")]],
-            outputs=[io.Image.Output("face_views", is_output_list=True, tooltip="Front, right and left. Every node after this runs once for each."),
+            outputs=[io.Image.Output("face_views", is_output_list=True, tooltip="Front, right and left, and for long hair the same three once more with all of the hair. Every node after this runs once for each."),
                      io.Image.Output("back_view"), Crops.Output("head_crops")],
         )
 
     @classmethod
     def execute(cls, front, right, back, left):
-        from .moving_head.pipeline import head_crop
-        found = {name: head_crop(_picture(image)) for name, image in {"front": front, "right": right, "left": left, "back": back}.items()}
-        images = {name: torch.from_numpy(picture.astype(np.float32) / 255)[None] for name, (picture, _) in found.items()}
-        return io.NodeOutput([images[name] for name in FACE_VIEWS], images["back"], {name: crop for name, (_, crop) in found.items()})
+        from .moving_head.pipeline import HEAD_TOP, head_crop, long_hair
+        views = {name: _picture(image) for name, image in {"front": front, "right": right, "left": left, "back": back}.items()}
+        found = {name: head_crop(view) for name, view in views.items()}
+        tensor = lambda picture: torch.from_numpy(picture.astype(np.float32) / 255)[None]
+        faces, crops = [tensor(found[name][0]) for name in FACE_VIEWS], {name: crop for name, (_, crop) in found.items()}
+        length = long_hair(views)
+        if length is None:
+            return io.NodeOutput(faces, tensor(found["back"][0]), crops)
+        # long hair gets pictures of its own that hold all of it: the same three views again and a larger one from behind
+        found = {name: head_crop(view, (length + 0.02) / (1 - HEAD_TOP)) for name, view in views.items()}
+        crops["hair"] = {name: crop for name, (_, crop) in found.items()}
+        crops["back"], crops["hair_length"] = crops["hair"]["back"], length
+        return io.NodeOutput([*faces, *(tensor(found[name][0]) for name in FACE_VIEWS)], tensor(found["back"][0]), crops)
+
+
+class MeRiTA_TakeOffGlasses(io.ComfyNode):
+    """The second set of pictures is only made for a character with glasses"""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MeRiTA_TakeOffGlasses", display_name="Take Off Glasses",
+            description="Take glasses out of the portraits, so that the face does not grow together with them. The hair step puts them back as a stiff part of their own. "
+                        "Without glasses the portraits pass unchanged and the pictures without glasses are not made at all.",
+            category=CATEGORY, is_input_list=True,
+            inputs=[io.Image.Input("portraits", tooltip="Front, right and left portrait, 1024 x 1024. For long hair the three larger ones after them."),
+                    io.Mask.Input("glasses_masks", tooltip="Glasses in the same pictures; empty without glasses."),
+                    io.Image.Input("bare_portraits", lazy=True, tooltip="The same pictures without glasses, nothing else changed.")],
+            outputs=[io.Image.Output("portraits", is_output_list=True), Glasses.Output("glasses")],
+        )
+
+    @staticmethod
+    def _worn(masks):
+        from .moving_head.pipeline import worn
+        masks = _face_and_hair(masks)
+        found = _masks(masks[0], FACE_VIEWS)
+        return (found, masks[1] and _masks(masks[1], FACE_VIEWS)) if worn(found) else None
+
+    @classmethod
+    def check_lazy_status(cls, portraits, glasses_masks, bare_portraits=(None,)):
+        return ["bare_portraits"] if bare_portraits[0] is None and cls._worn(glasses_masks) else []
+
+    @classmethod
+    def execute(cls, portraits, glasses_masks, bare_portraits=(None,)):
+        from .moving_head.pipeline import take_off
+        found = cls._worn(glasses_masks)
+        if not found:
+            return io.NodeOutput(portraits, None)
+        if bare_portraits[0] is None:
+            raise ValueError("The character wears glasses: connect the same portraits without glasses.")
+        sets = [take_off(_portraits(p, FACE_VIEWS), _portraits(b, FACE_VIEWS), m) for p, b, m in zip(_face_and_hair(portraits), _face_and_hair(bare_portraits), found) if p]
+        clean = [torch.from_numpy(s["clean"][name].astype(np.float32) / 255)[None] for s in sets for name in FACE_VIEWS]
+        return io.NodeOutput(clean, sets[0])
 
 
 class MeRiTA_FitHead(io.ComfyNode):
@@ -115,7 +172,9 @@ class MeRiTA_FitHead(io.ComfyNode):
             node_id="MeRiTA_FitHead", display_name="Fit Face to Character",
             description="Fit the GNM head model to the animated character and its portraits, and give the head the face shape of the portraits.",
             category=CATEGORY, is_input_list=True,
-            inputs=[io.File3DGLB.Input("animated_glb"), io.Image.Input("portraits", tooltip="Front, right and left portrait, 1024 x 1024, lips closed."), DEVICE],
+            inputs=[io.File3DGLB.Input("animated_glb"),
+                    io.Image.Input("portraits", tooltip="Front, right and left portrait, 1024 x 1024, lips closed. For long hair the three larger ones after them."),
+                    Crops.Input("head_crops"), DEVICE, Glasses.Input("glasses", optional=True, tooltip="From Take Off Glasses.")],
             outputs=[Head.Output("head"), io.String.Output("report")],
         )
 
@@ -124,13 +183,15 @@ class MeRiTA_FitHead(io.ComfyNode):
         return _problem() or True  # said before the run starts, not after the animation is made
 
     @classmethod
-    def execute(cls, animated_glb, portraits, device):
+    def execute(cls, animated_glb, portraits, head_crops, device, glasses=(None,)):
         from .moving_head.pipeline import fit_head
+        portraits, larger = _face_and_hair(portraits)
         models, portraits = _models(), _portraits(portraits, FACE_VIEWS)
+        larger = larger and _portraits(larger, FACE_VIEWS)
         folder = Path(mkdtemp(prefix="merita_head_", dir=_temp()))  # kept: the cached head refers to it. ComfyUI empties temp when it starts
         (folder / "animated.glb").write_bytes(animated_glb[0].get_bytes())
-        report = fit_head(folder / "animated.glb", folder, portraits, _detector(device[0]), models)
-        return io.NodeOutput({"folder": str(folder), "portraits": portraits}, json.dumps(report, indent=1, default=float))
+        report = fit_head(folder / "animated.glb", folder, portraits, _detector(device[0]), models, head_crops[0].get("hair_length"), glasses[0])
+        return io.NodeOutput({"folder": str(folder), "portraits": portraits, "larger": larger, "glasses": glasses[0]}, json.dumps(report, indent=1, default=float))
 
 
 class MeRiTA_FollowFace(io.ComfyNode):
@@ -175,7 +236,7 @@ class MeRiTA_BuildFace(io.ComfyNode):
     @classmethod
     def execute(cls, head, face_motion, tied_portraits):
         from .moving_head.pipeline import make_face
-        head, tied = head[0], _portraits(tied_portraits, FACE_VIEWS)
+        head, tied = head[0], _portraits(_face_and_hair(tied_portraits)[0], FACE_VIEWS)
         with TemporaryDirectory(prefix="merita_face_", dir=_temp()) as folder:
             out = Path(folder, "face.glb")
             report = make_face(head["folder"], folder, face_motion[0], head["portraits"], tied, _models(), out,
@@ -189,7 +250,7 @@ class MeRiTA_PhotoHair(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MeRiTA_PhotoHair", display_name="Photo Hair",
-            description="Replace the lumpy generated hair with a smooth body that carries the hair of the portraits, with fine strands on top.",
+            description="Replace the lumpy generated hair with a smooth body that carries the hair of the portraits, with fine strands on top. Glasses are put on here too.",
             category=CATEGORY, is_input_list=True,
             inputs=[io.File3DGLB.Input("animated_glb", tooltip="From Build Moving Face."), Head.Input("head"), Crops.Input("head_crops"), io.Image.Input("back_portrait"),
                     io.Mask.Input("hair_masks", tooltip="Hair in the front, right and left portrait."), io.Mask.Input("ear_masks", tooltip="Ears in the front, right and left portrait."),
@@ -199,16 +260,18 @@ class MeRiTA_PhotoHair(io.ComfyNode):
 
     @classmethod
     def execute(cls, animated_glb, head, head_crops, back_portrait, hair_masks, ear_masks, back_hair_mask, back_ear_mask):
-        from .moving_head.pipeline import make_hair
+        from .moving_head.pipeline import finish_glasses, make_hair
         head = head[0]
-        portraits = {**head["portraits"], **_portraits(back_portrait, ("back",))}
-        hair, ears = _masks([*hair_masks, *back_hair_mask], VIEWS), _masks([*ear_masks, *back_ear_mask], VIEWS)
+        portraits = {**(head.get("larger") or head["portraits"]), **_portraits(back_portrait, ("back",))}
+        hair, ears = (_masks([*(_face_and_hair(masks)[1] or masks), *back], VIEWS) for masks, back in ((hair_masks, back_hair_mask), (ear_masks, back_ear_mask)))
         with TemporaryDirectory(prefix="merita_hair_", dir=_temp()) as folder:
             face, out = Path(folder, "face.glb"), Path(folder, "hair.glb")
             face.write_bytes(animated_glb[0].get_bytes())
-            report = make_hair(face, head["folder"], portraits, head_crops[0], hair, ears, _models(), out)
+            report = make_hair(face, head["folder"], portraits, head_crops[0], hair, ears, _models(), out, head["portraits"])
+            if head.get("glasses"):
+                report["glasses"] = finish_glasses(out, head["folder"], head["glasses"], _models())
             data, report["glb_repairs"] = conform_glb(out.read_bytes())
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 
 
-HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_FitHead, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PhotoHair]
+HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_TakeOffGlasses, MeRiTA_FitHead, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PhotoHair]

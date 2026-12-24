@@ -81,3 +81,36 @@ def calm(d, b, writer, skin, shares):
                 t[key] = done[i, id(share)]
         n += int((share > 0.5).sum())
     return n
+
+
+def four_bones(weights):
+    """The four strongest bones of every point (N, 4) and their shares. The fifth is taken off them all: where two bones change places the share is zero,
+    so that neighbours that chose differently still move together"""
+    order = np.argsort(-weights, 1)[:, :5]
+    share = np.take_along_axis(weights, order, 1)
+    if share.shape[1] == 5:
+        share = share[:, :4] - share[:, 4:]
+        order = order[:, :4]
+    return order, share / np.maximum(share.sum(1, keepdims=True), 1e-12)
+
+
+def border(quads, count):
+    """Which of the `count` points lie at the edge of a surface of four-cornered faces"""
+    e = np.sort(np.concatenate([quads[:, [k, (k + 1) % 4]] for k in range(4)]), 1)
+    e, used = np.unique(e, axis=0, return_counts=True)
+    out = np.zeros(count, bool)
+    out[e[used == 1]] = True
+    return out
+
+
+def buried(points, hair, share, edge=0.015, near=0.012):
+    """Which points lie close to the hair body and further than `edge` from where it ends (share: 1 = hair, 0 = its rim under the skin)"""
+    out = np.zeros(len(points), bool)
+    whole = share > 0.7
+    if not whole.any():
+        return out
+    inside = np.ones(len(hair), bool) if whole.all() else cKDTree(hair[~whole]).query(hair, distance_upper_bound=edge, workers=8)[0] > edge
+    distance, j = cKDTree(hair).query(points, distance_upper_bound=near, workers=8)
+    found = np.isfinite(distance)
+    out[found] = inside[j[found]] & whole[j[found]]
+    return out
