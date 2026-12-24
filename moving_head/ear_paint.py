@@ -4,6 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 NEAR, FAR = 10.0, 18.0  # mm outside the outline: up to NEAR the skin takes the photograph fully, at FAR not any more
+LIGHT = np.array([0.3, 0.59, 0.11])
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
 
@@ -36,12 +37,18 @@ def gain(photo, old, weight):
     return np.clip(np.median(photo[k], 0) / np.maximum(np.median(old[k], 0), 0.02), 0.7, 1.3) if k.sum() > 50 else np.ones(3)
 
 
-def settle(points, photo, skin):
+def settle(points, photo, skin, cheek=None):
     """The photograph is lit differently from the finished skin of face and neck. points: finished skin around the ear, photo, skin: its colour there and here
+    cheek: the same two colours all over this side of the face. The hue comes from there: right beside the ear a generated beard or hair can wash out the skin
     -> function that gives the factor for every place; it changes slowly from one side of the ear to the other"""
     if len(points) < 100:
         return lambda p: np.ones((len(p), 3))
-    ratio, tree = np.log((skin + 0.02) / (photo + 0.02)), cKDTree(points)
+    change = lambda photo, skin: np.log((skin + 0.02) / (photo + 0.02))
+    ratio, tree = change(photo, skin), cKDTree(points)
+    if cheek is not None and len(cheek[0]) >= 100:
+        hue = np.median(change(*cheek) - change(cheek[0] @ LIGHT, cheek[1] @ LIGHT)[:, None], 0)
+        # the brightness of what comes out is that of the skin here
+        ratio = hue + np.log((skin @ LIGHT + 0.02) / ((photo * np.exp(hue)) @ LIGHT + 0.02))[:, None]
 
     def tone(p):
         d, j = tree.query(p, k=min(150, len(points)), workers=8)

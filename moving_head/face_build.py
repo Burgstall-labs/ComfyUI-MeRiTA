@@ -312,7 +312,11 @@ def build_face(
     mind = np.full(lb.max() + 1, 9.0)
     np.minimum.at(mind, lb[wl], np.where(near < 0.03, bd, 0))
     loose = (cnt[fl] < 1500) & (mind[fl] > 0.003)
-    ki = np.flatnonzero(kf)[~loose]
+    kf[np.flatnonzero(kf)[loose]] = False
+    whole = seam.mend(wl[cf], kf, patch[fj_])
+    rep["hole_triangles_put_back"] = int((whole & ~kf).sum())
+    kf = whole
+    ki = np.flatnonzero(kf)
     rep["cut_faces"] = int((~kf).sum())
     rep["loose_faces_removed"] = int(loose.sum())
     # ---- expression of the clip, relative to its own neutral start
@@ -382,7 +386,7 @@ def build_face(
         D3 = Dg.reshape(len(ex), -1, 3)
         drop = oz(np.array([float(n_ == "jaw_drop") for n_ in ox.expression_names])) - oz(eb * 0)
         D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s)
-        rep["jaw_brought_back"] = dict(frames=int((held > 0).sum()), most_mm=round(float(held.max() * 1000), 1))
+        rep["jaw_brought_back"] = dict(frames=int((held > 1e-3).sum()), most_mm=round(float(held.max() * 1000), 1))
     U, Sv, Vt = np.linalg.svd(Dg, full_matrices=False)
     for K in range(4, 60):
         err = np.linalg.norm((Dg - (U[:, :K] * Sv[:K]) @ Vt[:K]).reshape(len(ex), -1, 3), axis=2).max()

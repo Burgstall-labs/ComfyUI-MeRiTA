@@ -1,6 +1,8 @@
 """The new face goes on for some millimetres under the generated skin around it. This keeps that hem under the skin."""
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 DEPTH = 1.0e-3  # m below the skin
@@ -30,4 +32,21 @@ def tuck_faces(points, normals, depth, faces, skin, skin_normals):
     out = np.zeros(len(points))
     for k in range(3):
         np.maximum.at(out, faces[:, k], np.where(INSIDE[:, k] > 0.3, need, 0).max(1))
+    return out
+
+
+def mend(faces, kept, covered):
+    """The cut for the new face is one piece. Smaller pieces beside it are holes: the underside of an ear lobe faces away from the model as the inner
+    shell of the head does. faces: of welded points; kept, covered (under the new face): per triangle -> kept with the holes closed"""
+    gone = np.flatnonzero(~kept)
+    if not len(gone):
+        return kept
+    edges = np.sort(faces[gone][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+    edge = np.unique(edges, axis=0, return_inverse=True)[1].ravel()
+    n = len(gone) + edge.max() + 1
+    piece = connected_components(coo_matrix((np.ones(len(edge)), (np.repeat(np.arange(len(gone)), 3), len(gone) + edge)), shape=(n, n)), directed=False)[1][: len(gone)]
+    size = np.bincount(piece)
+    back = (np.bincount(piece, covered[gone]) < 0.5 * size) & (np.arange(len(size)) != size.argmax())
+    out = kept.copy()
+    out[gone[back[piece]]] = True
     return out

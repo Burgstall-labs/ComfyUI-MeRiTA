@@ -36,7 +36,33 @@ def opened(jaw, degrees, slide):
 def test_a_jaw_within_its_reach_is_left_alone(jaw):
     points, groups, share, move = opened(jaw, 18, 0.008)
     out, held = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)
-    assert (out == move[None]).all() and held[0] == 0
+    assert np.allclose(out, move[None], atol=2e-4) and held[0] < 1e-4
+
+
+@pytest.mark.parametrize("degrees", [3, 6, 10, 15, 20, 26])
+def test_the_teeth_are_on_the_bone_however_far_the_mouth_is_open(jaw, degrees):
+    points, groups, share, move = opened(jaw, degrees, 0.0004 * degrees)
+    true = move[TEETH].copy()
+    move[TEETH] *= 0.5  # the head model lets them lag behind
+    out = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)[0][0]
+    assert np.abs(out[TEETH] - true).max() < 5e-4
+
+
+def test_pressed_lips_do_not_push_the_lower_teeth_into_the_upper_ones(jaw):
+    """a muscle lifts the skin of the chin, the bone stays where the teeth meet"""
+    points, groups, share, _ = opened(jaw, 0, 0)
+    move = np.zeros_like(points)
+    move[CHIN] = move[TEETH] = [0, 0.005, 0.001]
+    out = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)[0][0]
+    assert np.abs(out[TEETH]).max() < 5e-4
+    assert np.allclose(out[CHIN], move[CHIN], atol=1e-4)
+
+
+def test_a_half_open_jaw_is_not_pushed_forward(jaw):
+    """the joint slides as the mouth opens: not much at 8 degrees"""
+    points, groups, share, move = opened(jaw, 8, 0.015)
+    out, held = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)
+    assert held[0] > 0.003 and out[0][TEETH][:, 2].mean() < move[TEETH][:, 2].mean() - 0.003
 
 
 def test_a_chin_pulled_off_its_joint_comes_back(jaw):
@@ -98,7 +124,10 @@ def test_only_the_lower_face_goes_with_the_jaw(jaw, merita):
 def test_the_jaw_moves_without_a_jump(jaw):
     moves = np.stack([opened(jaw, a, a * 0.0013)[3] for a in np.linspace(0, 30, 121)])
     points, groups, share, _ = opened(jaw, 0, 0)
+    moves[:, TEETH] *= 0.6
     out, _ = jaw.hold(moves, points, groups, share, np.eye(3), 1.0)
+    length = np.linalg.norm((points + out)[:, TEETH].mean(1) - (points + out)[:, CHIN].mean(1), axis=1)
+    assert np.abs(np.diff(length)).max() < 4e-4
     step = lambda d, s: np.linalg.norm(np.diff(d[:, s].mean(1), axis=0), axis=1)
     assert step(out, CHIN).max() < 1.5 * step(moves, CHIN).max() and step(out, TEETH).max() < 2 * step(moves, TEETH).max()
 

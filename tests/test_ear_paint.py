@@ -69,3 +69,16 @@ def test_the_photograph_takes_the_tone_of_the_skin_around_it(merita):
 def test_without_skin_around_the_photograph_stays_as_it_is(merita):
     none = np.zeros((5, 3))
     assert (part(merita).settle(none, none, none)(np.ones((4, 3))) == 1).all()
+
+
+def test_the_ear_keeps_the_hue_of_the_photograph_where_the_skin_beside_it_is_pale(merita):
+    """a generated grey beard reaches the ear and washes out the skin there: that says how bright the ear is, but not which colour skin has"""
+    ear = part(merita)
+    r = np.random.default_rng(0)
+    around = np.c_[r.uniform(0.02, 0.03, 300), r.uniform(-0.03, 0.03, 300), np.zeros(300)]
+    photo = np.array([0.84, 0.62, 0.52]) * r.uniform(0.9, 1.1, (300, 1))
+    skin = photo * 0.9 * [0.93, 1.02, 1.07]
+    cheek = np.array([0.84, 0.62, 0.52]) * r.uniform(0.8, 1.2, (500, 1))
+    got = ear.settle(around, photo, skin, (cheek, cheek * 0.95))(around[:50])
+    assert np.allclose(got / got.mean(1, keepdims=True), 1, atol=0.01)  # no change of hue
+    assert np.allclose((photo[:50] * got) @ ear.LIGHT, skin[:50] @ ear.LIGHT, rtol=0.03)

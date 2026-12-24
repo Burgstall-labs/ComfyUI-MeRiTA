@@ -20,7 +20,7 @@ def raster(tri, z, W, H):
         if not len(some):
             continue
         most = int(min(hi_n, n.max()))
-        for ks in np.array_split(some, max(1, len(some) * most**2 // CELLS)):
+        for ks in np.array_split(some, np.clip(len(some) * most**2 // CELLS, 1, len(some))):
             wide, high = (hi - lo + 1)[ks].max(0)
             rows = max(1, CELLS // (len(ks) * wide))
             for first in range(0, high, rows):  # a box as large as the picture goes in strips

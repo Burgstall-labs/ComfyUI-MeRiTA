@@ -1,16 +1,17 @@
 """The lower jaw is one bone that hangs on its joint before the ears: it turns about the joint, and the joint itself slides a little forward and down.
 The head model knows no bones. In a wide open mouth, followed from a front picture that does not show the depth, it pulls the chin off the joint,
-and the lower teeth stay behind the skin. Here such a chin comes back to where the bone can bring it, and the lower teeth go with it.
-A jaw within its reach stays exactly as it was followed."""
+and the lower teeth stay behind the skin. Here such a chin comes back to where the bone can bring it. Skin within the reach of the bone stays as it was followed.
+The lower teeth and the tongue are on the bone in every frame."""
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 SLIDE = 0.015  # m, how far the joint slides at most
+SLIDE_TURN = 0.0006  # m per degree: it slides as the mouth opens, a jaw that is hardly open is not pushed forward
 TURN = 32.0  # degrees, a mouth open as wide as it goes
 WAY = np.array([0.0, -0.5, 0.866])  # the joint slides forward and down
 DEPTH = 0.3  # a millimetre in depth, which the clip does not show, counts this much against one in the picture
-WHOLE = 0.003  # m, from this much correction on the teeth follow the bone alone
+EASE = 8.0  # degrees: the skin of a mouth that is hardly open moves by its muscles and is not corrected
 THIN = 0.004  # m, so much flatter a stretched lip can lie on the teeth
 LIP_FADE = 0.025  # m, within this distance the skin changes from following the lip to following the chin
 
@@ -29,22 +30,23 @@ def carried(move, chin):
 
 
 def reach(at, slide_most):
-    """at: (T, 2) up and forward of the chin from the joint in its resting place, first row: at rest -> turn (T, degrees) and slide (T) that bring the chin nearest"""
+    """at: (T, 2) up and forward of the chin from the joint in its resting place, first row: at rest -> turn (T, degrees) and slide (T) that bring the chin nearest.
+    The teeth meet at rest: it does not turn further than that"""
     rest, way, weight = at[0], WAY[1:], np.array([1.0, DEPTH])
 
     def nearest(turn):
         c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
         on = np.stack((rest[0] * c - rest[1] * s, rest[0] * s + rest[1] * c), -1)
         left = at[:, None] - on
-        slide = np.clip((left * weight * way).sum(-1) / (way * weight * way).sum(), 0, slide_most)
+        slide = np.clip((left * weight * way).sum(-1) / (way * weight * way).sum(), 0, np.minimum(slide_most, SLIDE_TURN * turn))
         cost = ((left - slide[..., None] * way) ** 2 * weight).sum(-1)
         k = cost.argmin(1)
         rows = np.arange(len(at))
         return np.broadcast_to(turn, cost.shape)[rows, k], slide[rows, k]
 
-    turn = nearest(np.arange(-6, TURN + 0.1, 0.2)[None])[0]
+    turn = nearest(np.arange(0, TURN + 0.1, 0.2)[None])[0]
     for step in (0.02, 0.002):
-        turn, slide = nearest(np.minimum(turn[:, None] + np.arange(-12, 13) * step, TURN))
+        turn, slide = nearest(np.clip(turn[:, None] + np.arange(-12, 13) * step, 0, TURN))
     return turn, slide
 
 
@@ -63,28 +65,23 @@ def hold(moves, points, groups, share, R, size):
     bone = np.einsum("tab,b->ta", Q, chin - at) + at + slide[:, None] * WAY
     back = bone - now
     back[:, 0] = 0
+    x = np.clip(turn / EASE, 0, 1)
+    ease = x * x * (3 - 2 * x)
+    back *= ease[:, None]
     held = np.linalg.norm(back, axis=1)
-    held[held < 5e-5] = 0
-    k = np.flatnonzero(held)
-    out = moves.copy()
-    if not len(k):
-        return out, held * size
-    change = back[k, None] * share[None, :, None]
-    x = np.clip(held[k] / WHOLE, 0, 1)
-    whole = (x * x * (3 - 2 * x))[:, None, None]
-    ride = lambda p: np.einsum("tab,nb->tna", Q[k], p - at) + at + slide[k, None, None] * WAY
+    change = back[:, None] * share[None, :, None]
+    ride = lambda p: np.einsum("tab,nb->tna", Q, p - at) + at + slide[:, None, None] * WAY
     if groups.get("lower_lip") is not None:  # the clip shows how low it is, but not how far back: there the teeth hold it
         lip = np.flatnonzero(groups["lower_lip"])
         middle = lip[np.abs(X[lip, 0] - chin[0]) < 0.35 * np.abs(X[lip, 0] - chin[0]).max()]
-        forward = np.maximum((ride(X[middle]) - X[middle] - D[k][:, middle])[:, :, 2].mean(1) - THIN, 0)
+        forward = ease * np.maximum((ride(X[middle]) - X[middle] - D[:, middle])[:, :, 2].mean(1) - THIN, 0)
         near = np.clip(1 - cKDTree(X[lip]).query(X)[0] / LIP_FADE, 0, 1)
         near = (near * near * (3 - 2 * near))[None, :, None]
-        change = change * (1 - near) + near * share[None, :, None] * whole * forward[:, None, None] * np.array([0, 0, 1.0])
+        change = change * (1 - near) + near * share[None, :, None] * forward[:, None, None] * np.array([0, 0, 1.0])
     teeth = np.flatnonzero(groups["lower_teeth"])
     on_bone = ride(X[teeth]) - X[teeth]
-    on_bone[:, :, 0] += (now - chin)[k, None, 0]
-    change[:, teeth] = whole * (on_bone - D[k][:, teeth])
+    on_bone[:, :, 0] += (now - chin)[:, None, 0]
+    change[:, teeth] = on_bone - D[:, teeth]
     if groups.get("tongue") is not None:  # it lies on the bone
         change[:, groups["tongue"]] = change[:, teeth].mean(1, keepdims=True)
-    out[k] += (change @ R.T * size).astype(out.dtype)
-    return out, held * size
+    return moves + (change @ R.T * size).astype(moves.dtype), held * size
