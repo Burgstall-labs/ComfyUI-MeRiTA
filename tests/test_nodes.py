@@ -69,3 +69,23 @@ def test_missing_eyelid_dependencies_are_reported_as_skipped(merita, folders, mo
     assert reason in caplog.text
     assert (folders / "output/merita/clip_00001_.glb").read_bytes() == source
     assert json.loads((folders / "output/merita/clip_00001_.json").read_text()) == json.loads(report)
+
+
+def test_the_bridge_lasts_as_long_at_every_frame_rate(merita):
+    bridge_length = merita.animate_nodes.bridge_length
+    assert bridge_length(12, 24, None) == bridge_length(12, 24, 24.0) == bridge_length(12, 24, 23.976) == (12, 24)
+    assert bridge_length(12, 24, 60.0) == (30, 60) and bridge_length(1, 1, 8.0) == (1, 1)
+
+
+def test_the_file_tells_where_the_motion_video_begins(merita, tmp_path):
+    from importlib import import_module
+    from test_arm_clearance import _write
+    _write(tmp_path / "a.glb", 45)
+    read = import_module(f"{merita.__name__}.mhr_binding.glb").read_glb
+    before = read(tmp_path / "a.glb")
+    merita.animate_nodes.mark_motion_start(tmp_path / "a.glb", 35)
+    after = read(tmp_path / "a.glb")
+    assert after[0]["animations"][0]["extras"]["merita_first_motion_frame"] == 35 and bytes(after[1])[: len(before[1])] == bytes(before[1])
+    clock = import_module(f"{merita.__name__}.moving_head.pipeline").animation_clock(tmp_path / "a.glb")
+    assert clock[2] == 35
+    merita.animate_nodes.mark_motion_start(tmp_path / "a.glb", None)

@@ -5,6 +5,7 @@ they follow every character's own brows. Depth comes from how much the expressio
 shortening e has amplitude L/pi*sqrt(e); FOLD is the share the fold takes."""
 
 import json
+import shutil
 
 import numpy as np
 from PIL import Image
@@ -21,7 +22,7 @@ from .glb_edit import Writer, accessor, load
 EASE, FOLD, SHADE, WIDTH, SHARP, LEVELS = 1.0, 0.7, 0.4, 0.45, 0.7, 3
 
 
-def add_wrinkles(src, folder, models, out, start, frames_in_clip=None):
+def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0):
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     rep = {}
     z = np.load(folder + "/face.npz")
@@ -326,8 +327,8 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None):
             e_ = np.maximum(e_, 0)
             A = FOLD * lam * scale / np.pi * np.sqrt(e_) * sm((e_ - 0.015) / 0.07)
             A = gaussian_filter1d(
-                A, EASE, mode="nearest"
-            )  # EASE: skin follows the muscles with a small delay-free softening, in frames; mm; the skin shortens a few per cent before it folds
+                A, EASE * fps / 24, mode="nearest"
+            )  # EASE: skin follows the muscles with a small delay-free softening, in frames of a 24 fps clip; mm; the skin shortens a few per cent before it folds
         if own is None:
             if A.max() < 0.02:
                 rep.setdefault("unused", []).append(nm)
@@ -352,6 +353,11 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None):
         ST.append(
             (gi, Fa[sel], sv_, d[sv_] / sf_, np.clip(ee[jj], 0, 1) * (1.0 if sf_ == 1 else 0.8 if own else 0.97), (Xf[ku] * wl[..., None]).sum(1))
         )
+    if not names:  # a calm clip folds nothing
+        shutil.copyfile(src, out)
+        rep["wrinkle_targets"] = 0
+        say(json.dumps(rep))
+        return rep
     TG = np.stack(TG)
     WG = np.stack(WG, 1)
     K = len(MT)
@@ -505,7 +511,7 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None):
     s = an["samplers"][ch["sampler"]]
     ow_ = accessor(d, b, s["output"]).reshape(-1, K)
     nf0 = len(ow_)
-    fr, share = timing(nf0, start, frames_in_clip or len(wt))
+    fr, share = timing(nf0, start, frames_in_clip or len(wt), round(fps))
     ww = WG[fr] * share[:, None]
     assert np.allclose(ow_, wt[fr] * share[:, None], atol=1e-5)
     s["output"] = w.accessor(np.c_[ow_, ww].astype("f4").reshape(-1), "SCALAR")

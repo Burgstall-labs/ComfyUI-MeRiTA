@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 
 from . import say
 from .glb_edit import Writer, accessor, load
+from .head_mesh import head_joint, head_top, joint_places
 
 LIM = 12.0  # degrees
 
@@ -100,11 +101,10 @@ def fix_surface(src, out):
     nl = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
     ang = np.degrees(np.arccos(np.clip((nl * gn).sum(1), -1, 1)))
     # only where the surface itself is smooth (its direction agrees with its 5 mm neighbourhood) and only on the neck: no hair, folds or cloth
-    top = v[:, 1].max()
     JI = np.hstack([accessor(d, b, A[k]).astype(int) for k in ("JOINTS_0", "JOINTS_1") if k in A])
     WE = np.hstack([accessor(d, b, A[k]).astype(float) for k in ("WEIGHTS_0", "WEIGHTS_1") if k in A])
     WE /= np.maximum(WE.sum(1, keepdims=True), 1e-9)
-    hj = int(np.bincount(JI[v[:, 1] > top - 0.05][:, 0]).argmax())
+    top, hj = head_top(v, JI, WE, joint_places(d, b)), head_joint(v, JI, WE)
     hw = (WE * (JI == hj)).sum(1)
     z_ = np.flatnonzero(good & (v[:, 1] > top - 0.36) & (hw > 0.03) & (hw < 0.985))
     nb = cKDTree(v[z_]).query(v[z_], k=48, workers=8)[1]

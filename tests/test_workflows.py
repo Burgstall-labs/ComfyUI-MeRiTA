@@ -59,8 +59,8 @@ def test_the_video_frame_rate_drives_the_animation():
     for name in NAMES[1:]:
         graph = api(name)
         source = [k for k, n in graph.items() if n["class_type"] == "GetVideoComponents"][0]
-        for node in ("MeRiTA_GroundMotion", "MeRiTA_BindCharacter"):
-            assert nodes_of(graph, node)[0]["fps"] == [source, 2]
+        for node in ("MeRiTA_TPoseBridge", "MeRiTA_GroundMotion", "MeRiTA_BindCharacter", "MeRiTA_FollowFace"):
+            assert all(inputs["fps"] == [source, 2] for inputs in nodes_of(graph, node)), node
 
 
 def test_the_saved_front_view_is_the_split_view_and_the_saved_mesh_is_aligned():

@@ -51,6 +51,9 @@ def test_portraits_and_masks_are_checked(merita):
     with pytest.raises(ValueError, match="right portrait must be 1024 x 1024 pixels, not 512 x 768"):
         module._portraits([good, torch.zeros(1, 768, 512, 3), good], module.FACE_VIEWS)
     assert module._masks([torch.ones(1, 1024, 1024)] * 4, module.VIEWS)["back"].all()
+    halves = torch.zeros(2, 1024, 1024)
+    halves[0, :512], halves[1, 512:] = 1, 1
+    assert module._masks([halves] * 4, module.VIEWS)["front"].all(), "two ears can come as two masks"
     with pytest.raises(ValueError, match="Expected 4 masks"):
         module._masks([torch.ones(1024, 1024)] * 3, module.VIEWS)
     with pytest.raises(ValueError, match="1024 x 1024"):
@@ -106,6 +109,8 @@ def follow(pipeline, monkeypatch, frames, **rest):
 
     def detector(image, near=None):
         size, level, turn = (float(c) for c in image[0, 0])
+        if size == 0:  # black: no face. The detector answers all the same, but says how unsure it is
+            return {"xy": square * 90 + 50, "sig": np.full(4, 40, np.float32), "exp": np.full(3, 9, np.float32), "rot": np.ones((4, 3), np.float32)}
         rot = np.zeros((4, 3), np.float32)
         rot[2:4, 1] = turn / 100
         return {"xy": square * size, "sig": np.full(4, size / 100, np.float32), "exp": np.full(3, level, np.float32), "rot": rot}
@@ -117,6 +122,45 @@ def follow(pipeline, monkeypatch, frames, **rest):
     picture = lambda c: np.full((8, 8, 3), c, np.uint8)
     motion, report = pipeline.follow_face([picture(c) for c in frames], "head", detector, "models", **{k: picture(c) for k, c in rest.items()})
     return motion, report, seen
+
+
+NO_FACE = (0, 0, 0)
+
+
+def test_frames_without_a_face_are_bridged(merita, monkeypatch):
+    pipeline = part(merita, "pipeline")
+    frames = [(120, 30, 10)] * 5 + [(120, 30 + 10 * t, 10 + 4 * t) for t in range(1, 6)]
+    frames[7] = frames[8] = NO_FACE
+    motion, report, _ = follow(pipeline, monkeypatch, frames)
+    assert report["frames"] == 10 and report["frames_without_a_face"] == [7, 8]
+    assert np.allclose(motion["expression"][:, 0], [0, 0, 0, 0, 0, 10, 20, 30, 40, 50], atol=1e-4)
+    assert np.allclose(motion["gaze"][5:, 0, 1], np.arange(1, 6) * 0.04, atol=1e-5)
+
+
+def test_the_face_rests_while_the_person_has_turned_away(merita, monkeypatch):
+    pipeline = part(merita, "pipeline")
+    frames = [(120, 30, 10)] * 5 + [(120, 80, 10)] * 60 + [NO_FACE] * 60 + [(120, 80, 10)] * 20
+    level = follow(pipeline, monkeypatch, frames)[0]["expression"][:, 0]
+    assert np.allclose(level[[64, 125]], 50) and np.allclose(level[85:105], 0) and np.abs(np.diff(level[60:130])).max() < 8
+
+
+def test_a_clip_that_begins_or_ends_without_a_face(merita, monkeypatch):
+    pipeline = part(merita, "pipeline")
+    motion, report, _ = follow(pipeline, monkeypatch, [NO_FACE] * 3 + [(120, 30, 10)] * 6 + [(120, 50, 10)] * 4 + [NO_FACE] * 2)
+    assert np.allclose(motion["expression"][:, 0], [0] * 9 + [20] * 6)
+
+
+def test_a_video_that_hardly_shows_a_face_is_refused(merita, monkeypatch):
+    with pytest.raises(RuntimeError, match="only 4 of 12 frames"):
+        follow(part(merita, "pipeline"), monkeypatch, [(120, 30, 10)] * 4 + [NO_FACE] * 8)
+
+
+def test_another_face_in_the_background_is_not_taken_for_the_first(merita):
+    """while the face is lost for a moment, one of another size elsewhere in the picture is somebody else's"""
+    near = part(merita, "pipeline").same_face
+    face = np.array([[100, 100], [200, 220]], float)
+    assert near(face, face + 30, 1) and not near(face, face * 0.3, 1) and not near(face, face + 400, 1)
+    assert near(face, face + 400, 60), "after some seconds it may be anywhere"
 
 
 def test_face_can_rest_in_a_picture_of_its_own(merita, monkeypatch):
@@ -254,7 +298,7 @@ def test_raster_keeps_the_nearest_triangle(merita):
 
 def test_a_clip_longer_than_the_animation_is_refused(merita, tmp_path, monkeypatch):
     pipeline = part(merita, "pipeline")
-    monkeypatch.setattr(pipeline, "animation_frames", lambda glb: 40)
+    monkeypatch.setattr(pipeline, "animation_clock", lambda glb: (40, 24.0, None))
     with pytest.raises(ValueError, match="50 frames but the animation only 40"):
         pipeline.make_face(tmp_path, tmp_path / "work", {"expression": np.zeros((50, 383))}, {}, {}, tmp_path, tmp_path / "out.glb")
 
@@ -476,6 +520,46 @@ def test_the_face_eases_into_the_first_frame_of_the_clip(merita):
     assert (share == 1).all() and (frames == np.arange(20)).all()
 
 
+def test_the_face_goes_to_rest_when_its_clip_ends_before_the_animation(merita):
+    timing = importlib.import_module(merita.__name__ + ".moving_head.export_face").timing
+    frames, share = timing(200, 35, 100, ease=30)
+    assert (frames[134:] == 99).all() and share[134] == 1 and (share[165:] == 0).all() and np.abs(np.diff(share)).max() < 0.1
+
+
+def test_a_face_clip_of_another_frame_rate_keeps_its_time(merita):
+    fit_time = part(merita, "pipeline").fit_time
+    at = np.arange(50) / 25
+    motion = {"expression": np.repeat(at[:, None], 3, 1).astype("f4"), "gaze": np.tile(at[:, None, None], (1, 2, 3)).astype("f4"), "fps": 25.0}
+    out = fit_time(motion, 50.0)
+    assert out["expression"].shape == (99, 3) and out["gaze"].shape == (99, 2, 3) and np.allclose(out["expression"][:, 0], np.arange(99) / 50, atol=1e-5)
+    same = fit_time({**motion, "fps": 0.0}, 50.0)
+    assert same["expression"] is motion["expression"], "without a frame rate it is the motion video itself"
+    assert fit_time({k: motion[k] for k in ("expression", "gaze")}, 50.0)["expression"] is motion["expression"]
+
+
+def test_the_face_clip_starts_with_the_motion(merita):
+    """begin: animation frame where the motion video starts, None in files that do not tell"""
+    place = part(merita, "pipeline").place_clip
+    assert place(251, 286, 35) == (35, 251) and place(251, 286, None) == (35, 251)
+    assert place(100, 286, 35) == (35, 100), "a shorter one begins with the motion too"
+    assert place(300, 286, 35) == (35, 251), "what is longer than the motion is cut"
+    with pytest.raises(ValueError, match="50 frames but the animation only 40"):
+        place(50, 40, None)
+
+
+def test_high_hair_does_not_move_the_window_of_the_head(merita):
+    """every measure of the head counts down from its top; a hat or an afro reaches far above it"""
+    mesh = importlib.import_module(merita.__name__ + ".moving_head.head_mesh")
+    joints = np.array([[0.0, 1.0, 0.0], [0.0, 1.537, 0.03]])
+    y = np.linspace(0, 1.75, 400)
+    points, bones = np.stack((0 * y, y, 0 * y), 1), np.stack((y > 1.5, 0 * y), 1).astype(int)
+    weights = np.repeat([[1.0, 0.0]], 400, 0)
+    assert mesh.head_top(points, bones, weights, joints) == 1.75
+    tall = np.r_[points, [[0, 1.9, 0], [0, 1.95, 0]]]
+    top = mesh.head_top(tall, np.r_[bones, [[1, 0], [1, 0]]], np.r_[weights, [[1, 0], [1, 0]]], joints)
+    assert abs(top - (1.537 + mesh.SKULL)) < 1e-9
+
+
 def test_the_head_bone_is_the_one_that_carries_the_top_of_the_head(merita):
     head_joint = importlib.import_module(merita.__name__ + ".moving_head.export_face").head_joint
     points = np.c_[np.zeros((100, 2)), np.zeros(100)]
@@ -483,3 +567,11 @@ def test_the_head_bone_is_the_one_that_carries_the_top_of_the_head(merita):
     joints = np.where(points[:, 1:2] > 1.5, [[7, 3]], [[3, 7]])
     weights = np.tile([0.8, 0.2], (100, 1))
     assert head_joint(points, joints, weights) == 7
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_a_triangle_as_large_as_the_whole_texture_is_drawn(merita, count):
+    raster = importlib.import_module(merita.__name__ + ".moving_head.raster").raster
+    tri = np.tile(np.array([[-10, -10], [9000, -10], [-10, 9000]], float), (count, 1, 1))
+    number, share = raster(tri, np.arange(count)[:, None] * np.ones(3), 4096, 4096)
+    assert (number == count - 1).all() and np.allclose(share.sum(-1), 1)

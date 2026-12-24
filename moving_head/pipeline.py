@@ -32,6 +32,7 @@ from .lip_colour import colour_lips
 from .mouth_light import light_mouth
 from .photo_fit import photo_fit
 from .photo_hair import photo_hair
+from .portrait_hair import NoHair
 from .surface_fix import fix_surface
 from .tidy import tidy
 from .tooth_colour import colour_teeth
@@ -45,18 +46,54 @@ OPEN_MOUTH = Path(__file__).with_name(
 GAZE_FACE_PX = 200  # the gaze is followed only when the face is at least this tall in the clip
 
 
+UNSURE = 0.05  # of the height of the face: the detector always answers, but where there is no face it is unsure by 0.14 and more, on a face by less than 0.01
+AWAY = 24  # frames of a 24 fps clip: a face that is away longer goes to rest meanwhile
+
+
 class NoFace(RuntimeError):
     pass
 
 
-def detect(detector, image, what, near=None):
+def same_face(last, xy, gap, away=AWAY):
+    """Whether landmarks found `gap` frames after the last ones can belong to the same face"""
+    size, now = np.ptp(last, axis=0)[1], np.ptp(xy, axis=0)[1]
+    apart = np.linalg.norm((xy.min(0) + xy.max(0) - last.min(0) - last.max(0)) / 2)
+    return gap >= away or (0.5 < now / size < 2 and apart < size * (1 + 4 * gap / away))
+
+
+def look(detector, image, near=None, gap=1, away=AWAY):
+    """What the detector finds, or None. near: landmarks of the same face `gap` frames before"""
     image = np.ascontiguousarray(image)
+    sure = lambda f: f is not None and np.median(f["sig"]) < UNSURE * np.ptp(f["xy"], axis=0)[1] and (near is None or same_face(near, f["xy"], gap, away))
     found = detector(image, near) if near is not None else None
-    if found is None:  # first picture, or the face moved out of reach
+    if not sure(found):  # first picture, or the face moved out of reach
         found = detector(image)
+    return found if sure(found) else None
+
+
+def detect(detector, image, what):
+    found = look(detector, image)
     if found is None:
         raise NoFace(f"No face was found in {what}.")
     return found
+
+
+def bridge_missing(values, seen, away=AWAY):
+    """(T, ...) relative to rest: frames without a face go evenly from the last seen one to the next; when the face is away for long it rests meanwhile"""
+    out, known = values.copy(), np.flatnonzero(seen)
+    for a, b in zip(np.r_[-1, known], np.r_[known, len(values)]):
+        k = np.arange(a + 1, b)
+        if not len(k):
+            continue
+        before, after = values[a if a >= 0 else b], values[b if b < len(values) else a]
+        x = ((k - a) / (b - a)).reshape(-1, *[1] * (values.ndim - 1))
+        level = before + (after - before) * x
+        if len(k) > away:
+            left = np.minimum(k - a if a >= 0 else np.inf, b - k if b < len(values) else np.inf)
+            share = np.clip(1 - left / (away / 2), 0, 1).reshape(x.shape)
+            level = np.where(left.reshape(x.shape) == k.reshape(x.shape) - a, before, after) * share**2 * (3 - 2 * share)
+        out[k] = level
+    return out
 
 
 def fit_head(glb, folder, portraits, detector, models):
@@ -79,14 +116,24 @@ def fit_head(glb, folder, portraits, detector, models):
     return report
 
 
-def follow_face(frames, head, detector, models, progress=None, rest=None):
-    """Expression and gaze of every clip frame, relative to rest: the picture `rest` of the same person, or the median of the first five frames."""
+def follow_face(frames, head, detector, models, progress=None, rest=None, fps=None):
+    """Expression and gaze of every clip frame, relative to rest: the picture `rest` of the same person, or the median of the first five frames.
+    fps: frame rate of the clip; without it that of the motion video"""
+    away = round(AWAY * (fps or 24) / 24)
     head = Path(head)
-    found = []
+    found, last = [], None
     for i, frame in enumerate(frames):
-        found.append(detect(detector, frame, f"frame {i} of the face video", found[-1]["xy"] if found else None))
+        found.append(look(detector, frame) if last is None else look(detector, frame, found[last]["xy"], i - last, away))
+        last = last if found[i] is None else i
         if progress:
             progress(i + 1, len(frames))
+    seen = np.array([f is not None for f in found])
+    if seen.sum() < max(1, len(frames) / 2):
+        raise NoFace(f"A face was found in only {seen.sum()} of {len(frames)} frames of the face video. Use a video that shows the face, or a close-up of the same length.")
+    missing, known = np.flatnonzero(~seen).tolist(), np.flatnonzero(seen)
+    if missing:
+        logging.getLogger("MeRiTA").warning("No face was found in %d of %d frames of the face video; the expression is bridged there.", len(missing), len(frames))
+        found = [found[known[np.abs(known - i).argmin()]] for i in range(len(frames))]  # stands in until the frames around it are fitted
     height = float(np.median([np.ptp(f["xy"], axis=0)[1] for f in found]))
     lead = 0
     if rest is not None:  # the picture, brought to the size of the face in the video, stands in for the five frames of rest
@@ -107,8 +154,8 @@ def follow_face(frames, head, detector, models, progress=None, rest=None):
         for eye in range(2):
             gaze[:, eye] = (Rn.from_rotvec(np.median(gaze[:5, eye], 0)).inv() * Rn.from_rotvec(gaze[:, eye])).as_rotvec()
         gaze = bridge_blinks(gaze, lid_opening(clip["xy"], expression, head, models))
-    motion = {"expression": expression[lead:].astype("f4"), "gaze": gaze[lead:].astype("f4")}
-    return motion, {"frames": len(frames), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX, "rest": "picture" if lead else "first five frames"}
+    motion = {"fps": fps or 0, "expression": bridge_missing(expression[lead:], seen, away).astype("f4"), "gaze": bridge_missing(gaze[lead:], seen, away).astype("f4")}
+    return motion, {"frames": len(frames), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX, "rest": "picture" if lead else "first five frames", "frames_without_a_face": missing}
 
 
 def lid_opening(xy, expression, head, models):
@@ -190,35 +237,68 @@ def pull_to_photo(bent, first, build):
     )
 
 
-def animation_frames(glb):
+def animation_clock(glb):
+    """(frames, frames per second, frame where the motion video begins or None when the file does not tell)"""
     d, b = load(str(glb))
-    return max(len(accessor(d, b, s["input"])) for s in d["animations"][0]["samplers"])
+    animation = d["animations"][0]
+    times = max((accessor(d, b, s["input"]).ravel() for s in animation["samplers"]), key=len)
+    fps = float(1 / np.median(np.diff(times))) if len(times) > 1 else 24.0
+    return len(times), fps, animation.get("extras", {}).get("merita_first_motion_frame")
+
+
+def fit_time(motion, fps):
+    """The face motion at the frame rate of the animation. A clip with a frame rate of its own is a video of its own"""
+    own = float(motion.get("fps") or 0)
+    count = len(motion["expression"])
+    if not own or count < 2 or abs(own / fps - 1) < 0.002:
+        return motion
+    at = np.arange(int((count - 1) * fps / own + 1e-6) + 1) * own / fps
+    k = np.minimum(at.astype(int), count - 2)
+    x = at - k
+    mix = lambda v: (v[k] + (v[k + 1] - v[k]) * x.reshape(-1, *[1] * (v.ndim - 1))).astype(v.dtype)
+    return {"expression": mix(motion["expression"]), "gaze": mix(motion["gaze"]), "fps": fps}
+
+
+def place_clip(count, frames, begin):
+    """(animation frame of the first clip frame, clip frames that are used). begin: from animation_clock"""
+    if begin is None:  # the motion video is the end of the animation
+        if count > frames:
+            raise ValueError(f"The face video has {count} frames but the animation only {frames}.")
+        return frames - count, count
+    room = frames - begin
+    if count != room:
+        logging.getLogger("MeRiTA").warning(
+            "The face video has %d frames and the motion video %d. Both start together; %s.",
+            count,
+            room,
+            "the rest of the face video is left out" if count > room else "after its end the face goes to rest",
+        )
+    return begin, min(count, room)
 
 
 def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None):
     """Build the new face, put it into the animated character and finish it.
 
-    The clip is the end of the animation: over the last frames before it (the bridge from the rest pose) the face leads from rest to its first expression.
+    The clip starts with the motion video: over the last frames before it (the bridge from the rest pose) the face leads from rest to its first expression.
     """
     head, work = Path(head), Path(work)
     first, build, source = head / "first", work / "build", head / "bent_hair.glb"
     build.mkdir(parents=True, exist_ok=True)
-    n = len(motion["expression"])
-    start = animation_frames(source) - n
-    if start < 0:
-        raise ValueError(f"The face video has {n} frames but the animation only {start + n}.")
-    logging.getLogger("MeRiTA").info(f"The face clip ({n} frames) goes to the end of the animation, from frame {start} on. A clip that belongs elsewhere has to be as long as the motion video.")
+    frames, fps, begin = animation_clock(source)
+    motion = fit_time(motion, fps)
+    start, n = place_clip(len(motion["expression"]), frames, begin)
     head_mesh(str(source), str(build))
     pull_to_photo(head / "bent.npz", first, build)
-    rows = np.concatenate([motion["expression"], np.load(OPEN_MOUTH)[None]])
+    rows, gaze = np.concatenate([motion["expression"][:n], np.load(OPEN_MOUTH)[None]]), motion["gaze"][:n]
     report = {
         "build": build_face(str(source), str(build), str(models), portraits, tied, str(first / "photo_fit.npz"), rows, n, n),
         "first_frame": start,
+        "clip_frames": n,
     }
     checkpoint()
     step = lambda k: str(work / f"step{k}.glb")
-    export_face(str(source), str(build), str(models), motion["gaze"], step(0), start, n)
-    add_wrinkles(step(0), str(build), str(models), step(1), start, n)
+    export_face(str(source), str(build), str(models), gaze, step(0), start, n, fps)
+    add_wrinkles(step(0), str(build), str(models), step(1), start, n, fps)
     checkpoint()
     add_cornea(step(1), str(build), step(2))
     colour_lips(step(2), str(build), step(3))
@@ -236,19 +316,24 @@ def make_hair(glb, head, portraits, crops, hair_masks, ear_masks, models, out):
     """Replace the generated hair by a body with the photographed hair and fine strands."""
     head = Path(head)
     step = str(out) + ".part"
-    report = photo_hair(
-        str(glb),
-        str(head / "bent.glb"),
-        str(head / "bent.npz"),
-        str(head / "first"),
-        str(head / "first/photo_fit.npz"),
-        str(models),
-        portraits,
-        crops,
-        hair_masks,
-        ear_masks,
-        step,
-    )
+    try:
+        report = photo_hair(
+            str(glb),
+            str(head / "bent.glb"),
+            str(head / "bent.npz"),
+            str(head / "first"),
+            str(head / "first/photo_fit.npz"),
+            str(models),
+            portraits,
+            crops,
+            hair_masks,
+            ear_masks,
+            step,
+        )
+    except NoHair as why:
+        logging.getLogger("MeRiTA").warning("The hair step changes nothing: %s", why)
+        shutil.copyfile(glb, out)
+        return {"skipped": str(why)}
     fix_surface(step, step)
     tidy(step, str(out))
     Path(step).unlink()

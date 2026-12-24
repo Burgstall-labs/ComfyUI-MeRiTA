@@ -10,22 +10,18 @@ from scipy.spatial.transform import Rotation as Rn
 
 from . import gnm, say, tongue
 from .glb_edit import Writer, accessor, load
+from .head_mesh import head_joint, head_top, joint_places
 
 
 def timing(count, start, clip, ease=24):
-    """Frame of the clip and share of the expression for every frame of the animation: from rest it leads over some frames to the first frame of the clip"""
+    """Frame of the clip and share of the expression for every frame of the animation: from rest it leads over some frames to the first frame of the clip,
+    and back to rest when the animation is longer"""
     k = np.arange(count) - start
-    x = np.clip(1 + k / max(min(ease, start), 1), 0, 1)
+    x = np.clip(np.minimum(1 + k / max(min(ease, start), 1), 1 - (k - clip + 1) / ease), 0, 1)
     return np.clip(k, 0, clip - 1), x * x * (3 - 2 * x)
 
 
-def head_joint(points, joints, weights, top=0.05):
-    """number of the joint that carries the top of the head"""
-    k = points[:, 1] > points[:, 1].max() - top
-    return int(np.bincount(joints[k].ravel(), weights=weights[k].ravel()).argmax())
-
-
-def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
+def export_face(src, folder, models, gaze, out, start, frames_in_clip=None, fps=24.0):
     """gaze: rotation vectors of both eyes per clip frame; start: animation frame of the first clip frame; frames_in_clip: rows of the drive that belong to the clip (the rest only place the teeth)"""
     z = np.load(folder + "/face.npz")
     c = np.load(folder + "/char.npz")
@@ -45,7 +41,8 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
     inhead = np.zeros(len(V), bool)
     inhead[ids] = True
     cf = c["f"]
-    isold = inhead[Fo].all(1) & (V[Fo][:, :, 1] > V[:, 1].max() - 0.36).all(1)
+    top = head_top(V, np.c_[cols["JOINTS_0"], cols["JOINTS_1"]], np.c_[cols["WEIGHTS_0"], cols["WEIGHTS_1"]], joint_places(d, b))
+    isold = inhead[Fo].all(1) & (V[Fo][:, :, 1] > top - 0.36).all(1)
     assert isold.sum() == len(cf)
     kept = cf[ki]
     mvf = mv[kept].any(1)
@@ -187,7 +184,7 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
     parent = skin["joints"][HB]
     ibl = list(ibm)
     nv_ = frames_in_clip or len(wt)
-    frames, share = timing(nf, start, nv_)
+    frames, share = timing(nf, start, nv_, round(fps))
     iris = z["iris"]
     ep = []
     N = 512

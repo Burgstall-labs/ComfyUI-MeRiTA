@@ -8,6 +8,26 @@ from .glb_edit import accessor, image, load
 from .raster import raster, shade, tex
 
 
+SKULL = 0.235  # m from the head joint to the top of the head with ordinary hair (0.20 to 0.22 on the characters so far); the skeleton has one size
+
+
+def head_joint(points, joints, weights, top=0.05):
+    """number of the joint that carries the top of the head"""
+    k = points[:, 1] > points[:, 1].max() - top
+    return int(np.bincount(joints[k].ravel(), weights=weights[k].ravel()).argmax())
+
+
+def joint_places(d, b):
+    """(J, 3) of every joint in the bind pose"""
+    inverse = accessor(d, b, d["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1).astype("f8")
+    return np.linalg.inv(inverse)[:, :3, 3]
+
+
+def head_top(points, joints, weights, places):
+    """height of the top of the head, below what stands high above it (an afro, a hat)"""
+    return min(float(points[:, 1].max()), float(places[head_joint(points, joints, weights), 1]) + SKULL)
+
+
 def head_mesh(src, folder):
     d, b = load(src)
     O = f"{folder}/"
@@ -21,7 +41,7 @@ def head_mesh(src, folder):
     J = np.c_[accessor(d, b, a["JOINTS_0"]), accessor(d, b, a["JOINTS_1"])]
     WT = np.c_[accessor(d, b, a["WEIGHTS_0"]), accessor(d, b, a["WEIGHTS_1"])]
     im = np.asarray(image(d, b).convert("RGB")).astype("f4") / 255
-    top = V[:, 1].max()
+    top = head_top(V, J, WT, joint_places(d, b))
     say("height", np.ptp(V[:, 1]).round(3), "bbox", V.min(0).round(3), V.max(0).round(3), "tex", im.shape)
     keep = (V[F][:, :, 1] > top - 0.36).all(1)
     u = np.unique(F[keep])

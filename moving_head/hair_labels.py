@@ -12,6 +12,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import say
 from .glb_edit import Writer, accessor, image, load
+from .head_mesh import head_joint, head_top, joint_places
 from .raster import tex
 
 
@@ -26,15 +27,14 @@ def label_hair(src, folder):
     G = np.load(folder + "/groups.npz")
     v = z["v"]
     sk = np.flatnonzero(G["skin_exterior"])
-    top = V[:, 1].max()
+    Js = np.c_[accessor(d, b, a["JOINTS_0"]), accessor(d, b, a["JOINTS_1"])].astype(int)
+    Ws = np.c_[accessor(d, b, a["WEIGHTS_0"]), accessor(d, b, a["WEIGHTS_1"])].astype("f8")
+    top, hj = head_top(V, Js, Ws, joint_places(d, b)), head_joint(V, Js, Ws)
     ids = np.flatnonzero(V[:, 1] > top - 0.46)
     X = V[ids]
     IM = np.asarray(image(d, b).convert("RGB")).astype("f4") / 255
     C = tex(IM, uv[ids])
     lab = np.c_[C.sum(1) / 3, C[:, 0] - C[:, 1], C[:, 1] - C[:, 2]] * [0.6, 1.6, 1.6]
-    Js = np.c_[accessor(d, b, a["JOINTS_0"]), accessor(d, b, a["JOINTS_1"])].astype(int)
-    Ws = np.c_[accessor(d, b, a["WEIGHTS_0"]), accessor(d, b, a["WEIGHTS_1"])].astype("f8")
-    hj = int(np.bincount(Js[ids][cKDTree(X).query(v[np.flatnonzero(G["hockey_mask"])])[1], 0]).argmax())
     dn, j = cKDTree(v[sk]).query(X)
     chin = v[np.flatnonzero(G["chin_region"])][:, 1].min()
     eyes = v[G["eyes"]][:, 1].mean()
