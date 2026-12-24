@@ -14,7 +14,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
-from . import gnm, gumline, iris, photo_extend, seam
+from . import gnm, gumline, iris, jaw, photo_extend, seam
 from .glb_edit import accessor, image, load
 from .neck import code, distance
 from .raster import raster, tex
@@ -376,6 +376,13 @@ def build_face(
         return D3.reshape(len(ex), -1)
 
     Dg = lip_keep(Dg)
+    if mouth_row is not None:  # the row that places the teeth keeps the opening of the model
+        middle = np.abs(T[:, 0] - T[G["upper_lip"], 0].mean()) < 0.012
+        bones = dict(chin=G["chin_region"] & G["skin_exterior"] & middle, ears=G["ears"] & G["skin_exterior"], lower_teeth=G["lower_teeth_and_gums"], tongue=G["tongue"], lower_lip=G["lower_lip"])
+        D3 = Dg.reshape(len(ex), -1, 3)
+        drop = oz(np.array([float(n_ == "jaw_drop") for n_ in ox.expression_names])) - oz(eb * 0)
+        D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s)
+        rep["jaw_brought_back"] = dict(frames=int((held > 0).sum()), most_mm=round(float(held.max() * 1000), 1))
     U, Sv, Vt = np.linalg.svd(Dg, full_matrices=False)
     for K in range(4, 60):
         err = np.linalg.norm((Dg - (U[:, :K] * Sv[:K]) @ Vt[:K]).reshape(len(ex), -1, 3), axis=2).max()
