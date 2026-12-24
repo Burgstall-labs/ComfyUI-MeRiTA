@@ -13,11 +13,13 @@ import torch
 import trimesh
 
 from .character_folder import MANIFEST, read_character, write_character
+from .mesh_holes import fewest_holes
 from .mhr_binding.refined_alignment import align_to_reference
 from .moving_head import flat_uv
 from .turnaround import VIEWS, frame_views, split_sheet
 
 CATEGORY = "MeRiTA/Generate"
+ATTEMPTS = 3  # at a refinement without holes
 MODEL_INPUTS = ("bg_removal_name", "clip_name", "unet_name", "vae_name", "lora_name", "decoder_name")
 
 
@@ -93,7 +95,7 @@ class MeRiTA_Hi3DDirectRefine(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MeRiTA_Hi3DDirectRefine", display_name="Hi3D Direct Refine",
-            description="Refine a coarse mesh with Hi3D in one pass at the target resolution, without the 512 and 1024 passes.",
+            description="Refine a coarse mesh with Hi3D in one pass at the target resolution, without the 512 and 1024 passes. If the surface comes back torn, it is made again with the next seed.",
             category=CATEGORY,
             inputs=[io.Custom("HI3D_MODEL").Input("model", tooltip="From the Hi3D model loader of Comfyui-Hi3d-T8."),
                     io.Image.Input("image"),
@@ -112,7 +114,8 @@ class MeRiTA_Hi3DDirectRefine(io.ComfyNode):
         load = model._load
         model._load = lambda progress, device: _DirectPipeline(load(progress, device))
         try:
-            refined, report = model.refine(rgba, _single_trimesh(mesh), int(resolution), steps, seed)
+            coarse = _single_trimesh(mesh)
+            refined, report = fewest_holes(coarse, lambda k: model.refine(rgba, coarse, int(resolution), steps, k), range(seed, seed + ATTEMPTS))
         finally:
             del model._load
         vertices = torch.from_numpy(np.array(refined.vertices, dtype=np.float32))[None]
