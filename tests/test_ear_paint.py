@@ -49,3 +49,23 @@ def test_the_ear_takes_no_colour_from_the_hair_in_the_photograph(merita):
 def test_the_skin_beside_the_ear_fades_back_to_what_it_was(merita):
     known = part(merita).known(np.array([-5.0, 5.0, 14.0, 18.0, 5.0]), np.array([0, 0, 0, 0, 1.0]))
     assert known[0] == known[1] == known[4] == 1 and 0.3 < known[2] < 0.7 and known[3] == 0
+
+
+def test_the_photograph_takes_the_tone_of_the_skin_around_it(merita):
+    """the new face before the ear is darker than the photograph, the neck below it only a little: the ear between them has no edge to either"""
+    ear = part(merita)
+    r = np.random.default_rng(0)
+    face = np.c_[r.uniform(0.02, 0.03, 400), r.uniform(-0.03, 0.03, 400), np.zeros(400)]
+    neck = np.c_[r.uniform(-0.03, 0.03, 400), r.uniform(-0.05, -0.04, 400), np.zeros(400)]
+    around, photo = np.r_[face, neck], r.uniform(0.35, 0.45, (800, 3))
+    skin = photo * np.r_[np.full((400, 3), 0.7), np.full((400, 3), 0.95)]
+    tone = ear.settle(around, photo, skin)
+    at = lambda *p: tone(np.array([p], float))[0]
+    assert np.allclose(at(0.021, 0.02, 0), 0.7, atol=0.04) and np.allclose(at(-0.02, -0.041, 0), 0.95, atol=0.04)
+    path = tone(np.linspace([0.02, 0, 0], [-0.02, -0.04, 0], 60))
+    assert np.abs(np.diff(path, axis=0)).max() < 0.03 and 0.7 < path[30].mean() < 0.95
+
+
+def test_without_skin_around_the_photograph_stays_as_it_is(merita):
+    none = np.zeros((5, 3))
+    assert (part(merita).settle(none, none, none)(np.ones((4, 3))) == 1).all()

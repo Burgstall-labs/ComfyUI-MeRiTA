@@ -20,6 +20,16 @@ from .raster import raster
 from .under_hair import calm, cover, moving_skin, raise_hair, reach
 
 
+def vertex_colours(d, b, q):
+    """colour of the texture at every point of a part (N, 3)"""
+    base = d["materials"][q["material"]].get("pbrMetallicRoughness", {}).get("baseColorTexture")
+    if base is None:
+        return np.zeros((d["accessors"][q["attributes"]["POSITION"]]["count"], 3))
+    picture = np.asarray(image(d, b, d["textures"][base["index"]]["source"]).convert("RGB")).astype("f4") / 255
+    x, y = (accessor(d, b, q["attributes"]["TEXCOORD_0"]) * picture.shape[1::-1]).astype(int).T
+    return picture[np.clip(y, 0, picture.shape[0] - 1), np.clip(x, 0, picture.shape[1] - 1)]
+
+
 def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair_masks, ear_masks, out, density=0.45):
     """src: GLB with the new face; bent: the head bent to the portraits, warp: its GNM head (npz); first: work folder of the first fit.
     portraits, hair_masks, ear_masks: view name (front, right, left, back) -> 1024x1024 picture or mask; crops: view name -> (x, y, side) of the crop in the sheet view.
@@ -33,6 +43,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     hj = labels.hj
     d, b = load(src)
     p = d["meshes"][0]["primitives"][0]
+    old_picture = d["textures"][d["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]
+    rest_of_face = [q for m_ in d["meshes"] if m_.get("name") == "gnm_face" for q in m_["primitives"] if q.get("material") == 0]
+    rep["points_split_for_glints"] = flat_uv.separate_file(d, b, [p, *rest_of_face], image(d, b, old_picture).size[::-1])
     V = accessor(d, b, p["attributes"]["POSITION"]).astype("f8")
     F = accessor(d, b, p["indices"]).reshape(-1, 3).astype(int)
     # --- portraits and their cameras
@@ -653,13 +666,14 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     sq = sq.reshape(-1, 4)
     sv, sN, kf, ds, kf0 = sv[u], sN[u], kf[u], ds[u], kf0[u]
     # crumbs of the generated hair go where the new face lies behind them
-    photo_face = [q for m_ in d["meshes"] if m_.get("name") == "gnm_face" for q in m_["primitives"] if q.get("material") != 0]
+    face_parts = [q for m_ in d["meshes"] if m_.get("name") == "gnm_face" for q in m_["primitives"] if q.get("material") != 0]
     photo_face, face_normals = (
-        np.concatenate([np.zeros((0, 3))] + [accessor(d, b, q["attributes"][k]).astype("f8") for q in photo_face]) for k in ("POSITION", "NORMAL")
+        np.concatenate([np.zeros((0, 3))] + [accessor(d, b, q["attributes"][k]).astype("f8") for q in face_parts]) for k in ("POSITION", "NORMAL")
     )
     # without its hem, which lies under the old skin
     open_ = cKDTree(gv[z["hockey_mask"]]).query(photo_face, workers=8)[0] < 0.004
     face_front, face_out = photo_face[open_], face_normals[open_]
+    face_colour = np.concatenate([np.zeros((0, 3))] + [vertex_colours(d, b, q) for q in face_parts])[open_]
     piece = hairline.crumbs(sv, sq, kf)
     crumb_u = np.zeros(len(U), bool)
     crumb_v = np.zeros(len(sv), bool)
@@ -1035,15 +1049,30 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         painted = True
     # the ears and the skin next to them, which the other steps leave alone, take the side pictures
     to_hair = {n: (edt(~HM[n]) / PX[n]).astype("f4") for n in ZE}
+    soft = {n: cv2.GaussianBlur(I[n], (0, 0), PX[n]) for n in ZE}
     for n in ZE:
         look = ear_paint.stretch(*EL[n])
+        # finished skin around this ear: the new face and the painted neck
+        rings = [(face_front, face_out, face_colour)]
+        if amount is not None:
+            k_ = region & ~HU & (amount > 0.5)
+            rings.append((U[k_], SM[k_], TX[np.clip((uU[k_, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[k_, 0] * tw_).astype(int), 0, tw_ - 1)]))
+        around = []
+        for P, N_, c_ in rings:
+            xy, zz = pview(n, P)
+            o_ = bil(OE[n].astype("f4"), xy)
+            k_ = (o_ > 3) & (o_ < ear_paint.FAR + 12) & (N_ @ AX[n][:, 2] > 0.4) & (zz > near(ZB[n], xy) - 0.003 / S0) & (bil(to_hair[n], xy) > 2)
+            around.append(np.c_[P[k_], np.clip(bil(soft[n], xy[k_]), 0, 1), c_[k_]])
+        around = np.concatenate(around)
+        settle = ear_paint.settle(around[:, :3], around[:, 3:6], around[:, 6:])
+        rep["ear_skin_tone_" + n] = np.round(np.median(settle(U[EAR & (pview(n, U)[1] > np.median(pview(n, gv[sk])[1]))]), 0), 3).tolist() if EAR.any() else []
 
-        def ear_photo(P, A, old, n=n, look=look):
+        def ear_photo(P, A, old, n=n, look=look, settle=settle):
             xy, zz = pview(n, P)
             o_ = bil(OE[n].astype("f4"), xy)
             s_ = ear_paint.share(o_, unit(A[:, :3]) @ AX[n][:, 2], zz > near(ZB[n], xy) - 0.003 / S0)[:, None]
             there = look(xy, o_)
-            c_ = np.clip(bil(I[n], there), 0, 1)
+            c_ = np.clip(bil(I[n], there) * settle(P), 0, 1)
             e_ = A[:, 3:4]
             s_ = s_ * np.where(e_ > 0.5, ear_paint.clear_of_hair(bil(to_hair[n], there))[:, None], 1)
             e_ = e_ * ear_paint.known(o_, A[:, 4])[:, None]

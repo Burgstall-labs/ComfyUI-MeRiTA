@@ -143,11 +143,16 @@ def move_pressed_triangles(geometry):
     picture, uv = getattr(getattr(geometry.visual, "material", None), "baseColorTexture", None), getattr(geometry.visual, "uv", None)
     if picture is None or uv is None:
         return 0
-    down = np.asarray(uv, float) * [1, -1] + [0, 1]
-    new, count = flat_uv.move(down, np.asarray(geometry.vertices, float), np.asarray(geometry.faces), np.asarray(picture.convert("RGB")).astype("f4") / 255)
+    picture = np.asarray(picture.convert("RGB")).astype("f4") / 255
+    uv, points = np.asarray(uv, float), np.asarray(geometry.vertices, float)
+    faces, source = flat_uv.separate(uv, points, np.asarray(geometry.faces), picture.shape)
+    down = uv[source] * [1, -1] + [0, 1]
+    new, count = flat_uv.move(down, points[source], faces, picture)
     if count:
-        moved = (new != down).any(1)
-        geometry.visual.uv = np.where(moved[:, None], new * [1, -1] + [0, 1], uv)
+        moved, normals = (new != down).any(1), np.array(geometry.vertex_normals)[source]
+        geometry.vertices, geometry.faces = points[source], faces
+        geometry.vertex_normals = normals
+        geometry.visual.uv = np.where(moved[:, None], new * [1, -1] + [0, 1], uv[source])
     return count
 
 

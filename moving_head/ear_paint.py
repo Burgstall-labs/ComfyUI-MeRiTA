@@ -36,6 +36,21 @@ def gain(photo, old, weight):
     return np.clip(np.median(photo[k], 0) / np.maximum(np.median(old[k], 0), 0.02), 0.7, 1.3) if k.sum() > 50 else np.ones(3)
 
 
+def settle(points, photo, skin):
+    """The photograph is lit differently from the finished skin of face and neck. points: finished skin around the ear, photo, skin: its colour there and here
+    -> function that gives the factor for every place; it changes slowly from one side of the ear to the other"""
+    if len(points) < 100:
+        return lambda p: np.ones((len(p), 3))
+    ratio, tree = np.log((skin + 0.02) / (photo + 0.02)), cKDTree(points)
+
+    def tone(p):
+        d, j = tree.query(p, k=min(150, len(points)), workers=8)
+        w = 1 / (d + 0.004) ** 2
+        return np.exp(np.clip((ratio[j] * w[..., None]).sum(1) / w.sum(1)[:, None], -0.5, 0.35))
+
+    return tone
+
+
 def beside(points, old, seen, colour):
     """The parts that the camera does not see: the colour of the photographed skin next to them with the old light and shade. seen, colour: points that carry the photograph"""
     d, j = cKDTree(seen).query(points, k=min(12, len(seen)), workers=8)
