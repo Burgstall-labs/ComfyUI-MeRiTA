@@ -75,3 +75,17 @@ def test_the_head_nodes_save_repaired_files(merita, folders, tmp_path, monkeypat
         document, _ = glb.read_glb_bytes(saved.get_bytes())
         assert "samplers" not in document
         assert json.loads(report)["step"] == "done" and json.loads(report)["glb_repairs"]["unused_joint_indices_cleared"] == 3
+
+
+def test_a_bald_head_goes_through_the_hair_step_as_it_is(merita, tmp_path, monkeypatch):
+    from importlib import import_module
+    pipeline = import_module(f"{merita.__name__}.moving_head.pipeline")
+    hair = import_module(f"{merita.__name__}.moving_head.portrait_hair")
+
+    def bald(*a):
+        raise hair.NoHair("The portraits show no hair.")
+
+    monkeypatch.setattr(pipeline, "photo_hair", bald)
+    (tmp_path / "face.glb").write_bytes(b"the face")
+    report = pipeline.make_hair(tmp_path / "face.glb", tmp_path, {}, {}, {}, {}, tmp_path, tmp_path / "out.glb")
+    assert (tmp_path / "out.glb").read_bytes() == b"the face" and report["skipped"] == "The portraits show no hair."

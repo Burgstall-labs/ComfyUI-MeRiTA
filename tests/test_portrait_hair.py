@@ -44,3 +44,24 @@ def test_the_brightness_of_skin_is_measured_and_not_assumed(merita):
     assert enough(light, 1.2).all() and enough(dark, 1.2).all()
     shaded = np.r_[light, light[:20] * 0.4]
     assert not enough(shaded, 1.2)[100:].any()
+
+
+@pytest.mark.parametrize("level", [1.0, 0.93, 0.78, 0.35])
+def test_the_background_is_what_the_border_of_the_portrait_shows(merita, level):
+    """an image model does not always paint the white background it was asked for"""
+    rng = np.random.default_rng(0)
+    picture = np.full((200, 200, 3), level) + rng.normal(0, 0.008, (200, 200, 3))
+    figure = np.zeros((200, 200), bool)
+    figure[40:, 60:140] = True
+    picture[figure] = [0.62, 0.45, 0.36]
+    picture[100:110, 90:110] = level  # the white of an eye, a light shirt button: not connected to the border
+    ground = part(merita).plain_background(picture.clip(0, 1).astype("f4"))
+    assert (ground == ~figure).mean() > 0.995
+
+
+def test_views_without_hair_do_not_count(merita):
+    some, none = np.zeros((1024, 1024), bool), np.zeros((1024, 1024), bool)
+    some[:100, :300] = True
+    assert part(merita).hairy_views({"front": some, "right": none, "back": some}) == ["front", "back"]
+    with pytest.raises(part(merita).NoHair):
+        part(merita).hairy_views({"front": none, "back": none})

@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import collar, creases, ear_paint, flat_uv, gnm, hairline
+from . import coat, collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
@@ -68,12 +68,6 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     AX = {n: R0 @ Rn.from_rotvec(cam(n)[:3]).as_matrix().T for n in PV}
     AXF = lambda n: R0 @ Rn.from_rotvec(cam(n)[:3]).as_matrix().T  # columns: right, up, towards the camera
 
-    def bgmask(img):
-        m = (img.min(2) > 0.86).astype("u1")
-        lb = cv2.connectedComponents(m)[1]
-        e = np.unique(np.r_[lb[0], lb[:, 0], lb[:, -1]])
-        return np.isin(lb, e[e > 0])
-
     # the back view comes from the same sheet: same distance and scale as the side views, turned half round; its place is found from the outline
     z = np.load(first + "/groups.npz")
     gv = np.load(warp)["v"]
@@ -94,7 +88,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         x = np.flatnonzero(m[t_ : t_ + 420].any(0))
         return np.array([(x[0] + x[-1]) / 2, t_, x[-1] - x[0]], float)
 
-    fgb = ~bgmask(I["back"])
+    fgb = ~portrait_hair.plain_background(I["back"])
     for it in range(3):
         q = np.round(pview("back", V[head])[0]).astype(int)
         k = ((q >= 0) & (q < 1024)).all(1)
@@ -109,7 +103,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     say("pixels per mm", {n: round(v, 2) for n, v in PX.items()})
     HM = {n: hair_masks[n].copy() for n in I}
     EM = {n: ear_masks[n].copy() for n in I}
-    BG = {n: bgmask(I[n]) for n in I}
+    BG = {n: portrait_hair.plain_background(I[n]) for n in I}
     HMF = {}
     for n in I:
         if EM[n].any():
@@ -123,6 +117,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             ix = edt(r_, return_distances=False, return_indices=True)
             HMF[n] = HM[n][ix[0], ix[1]]
     say("hair pixels", {n: int(x.sum()) for n, x in HM.items()})
+    hairy = portrait_hair.hairy_views(HM)
     # hair on the generated surface: what the portraits show there; hidden places follow their neighbours
     MS = [(p, V, F)] + [
         (q, accessor(d, b, q["attributes"]["POSITION"]).astype("f8"), accessor(d, b, q["indices"]).reshape(-1, 3).astype(int))
@@ -277,6 +272,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     flat_ = np.split(flat_uv.pressed_ones(np.concatenate(uvs), all_v, all_f, TX.shape), np.cumsum([len(f) for _, _, f in MS])[:-1])
     uv_, glints = flat_uv.move(np.concatenate(uvs), all_v, all_f, TX)
     uvs = np.split(uv_, first_[1:-1])
+    first_face = np.cumsum([0] + [len(f) for _, _, f in MS])
+    owner = coat.owners(np.where(np.concatenate(flat_)[:, None, None], -9.0, uv_[all_f] * [tw_, th_]), tw_, th_)
     uU = np.concatenate([u_[r] for u_, r in zip(uvs, reg)])
     cU = TX[np.clip((uU[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[:, 0] * tw_).astype(int), 0, tw_ - 1)]
     LU = np.c_[cU.sum(1) / 3, cU[:, 0] - cU[:, 1], cU[:, 1] - cU[:, 2]] * [0.6, 1.6, 1.6]
@@ -320,6 +317,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     BW /= np.maximum(BW.sum(1, keepdims=True), 1e-9)
     hw = BW[:, hj]
     HU = (pr > 0.5) & ~EAR
+    if HU.sum() < 500:
+        raise portrait_hair.NoHair("The head of the character has no hair where the portraits show it.")
     # generated hair often hangs a little lower than in the portraits: what looks like hair and stands off the skin is hair, also where they show skin
     old = np.zeros(len(U), bool)
     old[oks] = labels.hair[jx[1][oks]]
@@ -471,6 +470,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         xx, yy, xy = B(gx * gx), B(gy * gy), B(gx * gy)
         TH[n] = 0.5 * np.arctan2(2 * xy, xx - yy) + np.pi / 2
         CO[n] = np.sqrt((xx - yy) ** 2 + 4 * xy**2) / np.maximum(xx + yy, 1e-6)
+        if n not in hairy:
+            continue
         cl.append(np.median(CO[n][HM[n]]))
         fg = ~BG[n]
         s = cv2.GaussianBlur(fg.astype("f4"), (0, 0), 4 * PX[n]) > 0.5
@@ -963,6 +964,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
     def repaint(on, amount, colour_, photo=None, only=None):
         """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds what photo(P, colour_, old colours) needs to give the colours of the texels and how far to trust them; only: masks of the triangles of the region, where not all of them are meant"""
+        meant, jobs = np.zeros(len(all_f), bool), []
         for k, ((_, v, f), r, u_, thin) in enumerate(zip(MS, reg, uvs, flat_)):
             am_ = np.zeros(len(v))
             am_[r] = amount[off[k] : off[k + 1]]
@@ -970,25 +972,22 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             cv_[r] = colour_[off[k] : off[k + 1]]
             ev_ = np.zeros(len(v), bool)
             ev_[r] = on[off[k] : off[k + 1]]
+            here = ev_[f].all(1) & (am_[f].max(1) > 0.02) & ~thin
             if only is not None:
-                f, thin = f[in_u[k]][only[k]], thin[in_u[k]][only[k]]
-            g_f = f[ev_[f].all(1) & (am_[f].max(1) > 0.02) & ~thin]
-            for g_f in np.array_split(g_f, len(g_f) // 20000 + 1):
-                if not len(g_f):
-                    continue
-                pt = u_[g_f] * [tw_, th_] - 0.5
-                ce = pt.mean(1, keepdims=True)
-                pt = ce + (pt - ce) * (1 + 1.2 / np.maximum(np.linalg.norm(pt - ce, axis=2, keepdims=True), 0.5))
-                fd, fb = raster(pt, np.zeros(pt.shape[:2]), tw_, th_)
-                y, x = np.nonzero(fd >= 0)
-                wb = np.clip(fb[y, x], 0, 1)
-                wb /= wb.sum(1, keepdims=True)
-                al = (am_[g_f[fd[y, x]]] * wb).sum(1)[:, None]
-                c_ = (cv_[g_f[fd[y, x]]] * wb[..., None]).sum(1)
+                here[np.flatnonzero(in_u[k])[~only[k]]] = False
+                here &= in_u[k]
+            meant[first_face[k] + np.flatnonzero(here)] = True
+            jobs.append((v, f[here], u_, am_, cv_))
+        layer = coat.Coat(TX, owner, meant)
+        for v, f, u_, am_, cv_ in jobs:
+            for y, x, fd, wb in layer.places(u_[f] * [tw_, th_]):
+                g_f = f[fd]
+                al = (am_[g_f] * wb).sum(1)[:, None]
+                c_ = (cv_[g_f] * wb[..., None]).sum(1)
                 if photo is not None and len(y):
-                    c_, s_ = photo((v[g_f[fd[y, x]]] * wb[..., None]).sum(1), c_, TX[y, x])
+                    c_, s_ = photo((v[g_f] * wb[..., None]).sum(1), c_, layer.before[y, x])
                     al = al * s_[:, None]
-                TX[y, x] = TX[y, x] * (1 - al) + c_ * al
+                layer.lay(y, x, c_, al)
 
     # --- hair colour that the generator painted on the ear itself is replaced by the colour of the ear
     if ZE and EAR.any():
@@ -1066,7 +1065,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             k_ = (o_ > 3) & (o_ < ear_paint.FAR + 12) & (N_ @ AX[n][:, 2] > 0.4) & (zz > near(ZB[n], xy) - 0.003 / S0) & (bil(to_hair[n], xy) > 2)
             around.append(np.c_[P[k_], np.clip(bil(soft[n], xy[k_]), 0, 1), c_[k_]])
         around = np.concatenate(around)
-        settle = ear_paint.settle(around[:, :3], around[:, 3:6], around[:, 6:])
+        xy, zz = pview(n, face_front)
+        k_ = (bil(OE[n].astype("f4"), xy) > ear_paint.FAR) & (face_out @ AX[n][:, 2] > 0.4) & (zz > near(ZB[n], xy) - 0.003 / S0) & (bil(to_hair[n], xy) > 2)
+        cheek = np.clip(bil(soft[n], xy[k_]), 0, 1), face_colour[k_]
+        settle = ear_paint.settle(around[:, :3], around[:, 3:6], around[:, 6:], cheek)
         rep["ear_skin_tone_" + n] = np.round(np.median(settle(U[EAR & (pview(n, U)[1] > np.median(pview(n, gv[sk])[1]))]), 0), 3).tolist() if EAR.any() else []
 
         def ear_photo(P, A, old, n=n, look=look, settle=settle):
