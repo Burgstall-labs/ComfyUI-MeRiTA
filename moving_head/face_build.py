@@ -15,7 +15,9 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import gnm, gumline, iris, jaw, photo_extend, portrait_hair, seam
+from .clip_fit import TONGUE
 from .glb_edit import accessor, image, load
+from .mouth_light import wall_colour
 from .neck import code, distance
 from .raster import raster, tex
 
@@ -382,11 +384,60 @@ def build_face(
     Dg = lip_keep(Dg)
     if mouth_row is not None:  # the row that places the teeth keeps the opening of the model
         middle = np.abs(T[:, 0] - T[G["upper_lip"], 0].mean()) < 0.012
-        bones = dict(chin=G["chin_region"] & G["skin_exterior"] & middle, ears=G["ears"] & G["skin_exterior"], lower_teeth=G["lower_teeth_and_gums"], tongue=G["tongue"], lower_lip=G["lower_lip"])
+        bones = dict(
+            chin=G["chin_region"] & G["skin_exterior"] & middle,
+            ears=G["ears"] & G["skin_exterior"],
+            lower_teeth=G["lower_teeth_and_gums"],
+            crowns=G["lower_teeth_and_gums"] & G["teeth"],
+            tongue=G["tongue"],
+            lower_lip=G["lower_lip"],
+        )
         D3 = Dg.reshape(len(ex), -1, 3)
         drop = oz(np.array([float(n_ == "jaw_drop") for n_ in ox.expression_names])) - oz(eb * 0)
-        D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s)
+        own = (used >= TONGUE.start) & (used < TONGUE.stop)  # what the tongue does by itself; the jaw carries it
+        lick = np.einsum("nak,tk->tna", BE[G["tongue"]][:, :, own], ex[:nc][:, used[own]])
+        D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s, lick)
         rep["jaw_brought_back"] = dict(frames=int((held > 1e-3).sum()), most_mm=round(float(held.max() * 1000), 1))
+    if mouth_row is not None:
+        t_ = mouth_row
+        gs = gw + Dg.reshape(len(ex), -1, 3)[t_]
+        mx_ = gs[G["upper_lip"]][:, 0].mean()
+        cn = np.abs(gs[:, 0] - mx_) < 0.12 * np.ptp(gs[G["upper_lip"] | G["lower_lip"]][:, 0])
+        iu_ = gs[G["upper_lip"] & ~G["mouth_sock"] & cn][:, 1].min()
+        il_ = gs[G["lower_lip"] & ~G["mouth_sock"] & cn][:, 1].max()
+        ut = G["upper_teeth_and_gums"]
+        tth = gs[ut & G["teeth"] & (np.abs(gs[:, 0] - mx_) < 0.004)]
+        tth = tth[tth[:, 2] > np.percentile(tth[:, 2], 70)]
+        low = tth[:, 1].min()
+        want = iu_ - TEETH_BOTTOM * (iu_ - il_)
+        mvt = float(np.clip(want - low, -0.004, 0.004))
+        # crown of the central incisors from the fitted gum line; the teeth sit where the clip shows them, with at most 2 mm of gum above the central teeth
+        JF = gumline.fit(gw, F, G, T)
+        gl0, low = gumline.visible(gw, F, G, JF[0])
+        crown = gl0 - low
+        goal = min(TEETH_BOTTOM * (iu_ - il_), 0.0105)
+        sy_ = 1.0
+        rep["crown_mm_before_goal"] = [round(crown * 1000, 1), round(goal * 1000, 1)]
+        lown = gw[ut & G["teeth"] & (np.abs(gw[:, 0] - mx_) < 0.004)][:, 1].min()
+        an_ = np.array([mx_, lown, np.percentile(gw[ut & G["teeth"] & (np.abs(gw[:, 0] - mx_) < 0.004)][:, 2], 95)])
+        AW = arch
+        GL = 0.0
+        inn = ut | G["lower_teeth_and_gums"] | G["tongue"]  # the tongue lies between the lower teeth: it gets narrower with them
+        gw[inn, 0] = mx_ + (gw[inn, 0] - mx_) * AW
+        gw[ut & G["gums"], 1] += GL
+        crown += GL
+        rep["arch_width_mm"] = round(float(np.ptp(gw[ut & G["teeth"], 0]) * 1000), 1)
+        mvt = float(np.clip(iu_ - min(TEETH_BOTTOM * (iu_ - il_), crown * sy_ + 0.0020) - low, -0.004, 0.004))
+        rep["teeth_scale"] = round(sy_, 2)
+        gw[ut] += [0, mvt, 0]
+        gn = vnorm(gw, F)
+        rep["teeth_shift_mm"] = round(mvt * 1000, 2)
+        rep["model_lip_opening_mm"] = round((iu_ - il_) * 1000, 2)
+        rep["upper_teeth_bottom_frac_after"] = round(float((iu_ - tth[:, 1].min() - mvt) / (iu_ - il_)), 2)
+        # the lip of the clip rises as far as the teeth of the person in the clip are long; on these teeth it would bare the gum
+        D3 = Dg.reshape(len(ex), -1, 3)
+        D3[:nc], lowered = gumline.cover(D3[:nc], gw, G, np.array([mx_, gl0 + mvt, an_[2]]), R, s)
+        rep["upper_lip_brought_down"] = dict(frames=int((lowered > 1e-4).sum()), most_mm=round(float(lowered.max() * 1000), 1))
     U, Sv, Vt = np.linalg.svd(Dg, full_matrices=False)
     for K in range(4, 60):
         err = np.linalg.norm((Dg - (U[:, :K] * Sv[:K]) @ Vt[:K]).reshape(len(ex), -1, 3), axis=2).max()
@@ -421,42 +472,6 @@ def build_face(
         oe.append(np.linalg.norm((Dp[f_] - OX @ r_.x).reshape(-1, 3), axis=1) * 1000)
     oe = np.stack(oe)
     rep["openxr68_error_mm_median_p95_max"] = [round(float(x_), 2) for x_ in (np.median(oe), np.percentile(oe, 95), oe.max())]
-    if mouth_row is not None:
-        t_ = mouth_row
-        gs = gw + np.einsum("k,kna->na", wt[t_], MT)
-        mx_ = gs[G["upper_lip"]][:, 0].mean()
-        cn = np.abs(gs[:, 0] - mx_) < 0.12 * np.ptp(gs[G["upper_lip"] | G["lower_lip"]][:, 0])
-        iu_ = gs[G["upper_lip"] & ~G["mouth_sock"] & cn][:, 1].min()
-        il_ = gs[G["lower_lip"] & ~G["mouth_sock"] & cn][:, 1].max()
-        ut = G["upper_teeth_and_gums"]
-        tth = gs[ut & G["teeth"] & (np.abs(gs[:, 0] - mx_) < 0.004)]
-        tth = tth[tth[:, 2] > np.percentile(tth[:, 2], 70)]
-        low = tth[:, 1].min()
-        want = iu_ - TEETH_BOTTOM * (iu_ - il_)
-        mvt = float(np.clip(want - low, -0.004, 0.004))
-        # crown of the central incisors from the fitted gum line; the teeth sit where the clip shows them, with at most 2 mm of gum above the central teeth
-        JF = gumline.fit(gw, F, G, T)
-        gl0, low = gumline.visible(gw, F, G, JF[0])
-        crown = gl0 - low
-        goal = min(TEETH_BOTTOM * (iu_ - il_), 0.0105)
-        sy_ = 1.0
-        rep["crown_mm_before_goal"] = [round(crown * 1000, 1), round(goal * 1000, 1)]
-        lown = gw[ut & G["teeth"] & (np.abs(gw[:, 0] - mx_) < 0.004)][:, 1].min()
-        an_ = np.array([mx_, lown, np.percentile(gw[ut & G["teeth"] & (np.abs(gw[:, 0] - mx_) < 0.004)][:, 2], 95)])
-        AW = arch
-        GL = 0.0
-        inn = ut | G["lower_teeth_and_gums"]
-        gw[inn, 0] = mx_ + (gw[inn, 0] - mx_) * AW
-        gw[ut & G["gums"], 1] += GL
-        crown += GL
-        rep["arch_width_mm"] = round(float(np.ptp(gw[ut & G["teeth"], 0]) * 1000), 1)
-        mvt = float(np.clip(iu_ - min(TEETH_BOTTOM * (iu_ - il_), crown * sy_ + 0.0020) - low, -0.004, 0.004))
-        rep["teeth_scale"] = round(sy_, 2)
-        gw[ut] += [0, mvt, 0]
-        gn = vnorm(gw, F)
-        rep["teeth_shift_mm"] = round(mvt * 1000, 2)
-        rep["model_lip_opening_mm"] = round((iu_ - il_) * 1000, 2)
-        rep["upper_teeth_bottom_frac_after"] = round(float((iu_ - tth[:, 1].min() - mvt) / (iu_ - il_)), 2)
     # gums stay behind the lips over the whole clip: push back the gum that would come through, spread smoothly over the gum
     ug = G["upper_teeth_and_gums"] | G["lower_teeth_and_gums"]
     gi_ = np.flatnonzero(ug)
@@ -526,6 +541,10 @@ def build_face(
         pb2 += p2
     pb = pb + pb2
     rep["lip_pierce_pushed_mm_max"] = round(float(pb2.max() * 1000), 2)
+    if mouth_row is not None:  # the resting tongue lies behind the lower front teeth, also after these have gone back
+        far, way = jaw.seat(gw, bones, R, s)
+        gw[G["tongue"]] += far * way
+        rep["tongue_seated_back_mm"] = round(far * 1000, 2)
     gn = vnorm(gw, F)
     rep["gum_pushed_back_mm_max"] = round(float(pb.max() * 1000), 2)
     rep["tooth_pushed_back_mm_max"] = round(float(pb[G["teeth"]].max() * 1000), 2)
@@ -914,6 +933,8 @@ def build_face(
     dl = cKDTree(gw[(G["upper_lip"] | G["lower_lip"]) & G["skin_exterior"]]).query(gw)[0]
     deep = np.zeros((R0, R0))
     deep[k] = (np.where(G["mouth_sock"], sm((dl - 0.002) / 0.006), 0)[q] * bb[k]).sum(1)
+    inward = np.zeros((R0, R0))
+    inward[k] = (dl[q] * bb[k]).sum(1) / s
     u8 = (np.clip(B, 0, 1) * 255).astype("u1")
     small = (
         cv2.resize(
@@ -958,7 +979,7 @@ def build_face(
     lash = lash * (1 - vmap)
     B = B * (1 - lzt[..., None]) + lidc * lzt[..., None]
     B = B * (1 - lash[..., None]) + np.array([0.05, 0.035, 0.03]) * lash[..., None]
-    B = B * (1 - deep[..., None]) + np.array([0.62, 0.23, 0.21]) * deep[..., None]
+    B = B * (1 - deep[..., None]) + wall_colour(inward) * deep[..., None]
     # the closed-mouth shadow of the photo is painted on the inner lip edge and would stretch into a black line in a smile: take the lip colour from further out
     lipv = (G["upper_lip"] | G["lower_lip"]) & G["skin_exterior"]
     sockv = np.flatnonzero(G["mouth_sock"] & (np.asarray(A @ lipv.astype(float)).ravel() > 0))

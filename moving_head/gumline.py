@@ -10,6 +10,39 @@ from scipy.sparse.csgraph import connected_components
 from .raster import raster
 
 JAWS = (("upper_teeth_and_gums", 1), ("lower_teeth_and_gums", -1))
+GUM = 0.002  # m of gum above the central upper teeth that a raised lip shows at most, in the size of the head model
+LIP_MIDDLE, LIP_SIDE = 0.014, 0.027  # m from the middle: the lip comes down as a whole up to the first, not at all from the second on (the corners of the mouth)
+
+
+def cover(moves, points, groups, gum, R, size):
+    """The upper lip of the clip belongs to another mouth: it rises as far as the teeth of that person are long. Over shorter teeth the same lip bares a band
+    of gum that the clip never shows. Such a lip comes down until it shows GUM of gum; the skin between it and the nose gives way evenly.
+    moves: (T, N, 3) of every frame; points: (N, 3) at rest; groups: upper_lip, lower_lip, mouth_sock, skin_exterior, nose_region (N, bool);
+    gum: (3) a point on the gum line of the central upper teeth; R, size: from the frame of the head model to that of the character
+    -> moves, how far the lip came down (T, m)"""
+    X, D, line = points @ R / size, moves @ R / size, (gum @ R / size)[1]
+    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    lip = np.flatnonzero(groups["upper_lip"] & ~groups["mouth_sock"])
+    middle = X[lip, 0].mean()
+    edge = lip[np.abs(X[lip, 0] - middle) < 0.007]
+    column = np.round((X[edge, 0] - middle) / 0.002).astype(int)  # the edge is the lowest point of the lip in every 2 mm of its width
+    bared = np.maximum(np.mean([(X[e, 1] + D[:, e, 1]).min(1) for e in (edge[column == c] for c in np.unique(column))], 0) - line - GUM, 0)
+    if not bared.any():
+        return moves, bared * size
+    # 1 on the edge of the lip, 0 at the nose and at the corners of the mouth; behind the edge, inside the mouth, it fades over 6 mm
+    low = X[edge, 1].min()
+    nose = np.flatnonzero(groups["nose_region"] & groups["skin_exterior"] & (np.abs(X[:, 0] - middle) < 0.007))
+    top = X[nose, 1].min() if len(nose) else low + 0.02
+    skin = groups["skin_exterior"] & ~groups["lower_lip"] & (groups["upper_lip"] | (X[:, 1] > low))
+    share = np.where(skin, sm((top - X[:, 1]) / max(top - low, 1e-4)), 0.0)
+    inside = np.flatnonzero(groups["mouth_sock"] & ~groups["skin_exterior"])
+    if len(inside):
+        far, k = cKDTree(X[lip]).query(X[inside])
+        nearer = far < cKDTree(X[groups["lower_lip"]]).query(X[inside])[0] if groups["lower_lip"].any() else True
+        share[inside] = share[lip[k]] * (1 - sm(far / 0.006)) * nearer
+    share *= 1 - sm((np.abs(X[:, 0] - middle) - LIP_MIDDLE) / (LIP_SIDE - LIP_MIDDLE))
+    down = -bared[:, None, None] * share[None, :, None] * np.array([0, 1.0, 0])
+    return moves + (down @ R.T * size).astype(moves.dtype), bared * size
 
 
 def line(t, x):

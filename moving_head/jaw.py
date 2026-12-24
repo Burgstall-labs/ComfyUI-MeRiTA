@@ -1,7 +1,9 @@
 """The lower jaw is one bone that hangs on its joint before the ears: it turns about the joint, and the joint itself slides a little forward and down.
 The head model knows no bones. In a wide open mouth, followed from a front picture that does not show the depth, it pulls the chin off the joint,
 and the lower teeth stay behind the skin. Here such a chin comes back to where the bone can bring it. Skin within the reach of the bone stays as it was followed.
-The lower teeth and the tongue are on the bone in every frame."""
+The lower teeth and the tongue are on the bone in every frame. The tongue changes its shape as the clip shows it, but it stays inside the mouth: a front picture
+does not show how far forward a tongue is, and one that comes through the lower front teeth or lies on the lower lip looks like a jaw that has come loose.
+Only a tongue that is clearly put out comes out."""
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -14,6 +16,9 @@ DEPTH = 0.3  # a millimetre in depth, which the clip does not show, counts this 
 EASE = 8.0  # degrees: the skin of a mouth that is hardly open moves by its muscles and is not corrected
 THIN = 0.004  # m, so much flatter a stretched lip can lie on the teeth
 LIP_FADE = 0.025  # m, within this distance the skin changes from following the lip to following the chin
+FRONT = 0.011  # m to each side of the middle: the four lower front teeth, behind which the tongue lies
+ROOM = 0.001  # m between the tongue and the back of those teeth
+OUT = 0.015, 0.021  # m that a tongue moves forward by itself: up to the first, which no shout passes, it stays in the mouth; from the second on it is put out
 
 
 def joint(points, ears, size):
@@ -27,6 +32,47 @@ def carried(move, chin):
     way = move[chin].mean(0)
     x = (move @ way) / max(way @ way, 1e-12)
     return np.clip((x - 0.03) / 0.94, 0, 1)
+
+
+def behind(tongue, crowns, middle):
+    """how far (m) a tongue has to go back to lie behind the lower front teeth. tongue: (..., N, 3), crowns: (M, 3) of the lower teeth,
+    both where the jaw rests (x to the side, y up, z forward); middle: x of the middle of the jaw"""
+    edges = middle + np.linspace(-FRONT, FRONT, 17)
+    front = crowns[np.abs(crowns[:, 0] - middle) < FRONT]
+    if not len(front):
+        return np.zeros(tongue.shape[:-2])
+    back = np.full(16, np.inf)
+    np.minimum.at(back, np.clip(np.digitize(front[:, 0], edges) - 1, 0, 15), front[:, 2])
+    seen = np.isfinite(back)
+    back = np.interp(np.arange(16), np.flatnonzero(seen), back[seen])
+    column = np.clip(np.digitize(tongue[..., 0], edges) - 1, 0, 15)
+    ahead = np.where(np.abs(tongue[..., 0] - middle) < FRONT, tongue[..., 2] - back[column] + ROOM, -np.inf)
+    return np.maximum(ahead.max(-1), 0)
+
+
+def over(tongue, crowns, middle):
+    """(..., N, 3) a tongue that is put out, lifted so that it lies on the lower front teeth and these do not come through it. Its root stays. Arguments as in behind"""
+    front = crowns[np.abs(crowns[:, 0] - middle) < FRONT + 0.004]
+    if not len(front):
+        return tongue
+    out = tongue.copy()
+    back = front[:, 2].min()
+    for shape in out.reshape(-1, *tongue.shape[-2:]):
+        near, k = cKDTree(shape[:, [0, 2]]).query(front[:, [0, 2]], k=min(12, len(shape)))
+        top = np.where(near < 0.004, shape[k, 1], -np.inf).max(1)  # the upper side of the tongue there where a tooth is
+        need = np.where(np.isfinite(top), front[:, 1] + ROOM - top, 0).max()
+        if need > 0:
+            root = shape[:, 2].min()
+            x = np.clip((shape[:, 2] - root) / max(back - 0.005 - root, 0.01), 0, 1)
+            shape[:, 1] += need * x * x * (3 - 2 * x)
+    return out
+
+
+def seat(points, groups, R, size):
+    """how far (m, in the frame of the character) the resting tongue has to go back to lie behind the lower front teeth, and the direction (3)"""
+    X = points @ R / size
+    middle = X[groups["chin"]].mean(0)[0]
+    return float(behind(X[groups["tongue"]], X[groups["crowns"]], middle)) * size, -R[:, 2]
 
 
 def reach(at, slide_most):
@@ -50,9 +96,11 @@ def reach(at, slide_most):
     return turn, slide
 
 
-def hold(moves, points, groups, share, R, size):
+def hold(moves, points, groups, share, R, size, tongue=None):
     """moves: (T, N, 3) of every frame; points: (N, 3) at rest; groups: chin, ears, lower_teeth and, where there is one, tongue (N, bool);
-    share: from carried; lower_lip may be missing; R, size: from the frame of the head model to that of the character -> moves, how far each chin was brought back (T, m)"""
+    share: from carried; lower_lip and crowns (the lower teeth without their gums) may be missing; R, size: from the frame of the head model to that of the character;
+    tongue: (T, n, 3) how the points of the tongue move by themselves, without the jaw; without it the tongue keeps its resting shape
+    -> moves, how far each chin was brought back (T, m)"""
     X, D = points @ R / size, moves @ R / size
     at = joint(X, groups["ears"], 1.0)
     chin = X[groups["chin"]].mean(0)
@@ -82,6 +130,18 @@ def hold(moves, points, groups, share, R, size):
     on_bone = ride(X[teeth]) - X[teeth]
     on_bone[:, :, 0] += (now - chin)[:, None, 0]
     change[:, teeth] = on_bone - D[:, teeth]
-    if groups.get("tongue") is not None:  # it lies on the bone
-        change[:, groups["tongue"]] = change[:, teeth].mean(1, keepdims=True)
+    if groups.get("tongue") is not None:  # it lies on the bone, in its own shape, and behind the lower front teeth
+        own = np.flatnonzero(groups["tongue"])
+        lying = X[own] + (0 if tongue is None else tongue @ R / size)
+        if groups.get("crowns") is not None:
+            ahead = np.maximum(behind(lying, X[groups["crowns"]], chin[0]) - behind(X[own], X[groups["crowns"]], chin[0]), 0)
+            out = np.clip((ahead - OUT[0]) / (OUT[1] - OUT[0]), 0, 1)
+            out = out * out * (3 - 2 * out)
+            lying = lying - (ahead * (1 - out))[..., None, None] * np.array([0, 0, 1.0])
+            for t in np.flatnonzero(out):
+                lying[t] += (over(lying[t], X[groups["crowns"]], chin[0]) - lying[t]) * out[t]
+        lying = np.broadcast_to(lying, (len(D), len(own), 3))
+        on_bone = np.einsum("tab,tnb->tna", Q, lying - at) + at + slide[:, None, None] * WAY - X[own]
+        on_bone[:, :, 0] += (now - chin)[:, None, 0]
+        change[:, own] = on_bone - D[:, own]
     return moves + (change @ R.T * size).astype(moves.dtype), held * size

@@ -1,4 +1,4 @@
-"""Tongue colour from its shape: pale rough top, darker middle groove, smooth red sides and underside."""
+"""Tongue colour from its shape: pale rough top, darker middle groove, smooth red sides and underside; towards the throat it gets as dark as the mouth around it."""
 
 import cv2
 import numpy as np
@@ -34,7 +34,7 @@ def bake(v, n, F, G, uv, path, R=1024):
         c
         * (1 - 0.20 * np.exp(-((x / 0.0009) ** 2)) * top)[:, None]
         * (1 + (0.07 * top + 0.02) * fine + 0.04 * wide)[:, None]
-        * (1 - 0.25 * back)[:, None]
+        * (1 - 0.25 * back - 0.55 * sm((back - 0.45) / 0.5))[:, None]
     )
     a = np.zeros((R, R, 3), "f4")
     a[k] = c

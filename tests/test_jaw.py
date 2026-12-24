@@ -138,3 +138,97 @@ def test_a_tilted_and_smaller_head_is_treated_the_same(jaw):
     a = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)[0][0]
     b = jaw.hold(k * move[None] @ Q.T, k * points @ Q.T, groups, share, Q, k)[0][0]
     assert np.allclose(k * a @ Q.T, b, atol=1e-5)
+
+
+def mouth(jaw):
+    """the head of the other tests with a row of lower front teeth and a tongue behind it"""
+    points, groups, share = head()
+    crowns = np.array([[x, y, 0.0975 - 30 * x * x] for x in np.linspace(-0.014, 0.014, 15) for y in (-0.038, -0.046)])
+    tongue = np.array([[x, -0.047, z] for x in np.linspace(-0.008, 0.008, 5) for z in np.linspace(0.05, 0.09, 9)])
+    points = np.r_[points, crowns, tongue]
+    kind = np.r_[np.zeros(40), np.ones(len(crowns)), np.full(len(tongue), 2)]
+    groups = {k: np.r_[g, np.zeros(len(kind) - 40, bool)] for k, g in groups.items()}
+    groups["lower_teeth"] |= kind == 1
+    groups.update(crowns=kind == 1, tongue=kind == 2)
+    at = jaw.joint(points, groups["ears"], 1.0)
+    return points, groups, np.r_[share, np.zeros(len(kind) - 40)], at
+
+
+def swung(jaw, points, at, degrees, slide):
+    move = (points - at) @ Rn.from_euler("x", degrees, degrees=True).as_matrix().T + at + slide * jaw.WAY - points
+    move[UPPER] = 0
+    move[EARS] = 0
+    return move
+
+
+def in_the_jaw(jaw, after, at, degrees, slide):
+    """where points are in the jaw, as it rests"""
+    return (after - at - slide * jaw.WAY) @ Rn.from_euler("x", degrees, degrees=True).as_matrix() + at
+
+
+def test_the_tongue_turns_with_the_jaw_and_keeps_its_own_movement(jaw):
+    """the head model moves the tongue along a straight line and less far than the bone goes: in a wide open mouth the lower teeth then stand in it"""
+    points, groups, share, at = mouth(jaw)
+    move = swung(jaw, points, at, 22, 0.012)
+    true = move[groups["tongue"]].copy()
+    move[groups["tongue"]] = true.mean(0) * 0.8
+    out = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)[0][0]
+    assert np.abs(out[groups["tongue"]] - true).max() < 5e-4
+    own = np.zeros((1, groups["tongue"].sum(), 3))
+    own[0, :, 1] = 0.004  # it rises by itself
+    lifted = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0, own)[0][0]
+    rest = in_the_jaw(jaw, (points + lifted)[groups["tongue"]], at, 22, 0.012)
+    assert np.allclose(rest - points[groups["tongue"]], [0, 0.004, 0], atol=5e-4)
+
+
+def test_the_tongue_stays_behind_the_lower_front_teeth(jaw):
+    """a front picture does not tell how far forward a tongue is: one followed through the teeth onto the lip stays in the mouth"""
+    points, groups, share, at = mouth(jaw)
+    tongue, crowns = groups["tongue"], groups["crowns"]
+    assert jaw.behind(points[tongue], points[crowns], 0.0) == 0
+    for degrees in (0, 12, 25):
+        move = swung(jaw, points, at, degrees, 0.0004 * degrees)
+        own = np.zeros((1, tongue.sum(), 3))
+        own[0, :, 2] = 0.012  # through the teeth
+        after = points + jaw.hold(move[None], points, groups, share, np.eye(3), 1.0, own)[0][0]
+        rest = in_the_jaw(jaw, after, at, degrees, 0.0004 * degrees)
+        assert jaw.behind(rest[tongue], rest[crowns], 0.0) < 1e-4
+        assert np.ptp(rest[tongue] - points[tongue], axis=0).max() < 1e-4  # in one piece
+        own[0, :, 2] = -0.006  # a tongue drawn back is left where it is
+        after = points + jaw.hold(move[None], points, groups, share, np.eye(3), 1.0, own)[0][0]
+        assert np.allclose(in_the_jaw(jaw, after, at, degrees, 0.0004 * degrees)[tongue] - points[tongue], [0, 0, -0.006], atol=5e-4)
+
+
+def test_a_tongue_that_is_put_out_comes_out(jaw):
+    """a shout moves the tongue at most 15 mm forward, a tongue that is put out comes 19 mm and more: it goes over the teeth as the clip shows it"""
+    points, groups, share, at = mouth(jaw)
+    tongue = groups["tongue"]
+    move = swung(jaw, points, at, 18, 0.007)
+    forward = np.arange(0, 0.0301, 0.0005)
+    own = np.zeros((len(forward), tongue.sum(), 3))
+    own[:, :, 2] = forward[:, None]
+    after = points + jaw.hold(np.repeat(move[None], len(forward), 0), points, groups, share, np.eye(3), 1.0, own)[0]
+    came = (in_the_jaw(jaw, after, at, 18, 0.007)[:, tongue] - points[tongue]).mean(1)[:, 2]
+    assert np.allclose(came[forward >= 0.026], forward[forward >= 0.026], atol=5e-4)
+    assert came[forward <= 0.015].max() < 0.008  # up to the teeth, no further
+    assert (np.diff(came) > -1e-4).all() and np.diff(came).max() < 0.004  # and there is no jump between the two
+    lies = in_the_jaw(jaw, after, at, 18, 0.007)[:, tongue]
+    crowns = points[groups["crowns"]]
+    at_teeth = np.abs(lies[-1, :, 2] - crowns[:, 2].mean()) < 0.004
+    assert at_teeth.any() and lies[-1, at_teeth, 1].min() > crowns[:, 1].max()  # it lies on the teeth, they do not come through it
+    root = points[tongue, 2] < 0.052
+    assert np.abs(lies[-1, root, 1] - points[tongue][root, 1]).max() < 1e-3  # its root stays where it is
+    assert np.abs(lies[forward <= 0.015][:, :, 1] - points[tongue][:, 1]).max() < 1e-4
+
+
+def test_a_resting_tongue_in_the_teeth_is_seated_behind_them(jaw):
+    """the teeth of a character can be further back than those of the head model, the tongue is not"""
+    points, groups, share, at = mouth(jaw)
+    points[groups["tongue"], 2] += 0.007
+    Q, k = Rn.from_euler("xz", [12, 3], degrees=True).as_matrix(), 0.9
+    far, way = jaw.seat(k * points @ Q.T, groups, Q, k)
+    assert 0.002 * k < far < 0.003 * k  # its corners at 8 mm from the middle are 1.4 mm in the teeth, and it keeps 1 mm from them
+    seated = k * points @ Q.T
+    seated[groups["tongue"]] += far * way
+    assert jaw.seat(seated, groups, Q, k)[0] < 1e-6
+

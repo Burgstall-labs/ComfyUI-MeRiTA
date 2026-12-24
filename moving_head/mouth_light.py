@@ -1,7 +1,10 @@
-"""Dark red instead of black inside the mouth.
+"""Dark red instead of black inside the mouth, and dark instead of red in its depth.
 
 Real cheeks let some light through, so the sides of an open mouth look dark red; a plain surface renderer leaves them black. The wall of the mouth cavity, and
-half as much the gums, get a very faint red light of their own (emissive texture, core glTF), fading to nothing before the lips. No shape changes."""
+half as much the gums, get a very faint red light of their own (emissive texture, core glTF), fading to nothing before the lips. No shape changes.
+
+A real mouth has no wall at its end: behind the tongue it goes on into the throat, and what a light in front of the face reaches there never comes back.
+The model ends in a wall a few centimetres behind the teeth, so the wall itself gets darker the further it is from the lips."""
 
 import cv2
 import numpy as np
@@ -11,6 +14,24 @@ from scipy.spatial import cKDTree
 from . import say
 from .glb_edit import Writer, image, load
 from .raster import raster
+
+
+WALL = np.array([0.62, 0.23, 0.21])  # sRGB, the wet skin just inside the lips
+THROAT = np.array([0.15, 0.045, 0.045])  # sRGB, where the mouth goes on into the throat
+NEAR, FAR = 0.006, 0.026  # m from the lips, in the size of the head model: the wall is red up to NEAR and as dark as the throat from FAR on
+GLOW_DEEP = 0.4  # the faint light of the wall at FAR and behind, as a share of that near the lips: the cheeks let light through, the throat does not
+
+
+def inward(distance):
+    """0 near the lips ... 1 in the depth of the mouth. distance: m from the lips, in the size of the head model"""
+    x = np.clip((np.asarray(distance, float) - NEAR) / (FAR - NEAR), 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def wall_colour(distance):
+    """(..., 3) sRGB colour of the wall of the mouth, by its distance from the lips"""
+    x = inward(distance)[..., None]
+    return WALL * (1 - x) + THROAT * x
 
 
 def light_mouth(src, folder, out):
@@ -24,7 +45,8 @@ def light_mouth(src, folder, out):
     m = next(m for m in d["materials"] if m.get("name") == "gnm_face")
     assert "emissiveTexture" not in m
     lip = (G["upper_lip"] | G["lower_lip"]) & G["skin_exterior"]
-    e = np.where(G["mouth_sock"] & ~G["skin_exterior"], sm((cKDTree(gw[lip]).query(gw)[0] * 1000 / s - 1.5) / 5), 0)
+    far = cKDTree(gw[lip]).query(gw)[0] / s
+    e = np.where(G["mouth_sock"] & ~G["skin_exterior"], sm((far * 1000 - 1.5) / 5) * (1 - (1 - GLOW_DEEP) * inward(far)), 0)
     fid, bc = raster(tu * R - 0.5, np.zeros((len(tu), 3)), R, R)
     k = fid >= 0
     v = np.zeros((R, R))

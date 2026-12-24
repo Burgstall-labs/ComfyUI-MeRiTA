@@ -1,4 +1,4 @@
-"""Expression wrinkles of the forehead and the skin between the brows.
+"""Expression wrinkles of the forehead and the skin between the brows, and the fold of the cheek from the nose past the corner of the mouth.
 
 The skin there is refined to about 0.5 mm (same surface, same UVs) and gets one morph target per fold line. Line positions are fixed on the GNM template, so
 they follow every character's own brows. Depth comes from how much the expression shortens the skin across the line: a fold of wavelength L that takes up the
@@ -22,6 +22,28 @@ from .glb_edit import Writer, accessor, load
 EASE, FOLD, SHADE, WIDTH, SHARP, LEVELS = 1.0, 0.7, 0.4, 0.45, 0.7, 3
 
 
+def wobble(k, x, a):
+    """a line of the skin is never quite straight: a small wave, the same in every run. k: which line"""
+    r = np.random.default_rng(1000 + k)
+    return a * sum(r.normal() * np.sin(x * w + r.uniform(0, 6.3)) for w in (0.07, 0.13, 0.21, 0.34)) / 2
+
+
+def cheek_x(y, side):
+    """mm to the side of the fold of the cheek at the height y (template mm from the point between the irises), and its small wave.
+    The head model pushes the skin together along this line when a mouth opens wide or the cheek rises, but its mesh is too coarse for the crease"""
+    return np.interp(-np.asarray(y, float), (38, 43, 49, 55, 61, 67, 80), (21.2, 22.2, 24.2, 26.6, 28.8, 30.4, 33.6)) + wobble(200 + side, y, 0.25)
+
+
+def cheek_fold(side):
+    """(name, points (n, 2), wavelength, direction across it, strength (n)) of the fold on one side, 1: left, -1: right"""
+    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    y = np.linspace(-41, -77, 60)
+    u = (y[0] - y) / (y[0] - y[-1])
+    across = np.array([35.0 * side, 12.0, 0]) / np.hypot(35, 12)
+    strength = sm(u / 0.3) * sm((1 - u) / 0.45) * np.clip(1 + 0.2 * wobble(210 + side, y, 1.0), 0.8, 1.15) * (1.0 if side > 0 else 0.92)
+    return f'cheek_{"L" if side > 0 else "R"}', np.c_[cheek_x(y, side) * side, y], 11.0, across, strength
+
+
 def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0):
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     rep = {}
@@ -37,10 +59,7 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
     )  # character mm per template mm
 
     # ---- fold lines on the template, mm from the point between the irises: x to the side, y up. (name, points, wavelength, direction of the shortening, share)
-    def wob(k, x, a):
-        r = np.random.default_rng(1000 + k)
-        return a * sum(r.normal() * np.sin(x * w + r.uniform(0, 6.3)) for w in (0.07, 0.13, 0.21, 0.34)) / 2
-
+    wob = wobble
     lines = []
     S_of = []  # S_of: signed distance to the line, used to put mesh vertices exactly on it
     FY = [
@@ -83,6 +102,8 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
             )
         )
         S_of.append(lambda P, q=q, side=side, y1=y[-1]: (P[:, 0] * side - GX[q](P[:, 1]), (P[:, 1] > 9.5) & (P[:, 1] < y1)))
+        lines.append((*cheek_fold(side), None))
+        S_of.append(lambda P, side=side: (P[:, 0] * side - cheek_x(P[:, 1], side), (P[:, 1] < -41) & (P[:, 1] > -77)))
     NY = lambda x: 5.5 - 0.028 * x**2 + wob(77, x, 0.25)
     S_of.append(lambda P: (P[:, 1] - NY(P[:, 0]), np.abs(P[:, 0]) < 9))
     x = np.linspace(-9, 9, 40)
@@ -144,13 +165,16 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
     n0 = len(T)
     Xl = gw.copy()
     REG = 9.0
-    inz = (near[Fp].min(1) < REG - 3) & (bdg[Fp].min(1) > 0.002)
+    inside = bdg[Fp].min(1) > 0.002
+    # 2: the skin at a narrow fold, 1: only at the wide fold of a cheek, for which half as fine a mesh is enough (it is large: at full fineness the file grows by 40 %)
+    narrow = cKDTree(np.concatenate([q for q, l in zip(L3, lines) if not l[0].startswith("cheek")])).query(T)[0]
+    inz = np.where(inside & (narrow[Fp].min(1) < REG - 3), 2, np.where(inside & (near[Fp].min(1) < REG - 3), 1, 0))
     for it in range(LEVELS):
         E = np.sort(np.stack([Fa[:, [0, 1]], Fa[:, [1, 2]], Fa[:, [2, 0]]], 1).reshape(-1, 2), 1)
         ue, inv = np.unique(E, axis=0, return_inverse=True)
         inv = inv.reshape(-1, 3)
         mk = np.zeros(len(ue), bool)
-        mk[inv[inz]] = True
+        mk[inv[inz > (it == LEVELS - 1)]] = True
         vid = np.full(len(ue), -1)
         vid[mk] = len(Tt) + np.arange(mk.sum())
         par.append(ue[mk])
@@ -180,6 +204,7 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
             nu += [np.stack((v2, v1, u[:, 2]), 1), np.stack((u[:, 0], u[:, 1], v1), 1), np.stack((u[:, 0], v1, v2), 1)]
             nz += [inz[q]] * 3
         Fa, Ua, inz = np.concatenate(nf), np.concatenate(nu), np.concatenate(nz)
+    inz = inz > 0
 
     def lin(f):
         f = [np.asarray(f, "f8")]
@@ -306,7 +331,7 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
         d, i = cKDTree(qq).query(Tt)
         h = np.zeros(N)
         k = usedv & (d < lam * 1.1)
-        sf_ = 1.6 if "glab" in nm or "side_g" in nm else 1.0  # the folds between the brows are rounder and wider than those of the forehead
+        sf_ = 1.6 if "glab" in nm or "side_g" in nm or "cheek" in nm else 1.0  # the folds between the brows and of the cheeks are rounder and wider than those of the forehead
         # a narrow crease with a soft shoulder, and the skin between two creases bulges out
         h[k] = (
             (
