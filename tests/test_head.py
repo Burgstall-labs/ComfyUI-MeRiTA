@@ -132,6 +132,17 @@ def test_face_can_rest_in_a_picture_of_its_own(merita, monkeypatch):
     assert np.allclose(np.ptp(seen["xy"], axis=1), 240) and np.allclose(seen["sig"], 1.2), "the rest picture may show the face larger or smaller than the video"
 
 
+def test_a_file_whose_points_and_their_data_differ_in_number_is_not_saved(merita, tmp_path):
+    glb = part(merita, "glb_edit")
+    write_fixture_glb(tmp_path / "a.glb")
+    d, b = glb.load(tmp_path / "a.glb")
+    w = glb.Writer(d, b)
+    d["meshes"][0]["primitives"][0]["attributes"]["NORMAL"] = w.accessor(np.zeros((3, 3), "f4"), "VEC3", 34962)
+    with pytest.raises(ValueError, match="NORMAL"):
+        w.save(tmp_path / "b.glb")
+    assert not (tmp_path / "b.glb").exists()
+
+
 def test_glb_edit_keeps_what_it_does_not_touch(merita, tmp_path):
     glb = part(merita, "glb_edit")
     source, target = tmp_path / "a.glb", tmp_path / "b.glb"

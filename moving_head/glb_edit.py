@@ -69,6 +69,12 @@ class Writer:
         return len(self.d["textures"]) - 1
 
     def save(self, p):
+        for m in self.d["meshes"]:
+            for i, q in enumerate(m["primitives"]):
+                size = lambda a: self.d["accessors"][a]["count"]
+                points = size(q["attributes"]["POSITION"])
+                if wrong := {k for t in [q["attributes"], *q.get("targets", [])] for k, a in t.items() if size(a) != points}:
+                    raise ValueError(f"mesh {m.get('name')}, part {i}: {', '.join(sorted(wrong))} not for every point")
         while len(self.b) % 4:
             self.b.append(0)
         self.d["buffers"][0] = {"byteLength": len(self.b)}

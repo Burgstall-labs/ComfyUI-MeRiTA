@@ -74,3 +74,11 @@ def test_a_dent_goes_only_where_it_is_asked_for(merita):
     assert moved.any() and np.abs(out - points).max() < 1.2e-3
     out, moved = creases.smooth_out(bad, faces, points[:, 0] < 0.01)
     assert not moved.any()
+
+
+def test_where_two_walls_cancel_out_the_old_normal_stays(merita):
+    points, faces = sheet()
+    both = np.r_[faces[:1], faces[:1, ::-1]]
+    old = np.tile([0, 0, 1.0], (len(points), 1))
+    n = part(merita).normals(points, both, old)
+    assert np.allclose(np.linalg.norm(n, axis=1), 1) and (n[faces[0]] == old[0]).all()

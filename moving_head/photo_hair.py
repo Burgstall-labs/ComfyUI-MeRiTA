@@ -925,7 +925,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     rn = unit(np.cross(sd_, tan))
     rn *= np.sign((rn * Rn_[:, None]).sum(-1, keepdims=True) + 1e-9)
     on_ = ~hairline.turns_back(wp)
-    PT, sd_, rn, Rn_, ruv, ns_ = PT[on_], sd_[on_], rn[on_], Rn_[on_], ruv[on_], int(on_.sum())
+    PT, sd_, rn, Rn_, ruv, qi, bb, ns_ = PT[on_], sd_[on_], rn[on_], Rn_[on_], ruv[on_], qi[on_], bb[on_], int(on_.sum())
     rep["strands_that_turned_back_removed"] = int((~on_).sum())
     SV = []
     SNn = []
@@ -1188,7 +1188,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     y, moved = creases.smooth_out(all_v, all_, by_face)
     touched = np.zeros(len(y), bool)
     touched[all_[moved[all_].any(1)]] = True
-    nn_ = np.where(touched[:, None], creases.normals(y, all_), np.concatenate(turned))
+    old_ = np.concatenate(turned)
+    nn_ = np.where(touched[:, None], creases.normals(y, all_, old_), old_)
     NP = np.split(y, start[1:-1])
     for (q, _, _), y, n_ in zip(MS, NP, np.split(nn_, start[1:-1])):
         q["attributes"]["POSITION"] = w_.accessor(y.astype("float32"), "VEC3", 34962, True)

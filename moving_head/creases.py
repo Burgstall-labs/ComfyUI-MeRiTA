@@ -50,11 +50,14 @@ def smooth_out(points, faces, soft=None):
     return out[same], moved[same]
 
 
-def normals(points, faces):
-    """Smooth normals, the same on both sides of a texture seam"""
+def normals(points, faces, old=None):
+    """Smooth normals, the same on both sides of a texture seam; old: taken where the triangles cancel each other out"""
     f = weld(points)[faces]
     a, b, c = (points[f[:, k]] for k in range(3))
     n = np.cross(b - a, c - a)
     same = weld(points)
     out = np.stack([np.bincount(f.ravel(), weights=np.repeat(n[:, k], 3), minlength=len(points)) for k in range(3)], 1)[same]
-    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    length = np.linalg.norm(out, axis=1, keepdims=True)
+    if old is None:
+        return out / np.maximum(length, 1e-12)
+    return np.where(length > 1e-12, out / np.maximum(length, 1e-12), old)
