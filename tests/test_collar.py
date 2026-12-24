@@ -1,0 +1,80 @@
+import importlib
+
+import numpy as np
+
+
+def part(merita):
+    return importlib.import_module(f"{merita.__name__}.moving_head.collar")
+
+
+def neck_on_shirt(crease=True, n=50, step=2e-3):
+    """a neck that stands on a shirt (or goes on straight): points, triangles, and for each triangle the place across and the height along the surface"""
+    u = np.arange(n) * step - n * step / 2
+    x, h = np.meshgrid(np.arange(n) * step, u)
+    x, h = x.ravel(), h.ravel()
+    up = h > 0
+    points = np.where(up[:, None], np.c_[x, h, 0 * h], np.c_[x, 0 * h, -h] if crease else np.c_[x, h, 0 * h])
+    k = np.arange(n * n).reshape(n, n)
+    a, b, c, d = k[:-1, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, 1:].ravel(), k[1:, :-1].ravel()
+    faces = np.r_[np.c_[a, b, c], np.c_[a, c, d]]
+    return points, faces, x[faces].mean(1), h[faces].mean(1)
+
+
+def test_the_border_of_the_paint_goes_to_the_crease(merita):
+    points, faces, x, h = neck_on_shirt()
+    cloth = h < 0.004 + 0.003 * np.sin(x * 400)  # ragged and too high
+    cloth |= np.hypot(x - 0.05, h - 0.012) < 0.003  # and a splash above it
+    new = part(merita).sides(points, faces, cloth)
+    assert (new == (h < 0)).all()
+
+
+def test_without_a_crease_the_border_stays(merita):
+    points, faces, x, h = neck_on_shirt(crease=False)
+    cloth = h < 0.004
+    assert (part(merita).sides(points, faces, cloth) == cloth).mean() > 0.98
+
+
+def test_only_colours_that_can_be_told_apart_count(merita):
+    rng = np.random.default_rng(0)
+    skin = [0.75, 0.55, 0.45] + rng.normal(0, 0.03, (600, 3))
+    shirt = [0.35, 0.15, 0.25] + rng.normal(0, 0.03, (600, 3))
+    tell = part(merita).tell_apart(shirt, skin)
+    assert tell(shirt).mean() > 0.98 and tell(skin).mean() < 0.02
+    assert part(merita).tell_apart(skin[:300] + 0.01, skin[300:]) is None
+
+
+def test_the_band_along_the_border_takes_the_colour_of_its_side(merita):
+    points, faces, x, h = neck_on_shirt()
+    middle = points[faces].mean(1)
+    cloth, new = h < 0.005, h < 0
+    colour = np.where(cloth[:, None], [0.4, 0.1, 0.2], [0.8, 0.6, 0.5])
+    band, field, paint = part(merita).clean(points, faces, colour, cloth, new)
+    assert band[cloth & ~new].all() and not band[np.abs(h) > 0.02].any()
+    at = field[faces].mean(1)
+    skin, garment = (h > 0.0025) & (h < 0.005), (h < -0.0025) & (h > -0.004)
+    for k, c in ((skin, [0.8, 0.6, 0.5]), (garment, [0.4, 0.1, 0.2])):
+        got, share = paint(middle[k], at[k])
+        assert np.allclose(got, c, atol=0.02) and (share == 1).all()
+
+
+def test_the_border_is_a_line_and_not_a_saw(merita):
+    """the sides are known per triangle; the painted border must not follow every corner of them"""
+    points, faces, x, h = neck_on_shirt(crease=False)
+    new = h + 0.001 * np.sign(np.sin(x * 1571)) < 0  # teeth of 2 mm
+    band, field, _ = part(merita).clean(points, faces, np.where(new[:, None], 0.2, 0.8) * np.ones(3), new, new)
+    across, height = points[:, 0], points[:, 1]
+    line = []
+    for k in np.unique(across)[5:-5]:
+        s = np.flatnonzero((across == k) & (np.abs(height) < 0.01))
+        s = s[np.argsort(height[s])]
+        line.append(np.interp(0, -field[s], height[s]))
+    assert np.std(line) < 0.0005
+
+
+def test_a_shadow_far_from_the_garment_is_left_alone(merita):
+    points, faces, x, h = neck_on_shirt(n=60)
+    shadow = np.hypot(x - 0.06, h - 0.05) < 0.004  # as dark as the garment, 5 cm up the neck
+    cloth = (h < 0.003) | shadow
+    colour = np.where(cloth[:, None], [0.4, 0.1, 0.2], [0.8, 0.6, 0.5])
+    band = part(merita).clean(points, faces, colour, cloth, part(merita).sides(points, faces, cloth))[0]
+    assert band[(h > 0) & (h < 0.003)].all() and not band[shadow].any()

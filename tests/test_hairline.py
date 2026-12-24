@@ -85,3 +85,43 @@ def test_only_small_spots_of_hair_that_come_through_the_face_are_chips(merita):
     lock = (points[:, 0] > 0.02) & (points[:, 1] > 0.03)
     height[spot | (lock & np.isfinite(height))] = 0.0004
     assert (hairline.chips(points, quads, height) == spot).all()
+    triangles = np.r_[quads[:, :3], quads[:, [0, 2, 3]]]
+    assert (hairline.chips(points, triangles, height) == spot).all()  # the old surface has triangles
+
+
+def test_strands_have_no_root_where_the_hair_shows_skin(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    shows = np.array([[0, 0, 0, 0], [0, 0, 0.1, 0], [0.5, 0, 0, 0], [1, 1, 1, 1]], float)
+    share = hairline.rooted(shows)
+    assert share[0] == 1 and share[1] > 0.4 and share[2] == share[3] == 0
+
+
+def test_the_ragged_edge_of_a_cut_goes_where_the_hair_lies_behind_it(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    faces = np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5]])
+    cut = np.array([True, False, False, False])
+    assert hairline.ragged(faces, cut, np.array([1, 1, 1, 1, 0, 0], bool)).tolist() == [False, True, False, False]
+    assert not hairline.ragged(faces, cut, np.zeros(6, bool)).any()  # nothing behind: that would be a hole
+    assert not hairline.ragged(faces, np.zeros(4, bool), np.ones(6, bool)).any()
+
+
+def test_hair_level_with_the_face_sinks_and_the_rest_stays(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    sink = hairline.sink(np.array([-5.0, -0.5, 0.1, 2.0]) * 1e-3)
+    assert np.allclose(sink * 1e3, [0, 1.0, 1.6, 0])
+
+
+def test_a_spot_that_the_lift_brings_through_the_face_goes_back_under_it(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    x, y = np.meshgrid(np.arange(20) * 2e-3, np.arange(20) * 2e-3)
+    face = np.stack((x.ravel(), y.ravel(), np.zeros(400)), 1)
+    out = np.tile([0.0, 0, 1], (400, 1))
+    points = face + [0.7e-3, 0.7e-3, -2e-3]
+    k = np.arange(400).reshape(20, 20)
+    quads = np.stack((k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]), -1).reshape(-1, 4)
+    points[k[10, 10:12], 2] = 1.2e-3
+    moved, spot = hairline.under_face(points, quads, face, out)
+    assert spot.sum() == 2 and np.allclose(moved[:, 2], -2e-3)
+    points[k[:, 12:], 2] = 1.2e-3  # hair that lies on the face stays
+    moved, spot = hairline.under_face(points, quads, face, out)
+    assert not spot[k[:, 12:]].any() and np.allclose(moved[k[:, 12:]], points[k[:, 12:]])

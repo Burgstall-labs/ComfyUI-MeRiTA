@@ -1,0 +1,63 @@
+import importlib
+
+import numpy as np
+
+
+def part(merita):
+    return importlib.import_module(f"{merita.__name__}.moving_head.creases")
+
+
+def sheet(n=24, step=2.5e-3):
+    x, y = np.meshgrid(np.arange(n) * step, np.arange(n) * step)
+    points = np.stack((x.ravel(), y.ravel(), 0.002 * np.sin(x.ravel() * 60)), 1)
+    k = np.arange(n * n).reshape(n, n)
+    a, b, c, d = k[:-1, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, 1:].ravel(), k[1:, :-1].ravel()
+    return points, np.r_[np.c_[a, b, c], np.c_[a, c, d]]
+
+
+def test_a_smooth_surface_stays_as_it_is(merita):
+    points, faces = sheet()
+    out, moved = part(merita).smooth_out(points, faces)
+    assert not moved.any() and (out == points).all()
+
+
+def test_a_folded_spot_is_spread_out_again(merita):
+    points, faces = sheet()
+    bad = points.copy()
+    bad[12 * 24 + 12] += [4e-3, 3e-3, 1e-3]  # over its neighbours: triangles turn inside out
+    creases = part(merita)
+    assert creases.flipped(bad, faces).any()
+    out, moved = creases.smooth_out(bad, faces)
+    assert not creases.flipped(out, faces).any()
+    assert np.linalg.norm(out - points, axis=1).max() < 1.5e-3
+    far = np.linalg.norm(points - points[12 * 24 + 12], axis=1) > 0.012
+    assert (out[far] == bad[far]).all()
+
+
+def test_the_edge_of_a_hem_is_no_crease(merita):
+    """cloth 4 mm thick that turns round at its edge"""
+    n = 24
+    u = np.arange(3 * n) * 2e-3
+    long = 0.05
+    line = np.where(u[:, None] < long, np.c_[u, 0 * u], 0)
+    turn = (u >= long) & (u < long + 0.0063)
+    a = (u[turn] - long) / 0.002
+    line[turn] = np.c_[long + 0.002 * np.sin(a), 0.002 - 0.002 * np.cos(a)]
+    back = u >= long + 0.0063
+    line[back] = np.c_[long - (u[back] - long - 0.0063), 0 * u[back] + 0.004]
+    points = np.concatenate([np.c_[line[:, 0], np.full(len(u), k * 2e-3), line[:, 1]] for k in range(n)])
+    k = np.arange(len(points)).reshape(n, -1)
+    a, b, c, d = k[:-1, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, 1:].ravel(), k[1:, :-1].ravel()
+    faces = np.r_[np.c_[a, b, c], np.c_[a, c, d]]
+    assert not part(merita).flipped(points, faces).any()
+
+
+def test_points_on_a_texture_seam_stay_together(merita):
+    points, faces = sheet()
+    points[12 * 24 + 12] += [4e-3, 3e-3, 1e-3]
+    left = faces[:, 0] % 24 < 12
+    twice = np.r_[points, points]
+    cut = np.r_[faces[left], faces[~left] + len(points)]
+    out, moved = part(merita).smooth_out(twice, cut)
+    used = np.intersect1d(np.unique(faces[left]), np.unique(faces[~left]))
+    assert moved.any() and np.allclose(out[used], out[used + len(points)], atol=1e-9)

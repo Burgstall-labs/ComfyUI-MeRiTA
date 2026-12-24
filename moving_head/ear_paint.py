@@ -34,3 +34,22 @@ def gain(photo, old, weight):
     """One factor per colour that takes the generated ear to the tone of the photographed one, for the parts that the camera does not see"""
     k = weight > 0.7
     return np.clip(np.median(photo[k], 0) / np.maximum(np.median(old[k], 0), 0.02), 0.7, 1.3) if k.sum() > 50 else np.ones(3)
+
+
+def beside(points, old, seen, colour):
+    """The parts that the camera does not see: the colour of the photographed skin next to them with the old light and shade. seen, colour: points that carry the photograph"""
+    d, j = cKDTree(seen).query(points, k=min(12, len(seen)), workers=8)
+    w = 1 / (d + 1e-3) ** 2
+    near = (colour[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    light = old.mean(1) / np.maximum(near.mean(1), 0.02)
+    return near * np.clip(light, 0.5, 1.05)[:, None]
+
+
+def clear_of_hair(mm):
+    """How far a place in the photograph can be trusted to show the ear. mm: to the nearest hair in it"""
+    return sm((mm - 0.3) / 1.0)
+
+
+def known(outside, ear):
+    """How surely a place belongs to the ear (1) or to the skin next to it, which keeps its own colours further off (0)"""
+    return np.maximum(ear, 1 - sm((outside - NEAR) / (FAR - NEAR)))

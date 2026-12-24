@@ -29,3 +29,23 @@ def test_the_hidden_side_of_the_ear_gets_the_tone_of_the_photograph(merita):
     old = np.tile([0.8, 0.5, 0.4], (200, 1))
     assert np.allclose(part(merita).gain(old * [0.9, 1.1, 1.0], old, np.ones(200)), [0.9, 1.1, 1.0])
     assert np.allclose(part(merita).gain(old * 3, old, np.zeros(200)), 1)
+
+
+def test_what_the_side_picture_misses_takes_the_colour_of_the_skin_next_to_it(merita):
+    seen = np.stack((np.linspace(0, 0.03, 40), np.zeros(40), np.zeros(40)), 1)
+    skin = np.tile([0.8, 0.55, 0.42], (40, 1))
+    old = np.array([[0.55, 0.55, 0.56], [0.2, 0.2, 0.2], [0.95, 0.95, 0.95]])  # grey: light, in the shade, a white spot
+    out = part(merita).beside(np.array([[0.01, 0.004, 0]] * 3), old, seen, skin)
+    assert np.allclose(out / out.sum(1, keepdims=True), [0.8 / 1.77, 0.55 / 1.77, 0.42 / 1.77], atol=0.01)
+    light = out.mean(1) / skin[0].mean()
+    assert 0.8 < light[0] < 1 and 0.4 < light[1] < 0.6 and light[2] <= 1.05
+
+
+def test_the_ear_takes_no_colour_from_the_hair_in_the_photograph(merita):
+    clear = part(merita).clear_of_hair(np.array([0.0, 0.3, 0.8, 1.5, 9.0]))
+    assert clear[0] == clear[1] == 0 and 0.3 < clear[2] < 0.7 and clear[3] == clear[4] == 1
+
+
+def test_the_skin_beside_the_ear_fades_back_to_what_it_was(merita):
+    known = part(merita).known(np.array([-5.0, 5.0, 14.0, 18.0, 5.0]), np.array([0, 0, 0, 0, 1.0]))
+    assert known[0] == known[1] == known[4] == 1 and 0.3 < known[2] < 0.7 and known[3] == 0

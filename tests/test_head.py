@@ -280,7 +280,7 @@ def neck_scene(rng):
 
 def test_the_neck_takes_its_colour_from_the_portrait(merita):
     P, N, C, kind, hair, cloth, patch, views = neck_scene(np.random.default_rng(0))
-    amount, share, colour, report = part(merita, "neck").neck_paint(
+    amount, share, colour, _, report = part(merita, "neck").neck_paint(
         P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], views, np.random.default_rng(0))
     painted, trust = colour(P[patch], share[patch])
     assert (amount[patch] > 0.9).mean() > 0.95 and (trust > 0.9).mean() > 0.95
@@ -302,7 +302,7 @@ def test_shoulders_that_reach_above_the_collar_do_not_make_the_neck_a_garment(me
     P, N, C, kind, hair, cloth, patch, views = neck_scene(rng)
     high = np.flatnonzero(kind == 1)[:600]  # the collar of the model stands higher than the photographed one: the portrait shows skin there
     P[high] = np.stack((rng.uniform(-0.05, 0.05, 600), rng.uniform(-0.028, -0.012, 600), np.full(600, 0.061)), 1)
-    amount, share, colour, report = part(merita, "neck").neck_paint(
+    amount, share, colour, _, report = part(merita, "neck").neck_paint(
         P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], views, np.random.default_rng(0))
     painted, trust = colour(P[patch], share[patch])
     assert (amount[patch] > 0.9).mean() > 0.95 and (trust > 0.9).mean() > 0.95
@@ -331,7 +331,7 @@ def test_hair_that_only_one_portrait_shows_is_not_painted_on_the_neck(merita):
     both = (kind == 0) & (P[:, 1] > 0.05) & (P[:, 1] < 0.056) & (N[:, 2] > 0.6)
     for order in ((0, 1), (1, 0)):
         pair = [views[0], ("right", project, facing, seen, other, short, background, px)]
-        amount, share, colour, report = part(merita, "neck").neck_paint(
+        amount, share, colour, _, report = part(merita, "neck").neck_paint(
             P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], [pair[k] for k in order], np.random.default_rng(0))
         assert np.abs(np.median(colour(P[split], share[split])[0], 0) - SKIN).max() < 0.05
         assert np.abs(np.median(colour(P[both], share[both])[0], 0) - HAIR).max() < 0.05

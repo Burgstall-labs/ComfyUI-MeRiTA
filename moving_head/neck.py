@@ -52,16 +52,33 @@ def garment_in_picture(picture, free, skin, cloth, px):
     return (cv2.resize(m, picture.shape[1::-1], interpolation=cv2.INTER_NEAREST) > 0) & free
 
 
+def carry_tone(points, before, photo, amount, free):
+    """Change of the generated colours (of log(colour + 0.02)) that takes skin which the portraits do not reach to the tone of the painted skin around it.
+    amount: how much each point is painted over; free: 0 for points that keep their colour"""
+    shift = np.zeros((len(points), 3))
+    b = np.flatnonzero(amount > 0.7)
+    if len(b) < 100:
+        return shift
+    step = np.clip(np.log(photo[b] + 0.02) - np.log(before[b] + 0.02), -0.6, 0.6)
+    t = cKDTree(points[b])
+    step = step[t.query(points[b], k=40, workers=8)[1]].mean(1)
+    d, j = t.query(points, k=40, workers=8)
+    w = 1 / (d + 0.004) ** 2
+    far = 1 - sm((d[:, 0] - 0.02) / 0.03)  # a wide area that no portrait shows is no strip
+    return (step[j] * w[..., None]).sum(1) / w.sum(1)[:, None] * (far * free)[:, None]
+
+
 def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
     """P, C: points of the surface and their colours; region: points that may be repainted, is_hair: which of them are old hair;
     skin, shoulders, hair: points that show what those look like; face: positions (N, 3) of the photographed face, whose surroundings already match it;
     views: list of (name, project(P) -> pixels, facing, seen, picture, hair mask, blocked = background and ears, pixels per mm).
-    Returns amount and weights per point, colour(P, weights) for texels and a report; amount is None when there is nothing to go by"""
+    Returns amount and weights per point, colour(P, weights) for texels, the change of tone for what stays unpainted and a report;
+    amount is None when there is nothing to go by"""
     pick = lambda m: rng.choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)
     i = np.flatnonzero(region)
     rep = {"points": len(i)}
     if min(len(i), skin.sum(), shoulders.sum(), hair.sum()) < 500:
-        return None, None, None, rep
+        return None, None, None, None, rep
     before, C = C, C.copy()
     L = code(C)
     LS, LC = L[pick(skin)], L[pick(shoulders)]
@@ -182,4 +199,9 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         sm(W[i, : len(layer)].sum(1) / 0.3) * (1 - sm((garment - 0.2) / 0.6)) * np.maximum(sm((dface[i] - 0.001) / 0.005), sm((other - 0.05) / 0.07))
     )
     rep["repainted"] = int((amount > 0.5).sum())
-    return amount, W, colour, rep
+    # also skin that no portrait shows, such as the front of the neck between the two side views, or it stays as a lighter strip
+    tone = np.zeros((len(P), 3))
+    free = (1 - sm((garment - 0.05) / 0.3)) * ~old * sm((dface[i] - 0.002) / 0.02) * sm((1.5 * np.minimum(dc, dh) - ds) / 0.02)
+    tone[i] = carry_tone(P[i], before[i], c, amount[i], free[near[:, :16]].mean(1))
+    rep["toned"] = int(((np.abs(tone).max(1) > 0.03) & (amount < 0.5)).sum())
+    return amount, W, colour, tone, rep

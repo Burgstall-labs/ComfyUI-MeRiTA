@@ -72,14 +72,42 @@ def press_beside(up, distance, share):
 
 
 def chips(points, quads, height, small=CHIP):
-    """Points of the hair body that come through the face in a small spot of their own. height: over the face, inf beside it"""
+    """Points of a surface (quads or triangles) that come through another one in a small spot of their own. height: over the other surface, inf beside it"""
     out = np.zeros(len(points), bool)
     q = quads[(height > 0)[quads].any(1)]
     if not len(q):
         return out
-    e = np.concatenate([q[:, [k, (k + 1) % 4]] for k in range(4)])
+    n = q.shape[1]
+    e = np.concatenate([q[:, [k, (k + 1) % n]] for k in range(n)])
     n, piece = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(points),) * 2), directed=False)
-    area = np.linalg.norm(np.cross(points[q[:, 2]] - points[q[:, 0]], points[q[:, 3]] - points[q[:, 1]]), axis=1) / 2
+    area = sum(np.linalg.norm(np.cross(points[q[:, k]] - points[q[:, 0]], points[q[:, k + 1]] - points[q[:, 0]]), axis=1) for k in range(1, q.shape[1] - 1)) / 2
     area = np.bincount(piece[q[:, 0]], weights=area, minlength=n)
     out[q] = (area[piece[q[:, 0]]] < small)[:, None]
     return out & (height > 0) & np.isfinite(height)
+
+
+def rooted(shows_skin):
+    """Share of strands that grow on each quad: a strand has the colour of its root, so none where the hair body shows skin. shows_skin: (quads, 4)"""
+    return 1 - sm(shows_skin.max(1) / 0.3)
+
+
+def ragged(faces, cut, behind):
+    """Triangles left at the edge of a cut whose corners all have the hair body behind them (behind: per point)"""
+    edge = np.zeros(len(behind), bool)
+    edge[faces[cut]] = True
+    return ~cut & edge[faces].any(1) & behind[faces].all(1)
+
+
+def sink(height):
+    """How far hair goes inwards that lies level with the face (m): its large quads would come through between their corners"""
+    return np.where((height > -1.0e-3) & (height < 0.3e-3), height + 1.5e-3, 0)
+
+
+def under_face(points, quads, face, out):
+    """Small spots of the hair body that come through the face (points and normals) go 2 mm under it; -> the points, which of them moved"""
+    j = cKDTree(face).query(points, workers=8)[1]
+    way = points - face[j]
+    up = (way * out[j]).sum(1)
+    over = (np.linalg.norm(way - up[:, None] * out[j], axis=1) < 0.004) & (np.abs(up) < 0.006)
+    spot = chips(points, quads, np.where(over, up, np.inf))
+    return points - out[j] * (np.where(spot, up + 0.002, 0))[:, None], spot
