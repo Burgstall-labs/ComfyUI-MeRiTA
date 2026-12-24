@@ -33,6 +33,7 @@ from .neck_weight_blend import _rows
 ARMS = {"left": dict(clavicle=38, shoulder=39, elbow=40, twist=41, wrist=42), "right": dict(clavicle=74, shoulder=75, elbow=76, twist=77, wrist=78)}
 MHR_JOINTS = 127
 VOXEL = .004
+PLUG = 5  # voxels; the outside does not get into the body through gaps narrower than twice this
 UPPER, LOWER, HAND = range(3)
 UPPER_FROM = .45  # share of the upper arm next to the shoulder that is never tested: the armpit always touches
 ARM_POINTS, BODY_POINTS = 150, 20000  # sample points per arm part, and of the body surface used to find the way back to the bind pose
@@ -82,14 +83,14 @@ class _Body:
         pairs = ((0, 1), (1, 2), (2, 0))
         points = np.concatenate([vertices, corners.mean(1)] + [corners[:, p].mean(1) for p in pairs])
         arm = np.concatenate([arm_weight, weights.mean(1)] + [weights[:, p].mean(1) for p in pairs])
-        self.low, self.voxel = points.min(0) - 6 * voxel, voxel
-        shape = np.ceil((points.max(0) + 6 * voxel - self.low) / voxel).astype(int)
+        self.low, self.voxel = points.min(0) - (PLUG + 2) * voxel, voxel
+        shape = np.ceil((points.max(0) + (PLUG + 2) * voxel - self.low) / voxel).astype(int)
         cells = np.ravel_multi_index(np.floor((points - self.low) / voxel).astype(int).T, shape)
         count = np.bincount(cells, minlength=shape.prod())
         shell = (count > 0).reshape(shape)
         arm_share = (np.bincount(cells, arm, minlength=shape.prod()) / np.maximum(count, 1)).reshape(shape)
-        labels, _ = ndimage.label(~ndimage.binary_dilation(shell))
-        solid = ndimage.binary_erosion(labels != labels[0, 0, 0]) | shell
+        labels, _ = ndimage.label(~ndimage.binary_dilation(shell, iterations=PLUG))  # clothes are open at the hem: no way in there
+        solid = ~ndimage.binary_dilation(labels == labels[0, 0, 0], iterations=PLUG + 1, mask=~shell)
         nearest = ndimage.distance_transform_edt(~shell, return_distances=False, return_indices=True)
         body = solid & (arm_share[tuple(nearest)] < .5)
         self.outer = self._sample(_signed_distance(solid, voxel), vertices) > -.003

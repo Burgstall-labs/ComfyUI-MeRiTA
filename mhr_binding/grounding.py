@@ -326,10 +326,12 @@ def _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, 
 
 def _seen_travel(root, held, camera, camera_available):
     """A long way is believed when the standing feet and the camera, which know nothing of each other, tell the same"""
-    if not camera_available or not held.any():
+    if not camera_available:
         return False
     apart = np.linalg.norm((root - camera)[:, (0, 2)], axis=1).max()
-    return bool(apart <= 0.35 * np.linalg.norm(root[:, (0, 2)], axis=1).max())
+    step = np.linalg.norm(np.diff(root[:, (0, 2)], axis=0), axis=1)
+    witnessed = step[held.any(0)[1:]].sum()  # without a standing foot the solver only follows the camera
+    return bool(witnessed >= 0.5 * step.sum() and apart <= 0.35 * np.linalg.norm(root[:, (0, 2)], axis=1).max())
 
 
 def _accept_candidate(preset, baseline, candidate, root, body_height, motion_start, seen_travel=False):

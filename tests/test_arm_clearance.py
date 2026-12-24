@@ -2,7 +2,7 @@ import numpy as np
 import trimesh
 from scipy.spatial.transform import Rotation
 
-from mhr_binding.arm_clearance import ARMS, apply_arm_clearance
+from mhr_binding.arm_clearance import ARMS, _Body, apply_arm_clearance
 from mhr_binding.export import _write_glb
 from mhr_binding.glb import read_accessor, read_glb, read_glb_bytes
 from mhr_binding.glb_scene import evaluate_glb_scene
@@ -100,6 +100,16 @@ def test_a_scaled_hand_joint_changes_nothing(tmp_path):
         _write(tmp_path / "in.glb", 100, hand)
         found.append(_rotation(read_glb_bytes(apply_arm_clearance((tmp_path / "in.glb").read_bytes())[0]), ARMS["left"]["shoulder"]))
     assert np.abs(found[0] - found[1]).max() < 1e-3
+
+
+def test_a_body_that_is_open_at_the_hem_is_still_solid():
+    """air that comes in through a gap once made the whole body hollow, and the arms were left inside it"""
+    box = trimesh.creation.box((.3, .5, .2)).subdivide_to_size(.007)
+    box.update_faces(np.abs(box.triangles_center[:, 1]) > .015)  # a slit of 3 cm all the way round
+    box.remove_unreferenced_vertices()
+    body = _Body(box.vertices, box.faces, np.zeros(len(box.vertices)))
+    depth = body(np.array([[0., 0., 0.], [0., .1, 0.], [.17, 0., 0.]]))[0]
+    assert depth[0] < -.06 and depth[1] < -.08 and depth[2] > .01
 
 
 def test_a_motion_without_contact_keeps_every_byte(tmp_path):

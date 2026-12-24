@@ -7,6 +7,7 @@ from mhr_binding.grounding import (
     GROUNDING_METADATA_KEY,
     LEGS_UNSEEN_KEY,
     ROOT_TRANSLATION_KEY,
+    _seen_travel,
     prepare_pose_data_for_root_export,
     solve_ground_motion,
 )
@@ -147,6 +148,16 @@ def test_a_long_walk_keeps_its_travel_when_feet_and_camera_agree():
     grounded, report = solve_ground_motion(pose, fps=24.0)
     assert report["horizontal_root"] == "solved"
     assert 4.5 < grounded["frames"][-1][0][ROOT_TRANSLATION_KEY][0] < 5.5
+
+
+def test_a_way_that_only_the_camera_has_seen_is_not_believed():
+    """no foot on the floor: the solver follows the camera there, so that the two agree proves nothing"""
+    camera = np.zeros((200, 3))
+    camera[:, 2] = 6 * np.clip((np.arange(200) - 75) / 65, 0, 1)
+    held = np.ones((2, 200), bool)
+    assert _seen_travel(camera, held, camera, True)
+    held[:, 70:145] = False
+    assert not _seen_travel(camera, held, camera, True)
 
 
 def test_a_long_walk_that_the_camera_tells_otherwise_is_not_believed():
