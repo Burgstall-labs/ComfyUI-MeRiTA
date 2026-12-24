@@ -1,8 +1,8 @@
 {
- "id": "7baa04cc-50fb-4cd9-8380-569b0d56a005",
+ "id": "ea241a1c-c5d2-4967-a170-1dfa50b50dad",
  "revision": 0,
  "last_node_id": 44,
- "last_link_id": 89,
+ "last_link_id": 91,
  "nodes": [
   {
    "id": 1,
@@ -55,7 +55,7 @@
      "slot_index": null,
      "links": [
       12,
-      21
+      22
      ]
     },
     {
@@ -222,7 +222,7 @@
      "slot_index": null,
      "links": [
       5,
-      77
+      78
      ]
     },
     {
@@ -256,8 +256,10 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      20,
-      25
+      19,
+      21,
+      26,
+      79
      ]
     },
     {
@@ -354,7 +356,7 @@
       10,
       13,
       16,
-      22
+      23
      ]
     }
    ],
@@ -1355,7 +1357,7 @@
      "slot_index": null,
      "links": [
       17,
-      23
+      24
      ]
     },
     {
@@ -1389,7 +1391,7 @@
    ],
    "size": [
     340,
-    122
+    142
    ],
    "flags": {},
    "order": 28,
@@ -1446,6 +1448,21 @@
      "color_on": null,
      "dir": null,
      "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "FLOAT",
+     "pos": null,
+     "link": 19
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
      "localized_name": "hold_frames",
      "locked": null,
      "name": "hold_frames",
@@ -1492,7 +1509,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      19
+      20
      ]
     }
    ],
@@ -1514,7 +1531,7 @@
    "type": "MeRiTA_GroundMotion",
    "pos": [
     1300,
-    242
+    262
    ],
    "size": [
     340,
@@ -1538,7 +1555,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 19
+     "link": 20
     },
     {
      "color_off": null,
@@ -1553,7 +1570,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 20
+     "link": 21
     },
     {
      "color_off": null,
@@ -1589,7 +1606,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      24
+      25
      ]
     },
     {
@@ -1649,7 +1666,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 21
+     "link": 22
     },
     {
      "color_off": null,
@@ -1664,7 +1681,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 22
+     "link": 23
     },
     {
      "color_off": null,
@@ -1679,7 +1696,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 23
+     "link": 24
     },
     {
      "color_off": null,
@@ -1694,7 +1711,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 24
+     "link": 25
     },
     {
      "color_off": null,
@@ -1709,7 +1726,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 25
+     "link": 26
     }
    ],
    "outputs": [
@@ -1728,7 +1745,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      26
+      27
      ]
     },
     {
@@ -1798,7 +1815,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 26
+     "link": 27
     },
     {
      "color_off": null,
@@ -1919,7 +1936,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      74
+      75
      ]
     },
     {
@@ -2027,7 +2044,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      27
+      28
      ]
     },
     {
@@ -2089,7 +2106,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 27
+     "link": 28
     }
    ],
    "outputs": [
@@ -2108,7 +2125,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      28
+      29
      ]
     },
     {
@@ -2126,7 +2143,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      29
+      30
      ]
     },
     {
@@ -2144,7 +2161,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      30
+      31
      ]
     },
     {
@@ -2162,7 +2179,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      31
+      32
      ]
     }
    ],
@@ -2200,7 +2217,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 28
+     "link": 29
     },
     {
      "color_off": null,
@@ -2215,7 +2232,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 29
+     "link": 30
     },
     {
      "color_off": null,
@@ -2230,7 +2247,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 30
+     "link": 31
     },
     {
      "color_off": null,
@@ -2245,7 +2262,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 31
+     "link": 32
     }
    ],
    "outputs": [
@@ -2264,7 +2281,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      35
+      36
      ]
     },
     {
@@ -2282,7 +2299,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      53
+      54
      ]
     },
     {
@@ -2300,7 +2317,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      83
+      85
      ]
     }
    ],
@@ -2376,7 +2393,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      32
+      33
      ]
     }
    ],
@@ -2422,7 +2439,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 32
+     "link": 33
     },
     {
      "color_off": null,
@@ -2475,9 +2492,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      36,
-      45,
-      54
+      37,
+      46,
+      55
      ]
     }
    ],
@@ -2578,9 +2595,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      33,
-      42,
-      51
+      34,
+      43,
+      52
      ]
     }
    ],
@@ -2649,12 +2666,12 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      34,
-      41,
-      43,
-      50,
-      52,
-      59
+      35,
+      42,
+      44,
+      51,
+      53,
+      60
      ]
     }
    ],
@@ -2753,8 +2770,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      39,
-      57
+      40,
+      58
      ]
     }
    ],
@@ -2802,7 +2819,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 33
+     "link": 34
     },
     {
      "color_off": null,
@@ -2817,7 +2834,7 @@
      "shape": 7,
      "type": "IMAGE",
      "pos": null,
-     "link": 35
+     "link": 36
     },
     {
      "color_off": null,
@@ -2847,7 +2864,7 @@
      "shape": 7,
      "type": "VAE",
      "pos": null,
-     "link": 34
+     "link": 35
     },
     {
      "color_off": null,
@@ -2917,7 +2934,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      37
+      38
      ]
     },
     {
@@ -2935,7 +2952,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      38
+      39
      ]
     },
     {
@@ -2999,7 +3016,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 36
+     "link": 37
     },
     {
      "color_off": null,
@@ -3014,7 +3031,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 37
+     "link": 38
     },
     {
      "color_off": null,
@@ -3029,7 +3046,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 38
+     "link": 39
     },
     {
      "color_off": null,
@@ -3044,7 +3061,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 39
+     "link": 40
     },
     {
      "color_off": null,
@@ -3165,7 +3182,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      40
+      41
      ]
     }
    ],
@@ -3221,7 +3238,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 40
+     "link": 41
     },
     {
      "color_off": null,
@@ -3236,7 +3253,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 41
+     "link": 42
     }
    ],
    "outputs": [
@@ -3255,10 +3272,10 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      44,
-      63,
-      66,
-      75
+      45,
+      64,
+      67,
+      76
      ]
     }
    ],
@@ -3296,7 +3313,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 42
+     "link": 43
     },
     {
      "color_off": null,
@@ -3311,7 +3328,7 @@
      "shape": 7,
      "type": "IMAGE",
      "pos": null,
-     "link": 44
+     "link": 45
     },
     {
      "color_off": null,
@@ -3341,7 +3358,7 @@
      "shape": 7,
      "type": "VAE",
      "pos": null,
-     "link": 43
+     "link": 44
     },
     {
      "color_off": null,
@@ -3411,7 +3428,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      46
+      47
      ]
     },
     {
@@ -3429,7 +3446,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      47
+      48
      ]
     },
     {
@@ -3447,7 +3464,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      48
+      49
      ]
     }
    ],
@@ -3495,7 +3512,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 45
+     "link": 46
     },
     {
      "color_off": null,
@@ -3510,7 +3527,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 46
+     "link": 47
     },
     {
      "color_off": null,
@@ -3525,7 +3542,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 47
+     "link": 48
     },
     {
      "color_off": null,
@@ -3540,7 +3557,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 48
+     "link": 49
     },
     {
      "color_off": null,
@@ -3661,7 +3678,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      49
+      50
      ]
     }
    ],
@@ -3717,7 +3734,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 49
+     "link": 50
     },
     {
      "color_off": null,
@@ -3732,7 +3749,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 50
+     "link": 51
     }
    ],
    "outputs": [
@@ -3751,7 +3768,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      80
+      82
      ]
     }
    ],
@@ -3789,7 +3806,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 51
+     "link": 52
     },
     {
      "color_off": null,
@@ -3804,7 +3821,7 @@
      "shape": 7,
      "type": "IMAGE",
      "pos": null,
-     "link": 53
+     "link": 54
     },
     {
      "color_off": null,
@@ -3834,7 +3851,7 @@
      "shape": 7,
      "type": "VAE",
      "pos": null,
-     "link": 52
+     "link": 53
     },
     {
      "color_off": null,
@@ -3904,7 +3921,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      55
+      56
      ]
     },
     {
@@ -3922,7 +3939,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      56
+      57
      ]
     },
     {
@@ -3986,7 +4003,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 54
+     "link": 55
     },
     {
      "color_off": null,
@@ -4001,7 +4018,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 55
+     "link": 56
     },
     {
      "color_off": null,
@@ -4016,7 +4033,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 56
+     "link": 57
     },
     {
      "color_off": null,
@@ -4031,7 +4048,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 57
+     "link": 58
     },
     {
      "color_off": null,
@@ -4152,7 +4169,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      58
+      59
      ]
     }
    ],
@@ -4208,7 +4225,7 @@
      "shape": null,
      "type": "LATENT",
      "pos": null,
-     "link": 58
+     "link": 59
     },
     {
      "color_off": null,
@@ -4223,7 +4240,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 59
+     "link": 60
     }
    ],
    "outputs": [
@@ -4242,9 +4259,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      69,
-      72,
-      84
+      70,
+      73,
+      86
      ]
     }
    ],
@@ -4303,10 +4320,10 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      62,
-      65,
-      68,
-      71
+      63,
+      66,
+      69,
+      72
      ]
     },
     {
@@ -4324,8 +4341,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      60,
-      61
+      61,
+      62
      ]
     },
     {
@@ -4385,7 +4402,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 60
+     "link": 61
     },
     {
      "color_off": null,
@@ -4421,8 +4438,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      64,
-      70
+      65,
+      71
      ]
     }
    ],
@@ -4466,7 +4483,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 61
+     "link": 62
     },
     {
      "color_off": null,
@@ -4502,8 +4519,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      67,
-      73
+      68,
+      74
      ]
     }
    ],
@@ -4547,7 +4564,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 62
+     "link": 63
     },
     {
      "color_off": null,
@@ -4561,21 +4578,6 @@
      "removable": null,
      "shape": null,
      "type": "IMAGE",
-     "pos": null,
-     "link": 63
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "conditioning",
-     "locked": null,
-     "name": "conditioning",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "CONDITIONING",
      "pos": null,
      "link": 64
     },
@@ -4584,418 +4586,15 @@
      "color_on": null,
      "dir": null,
      "label": null,
-     "localized_name": "bboxes",
+     "localized_name": "conditioning",
      "locked": null,
-     "name": "bboxes",
+     "name": "conditioning",
      "nameLocked": null,
      "removable": null,
      "shape": 7,
-     "type": "BOUNDING_BOX",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "positive_coords",
-     "locked": null,
-     "name": "positive_coords",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "STRING",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "negative_coords",
-     "locked": null,
-     "name": "negative_coords",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "STRING",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "threshold",
-     "locked": null,
-     "name": "threshold",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "FLOAT",
-     "widget": {
-      "name": "threshold"
-     },
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "refine_iterations",
-     "locked": null,
-     "name": "refine_iterations",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "INT",
-     "widget": {
-      "name": "refine_iterations"
-     },
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "individual_masks",
-     "locked": null,
-     "name": "individual_masks",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "BOOLEAN",
-     "widget": {
-      "name": "individual_masks"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "masks",
-     "locked": null,
-     "name": "masks",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "MASK",
-     "pos": null,
-     "slot_index": null,
-     "links": [
-      85
-     ]
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "bboxes",
-     "locked": null,
-     "name": "bboxes",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "BOUNDING_BOX",
-     "pos": null,
-     "slot_index": null,
-     "links": null
-    }
-   ],
-   "title": "Hair",
-   "properties": {
-    "Node name for S&R": "SAM3_Detect"
-   },
-   "widgets_values": [
-    0.4,
-    2,
-    false
-   ],
-   "widgets_values_named": {
-    "threshold": 0.4,
-    "refine_iterations": 2,
-    "individual_masks": false
-   }
-  },
-  {
-   "id": 36,
-   "type": "SAM3_Detect",
-   "pos": [
-    4140,
-    60
-   ],
-   "size": [
-    340,
-    206
-   ],
-   "flags": {},
-   "order": 31,
-   "mode": 0,
-   "showAdvanced": null,
-   "inputs": [
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "model",
-     "locked": null,
-     "name": "model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "MODEL",
+     "type": "CONDITIONING",
      "pos": null,
      "link": 65
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "image",
-     "locked": null,
-     "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "IMAGE",
-     "pos": null,
-     "link": 66
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "conditioning",
-     "locked": null,
-     "name": "conditioning",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "CONDITIONING",
-     "pos": null,
-     "link": 67
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "bboxes",
-     "locked": null,
-     "name": "bboxes",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "BOUNDING_BOX",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "positive_coords",
-     "locked": null,
-     "name": "positive_coords",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "STRING",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "negative_coords",
-     "locked": null,
-     "name": "negative_coords",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "STRING",
-     "pos": null,
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "threshold",
-     "locked": null,
-     "name": "threshold",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "FLOAT",
-     "widget": {
-      "name": "threshold"
-     },
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "refine_iterations",
-     "locked": null,
-     "name": "refine_iterations",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "INT",
-     "widget": {
-      "name": "refine_iterations"
-     },
-     "link": null
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "individual_masks",
-     "locked": null,
-     "name": "individual_masks",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "BOOLEAN",
-     "widget": {
-      "name": "individual_masks"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "masks",
-     "locked": null,
-     "name": "masks",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "MASK",
-     "pos": null,
-     "slot_index": null,
-     "links": [
-      86
-     ]
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "bboxes",
-     "locked": null,
-     "name": "bboxes",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "BOUNDING_BOX",
-     "pos": null,
-     "slot_index": null,
-     "links": null
-    }
-   ],
-   "title": "Ears",
-   "properties": {
-    "Node name for S&R": "SAM3_Detect"
-   },
-   "widgets_values": [
-    0.4,
-    2,
-    false
-   ],
-   "widgets_values_named": {
-    "threshold": 0.4,
-    "refine_iterations": 2,
-    "individual_masks": false
-   }
-  },
-  {
-   "id": 37,
-   "type": "SAM3_Detect",
-   "pos": [
-    4140,
-    326
-   ],
-   "size": [
-    340,
-    206
-   ],
-   "flags": {},
-   "order": 32,
-   "mode": 0,
-   "showAdvanced": null,
-   "inputs": [
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "model",
-     "locked": null,
-     "name": "model",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "MODEL",
-     "pos": null,
-     "link": 68
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "image",
-     "locked": null,
-     "name": "image",
-     "nameLocked": null,
-     "removable": null,
-     "shape": null,
-     "type": "IMAGE",
-     "pos": null,
-     "link": 69
-    },
-    {
-     "color_off": null,
-     "color_on": null,
-     "dir": null,
-     "label": null,
-     "localized_name": "conditioning",
-     "locked": null,
-     "name": "conditioning",
-     "nameLocked": null,
-     "removable": null,
-     "shape": 7,
-     "type": "CONDITIONING",
-     "pos": null,
-     "link": 70
     },
     {
      "color_off": null,
@@ -5130,7 +4729,7 @@
      "links": null
     }
    ],
-   "title": "Hair, back",
+   "title": "Hair",
    "properties": {
     "Node name for S&R": "SAM3_Detect"
    },
@@ -5146,18 +4745,18 @@
    }
   },
   {
-   "id": 38,
+   "id": 36,
    "type": "SAM3_Detect",
    "pos": [
     4140,
-    592
+    60
    ],
    "size": [
     340,
     206
    ],
    "flags": {},
-   "order": 33,
+   "order": 31,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5174,7 +4773,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 71
+     "link": 66
     },
     {
      "color_off": null,
@@ -5189,7 +4788,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 72
+     "link": 67
     },
     {
      "color_off": null,
@@ -5204,7 +4803,7 @@
      "shape": 7,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 73
+     "link": 68
     },
     {
      "color_off": null,
@@ -5339,6 +4938,424 @@
      "links": null
     }
    ],
+   "title": "Ears",
+   "properties": {
+    "Node name for S&R": "SAM3_Detect"
+   },
+   "widgets_values": [
+    0.4,
+    2,
+    false
+   ],
+   "widgets_values_named": {
+    "threshold": 0.4,
+    "refine_iterations": 2,
+    "individual_masks": false
+   }
+  },
+  {
+   "id": 37,
+   "type": "SAM3_Detect",
+   "pos": [
+    4140,
+    326
+   ],
+   "size": [
+    340,
+    206
+   ],
+   "flags": {},
+   "order": 32,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "model",
+     "locked": null,
+     "name": "model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MODEL",
+     "pos": null,
+     "link": 69
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image",
+     "locked": null,
+     "name": "image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 70
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "conditioning",
+     "locked": null,
+     "name": "conditioning",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "CONDITIONING",
+     "pos": null,
+     "link": 71
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "positive_coords",
+     "locked": null,
+     "name": "positive_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative_coords",
+     "locked": null,
+     "name": "negative_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "threshold",
+     "locked": null,
+     "name": "threshold",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "threshold"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "refine_iterations",
+     "locked": null,
+     "name": "refine_iterations",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "refine_iterations"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "individual_masks",
+     "locked": null,
+     "name": "individual_masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "individual_masks"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "masks",
+     "locked": null,
+     "name": "masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MASK",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      89
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
+   "title": "Hair, back",
+   "properties": {
+    "Node name for S&R": "SAM3_Detect"
+   },
+   "widgets_values": [
+    0.4,
+    2,
+    false
+   ],
+   "widgets_values_named": {
+    "threshold": 0.4,
+    "refine_iterations": 2,
+    "individual_masks": false
+   }
+  },
+  {
+   "id": 38,
+   "type": "SAM3_Detect",
+   "pos": [
+    4140,
+    592
+   ],
+   "size": [
+    340,
+    206
+   ],
+   "flags": {},
+   "order": 33,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "model",
+     "locked": null,
+     "name": "model",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MODEL",
+     "pos": null,
+     "link": 72
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "image",
+     "locked": null,
+     "name": "image",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "IMAGE",
+     "pos": null,
+     "link": 73
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "conditioning",
+     "locked": null,
+     "name": "conditioning",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "CONDITIONING",
+     "pos": null,
+     "link": 74
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "positive_coords",
+     "locked": null,
+     "name": "positive_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "negative_coords",
+     "locked": null,
+     "name": "negative_coords",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "STRING",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "threshold",
+     "locked": null,
+     "name": "threshold",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "threshold"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "refine_iterations",
+     "locked": null,
+     "name": "refine_iterations",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "refine_iterations"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "individual_masks",
+     "locked": null,
+     "name": "individual_masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "individual_masks"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "masks",
+     "locked": null,
+     "name": "masks",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MASK",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      90
+     ]
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "bboxes",
+     "locked": null,
+     "name": "bboxes",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOUNDING_BOX",
+     "pos": null,
+     "slot_index": null,
+     "links": null
+    }
+   ],
    "title": "Ears, back",
    "properties": {
     "Node name for S&R": "SAM3_Detect"
@@ -5383,7 +5400,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 74
+     "link": 75
     },
     {
      "color_off": null,
@@ -5398,7 +5415,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 75
+     "link": 76
     },
     {
      "color_off": null,
@@ -5434,9 +5451,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      76,
-      78,
-      82
+      77,
+      80,
+      84
      ]
     },
     {
@@ -5476,7 +5493,7 @@
    ],
    "size": [
     340,
-    78
+    118
    ],
    "flags": {},
    "order": 40,
@@ -5496,7 +5513,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 76
+     "link": 77
     },
     {
      "color_off": null,
@@ -5511,7 +5528,37 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 77
+     "link": 78
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "rest",
+     "locked": null,
+     "name": "rest",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "IMAGE",
+     "pos": null,
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "FLOAT",
+     "pos": null,
+     "link": 79
     },
     {
      "color_off": null,
@@ -5547,7 +5594,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      79
+      81
      ]
     },
     {
@@ -5583,7 +5630,7 @@
    "type": "MeRiTA_BuildFace",
    "pos": [
     4580,
-    336
+    376
    ],
    "size": [
     340,
@@ -5607,7 +5654,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 78
+     "link": 80
     },
     {
      "color_off": null,
@@ -5622,7 +5669,7 @@
      "shape": null,
      "type": "MERITA_FACE_MOTION",
      "pos": null,
-     "link": 79
+     "link": 81
     },
     {
      "color_off": null,
@@ -5637,7 +5684,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 80
+     "link": 82
     }
    ],
    "outputs": [
@@ -5656,7 +5703,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      81
+      83
      ]
     },
     {
@@ -5686,7 +5733,7 @@
    "type": "MeRiTA_PhotoHair",
    "pos": [
     4580,
-    462
+    502
    ],
    "size": [
     340,
@@ -5710,7 +5757,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 81
+     "link": 83
     },
     {
      "color_off": null,
@@ -5725,7 +5772,7 @@
      "shape": null,
      "type": "MERITA_HEAD",
      "pos": null,
-     "link": 82
+     "link": 84
     },
     {
      "color_off": null,
@@ -5740,7 +5787,7 @@
      "shape": null,
      "type": "MERITA_HEAD_CROPS",
      "pos": null,
-     "link": 83
+     "link": 85
     },
     {
      "color_off": null,
@@ -5755,7 +5802,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 84
+     "link": 86
     },
     {
      "color_off": null,
@@ -5770,7 +5817,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 85
+     "link": 87
     },
     {
      "color_off": null,
@@ -5785,7 +5832,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 86
+     "link": 88
     },
     {
      "color_off": null,
@@ -5800,7 +5847,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 87
+     "link": 89
     },
     {
      "color_off": null,
@@ -5815,7 +5862,7 @@
      "shape": null,
      "type": "MASK",
      "pos": null,
-     "link": 88
+     "link": 90
     }
    ],
    "outputs": [
@@ -5834,7 +5881,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      89
+      91
      ]
     },
     {
@@ -5864,7 +5911,7 @@
    "type": "SaveGLB",
    "pos": [
     4580,
-    688
+    728
    ],
    "size": [
     340,
@@ -5888,7 +5935,7 @@
      "shape": null,
      "type": "MESH,FILE_3D_GLB,FILE_3D_GLTF,FILE_3D_OBJ,FILE_3D_FBX,FILE_3D_STL,FILE_3D_USDZ,FILE_3D_PLY,FILE_3D_SPLAT,FILE_3D_SPZ,FILE_3D_KSPLAT,FILE_3D_SPLAT_ANY,FILE_3D_POINT_CLOUD_ANY,FILE_3D",
      "pos": null,
-     "link": 89
+     "link": 91
     },
     {
      "color_off": null,
@@ -6113,6 +6160,14 @@
   ],
   [
    19,
+   3,
+   2,
+   11,
+   3,
+   "FLOAT"
+  ],
+  [
+   20,
    11,
    0,
    12,
@@ -6120,7 +6175,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   20,
+   21,
    3,
    2,
    12,
@@ -6128,7 +6183,7 @@
    "FLOAT"
   ],
   [
-   21,
+   22,
    1,
    0,
    13,
@@ -6136,7 +6191,7 @@
    "FILE_3D_GLB"
   ],
   [
-   22,
+   23,
    4,
    0,
    13,
@@ -6144,7 +6199,7 @@
    "SAM3D_BODY_MODEL"
   ],
   [
-   23,
+   24,
    10,
    0,
    13,
@@ -6152,7 +6207,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   24,
+   25,
    12,
    0,
    13,
@@ -6160,7 +6215,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   25,
+   26,
    3,
    2,
    13,
@@ -6168,7 +6223,7 @@
    "FLOAT"
   ],
   [
-   26,
+   27,
    13,
    0,
    14,
@@ -6176,7 +6231,7 @@
    "FILE_3D_GLB"
   ],
   [
-   27,
+   28,
    15,
    0,
    16,
@@ -6184,31 +6239,31 @@
    "IMAGE"
   ],
   [
-   28,
-   16,
-   0,
-   17,
-   0,
-   "IMAGE"
-  ],
-  [
    29,
    16,
-   1,
+   0,
    17,
-   1,
+   0,
    "IMAGE"
   ],
   [
    30,
    16,
+   1,
+   17,
+   1,
+   "IMAGE"
+  ],
+  [
+   31,
+   16,
    2,
    17,
    2,
    "IMAGE"
   ],
   [
-   31,
+   32,
    16,
    3,
    17,
@@ -6216,7 +6271,7 @@
    "IMAGE"
   ],
   [
-   32,
+   33,
    18,
    0,
    19,
@@ -6224,7 +6279,7 @@
    "MODEL"
   ],
   [
-   33,
+   34,
    20,
    0,
    23,
@@ -6232,7 +6287,7 @@
    "CLIP"
   ],
   [
-   35,
+   36,
    17,
    0,
    23,
@@ -6240,7 +6295,7 @@
    "IMAGE"
   ],
   [
-   34,
+   35,
    21,
    0,
    23,
@@ -6248,7 +6303,7 @@
    "VAE"
   ],
   [
-   36,
+   37,
    19,
    0,
    24,
@@ -6256,7 +6311,7 @@
    "MODEL"
   ],
   [
-   37,
+   38,
    23,
    0,
    24,
@@ -6264,7 +6319,7 @@
    "CONDITIONING"
   ],
   [
-   38,
+   39,
    23,
    1,
    24,
@@ -6272,7 +6327,7 @@
    "CONDITIONING"
   ],
   [
-   39,
+   40,
    22,
    0,
    24,
@@ -6280,7 +6335,7 @@
    "LATENT"
   ],
   [
-   40,
+   41,
    24,
    0,
    25,
@@ -6288,7 +6343,7 @@
    "LATENT"
   ],
   [
-   41,
+   42,
    21,
    0,
    25,
@@ -6296,7 +6351,7 @@
    "VAE"
   ],
   [
-   42,
+   43,
    20,
    0,
    26,
@@ -6304,7 +6359,7 @@
    "CLIP"
   ],
   [
-   44,
+   45,
    25,
    0,
    26,
@@ -6312,7 +6367,7 @@
    "IMAGE"
   ],
   [
-   43,
+   44,
    21,
    0,
    26,
@@ -6320,7 +6375,7 @@
    "VAE"
   ],
   [
-   45,
+   46,
    19,
    0,
    27,
@@ -6328,31 +6383,31 @@
    "MODEL"
   ],
   [
-   46,
+   47,
    26,
    0,
    27,
    1,
-   "CONDITIONING"
-  ],
-  [
-   47,
-   26,
-   1,
-   27,
-   2,
    "CONDITIONING"
   ],
   [
    48,
    26,
+   1,
+   27,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   49,
+   26,
    2,
    27,
    3,
    "LATENT"
   ],
   [
-   49,
+   50,
    27,
    0,
    28,
@@ -6360,7 +6415,7 @@
    "LATENT"
   ],
   [
-   50,
+   51,
    21,
    0,
    28,
@@ -6368,7 +6423,7 @@
    "VAE"
   ],
   [
-   51,
+   52,
    20,
    0,
    29,
@@ -6376,7 +6431,7 @@
    "CLIP"
   ],
   [
-   53,
+   54,
    17,
    1,
    29,
@@ -6384,7 +6439,7 @@
    "IMAGE"
   ],
   [
-   52,
+   53,
    21,
    0,
    29,
@@ -6392,7 +6447,7 @@
    "VAE"
   ],
   [
-   54,
+   55,
    19,
    0,
    30,
@@ -6400,7 +6455,7 @@
    "MODEL"
   ],
   [
-   55,
+   56,
    29,
    0,
    30,
@@ -6408,7 +6463,7 @@
    "CONDITIONING"
   ],
   [
-   56,
+   57,
    29,
    1,
    30,
@@ -6416,7 +6471,7 @@
    "CONDITIONING"
   ],
   [
-   57,
+   58,
    22,
    0,
    30,
@@ -6424,7 +6479,7 @@
    "LATENT"
   ],
   [
-   58,
+   59,
    30,
    0,
    31,
@@ -6432,7 +6487,7 @@
    "LATENT"
   ],
   [
-   59,
+   60,
    21,
    0,
    31,
@@ -6440,39 +6495,39 @@
    "VAE"
   ],
   [
-   60,
-   32,
-   1,
-   33,
-   0,
-   "CLIP"
-  ],
-  [
    61,
    32,
    1,
-   34,
+   33,
    0,
    "CLIP"
   ],
   [
    62,
    32,
+   1,
+   34,
    0,
-   35,
-   0,
-   "MODEL"
+   "CLIP"
   ],
   [
    63,
-   25,
+   32,
    0,
    35,
-   1,
-   "IMAGE"
+   0,
+   "MODEL"
   ],
   [
    64,
+   25,
+   0,
+   35,
+   1,
+   "IMAGE"
+  ],
+  [
+   65,
    33,
    0,
    35,
@@ -6480,7 +6535,7 @@
    "CONDITIONING"
   ],
   [
-   65,
+   66,
    32,
    0,
    36,
@@ -6488,7 +6543,7 @@
    "MODEL"
   ],
   [
-   66,
+   67,
    25,
    0,
    36,
@@ -6496,7 +6551,7 @@
    "IMAGE"
   ],
   [
-   67,
+   68,
    34,
    0,
    36,
@@ -6504,7 +6559,7 @@
    "CONDITIONING"
   ],
   [
-   68,
+   69,
    32,
    0,
    37,
@@ -6512,7 +6567,7 @@
    "MODEL"
   ],
   [
-   69,
+   70,
    31,
    0,
    37,
@@ -6520,7 +6575,7 @@
    "IMAGE"
   ],
   [
-   70,
+   71,
    33,
    0,
    37,
@@ -6528,7 +6583,7 @@
    "CONDITIONING"
   ],
   [
-   71,
+   72,
    32,
    0,
    38,
@@ -6536,7 +6591,7 @@
    "MODEL"
   ],
   [
-   72,
+   73,
    31,
    0,
    38,
@@ -6544,7 +6599,7 @@
    "IMAGE"
   ],
   [
-   73,
+   74,
    34,
    0,
    38,
@@ -6552,7 +6607,7 @@
    "CONDITIONING"
   ],
   [
-   74,
+   75,
    14,
    0,
    39,
@@ -6560,7 +6615,7 @@
    "FILE_3D_GLB"
   ],
   [
-   75,
+   76,
    25,
    0,
    39,
@@ -6568,7 +6623,7 @@
    "IMAGE"
   ],
   [
-   76,
+   77,
    39,
    0,
    40,
@@ -6576,7 +6631,7 @@
    "MERITA_HEAD"
   ],
   [
-   77,
+   78,
    3,
    0,
    40,
@@ -6584,7 +6639,15 @@
    "IMAGE"
   ],
   [
-   78,
+   79,
+   3,
+   2,
+   40,
+   3,
+   "FLOAT"
+  ],
+  [
+   80,
    39,
    0,
    41,
@@ -6592,7 +6655,7 @@
    "MERITA_HEAD"
   ],
   [
-   79,
+   81,
    40,
    0,
    41,
@@ -6600,7 +6663,7 @@
    "MERITA_FACE_MOTION"
   ],
   [
-   80,
+   82,
    28,
    0,
    41,
@@ -6608,7 +6671,7 @@
    "IMAGE"
   ],
   [
-   81,
+   83,
    41,
    0,
    42,
@@ -6616,7 +6679,7 @@
    "FILE_3D_GLB"
   ],
   [
-   82,
+   84,
    39,
    0,
    42,
@@ -6624,7 +6687,7 @@
    "MERITA_HEAD"
   ],
   [
-   83,
+   85,
    17,
    2,
    42,
@@ -6632,7 +6695,7 @@
    "MERITA_HEAD_CROPS"
   ],
   [
-   84,
+   86,
    31,
    0,
    42,
@@ -6640,7 +6703,7 @@
    "IMAGE"
   ],
   [
-   85,
+   87,
    35,
    0,
    42,
@@ -6648,7 +6711,7 @@
    "MASK"
   ],
   [
-   86,
+   88,
    36,
    0,
    42,
@@ -6656,7 +6719,7 @@
    "MASK"
   ],
   [
-   87,
+   89,
    37,
    0,
    42,
@@ -6664,7 +6727,7 @@
    "MASK"
   ],
   [
-   88,
+   90,
    38,
    0,
    42,
@@ -6672,7 +6735,7 @@
    "MASK"
   ],
   [
-   89,
+   91,
    42,
    0,
    43,
@@ -6749,7 +6812,7 @@
     4560,
     0,
     380,
-    1278
+    1318
    ],
    "color": "#3f789e",
    "flags": {}

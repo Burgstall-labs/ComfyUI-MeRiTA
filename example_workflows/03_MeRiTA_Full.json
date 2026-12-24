@@ -1,8 +1,8 @@
 {
- "id": "bed68b2b-850a-4df8-a85a-d9f21bd071cb",
+ "id": "27fe39f2-7721-4e83-81f9-418e2c21597c",
  "revision": 0,
  "last_node_id": 61,
- "last_link_id": 105,
+ "last_link_id": 106,
  "nodes": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    ],
    "size": [
     340,
-    102
+    326
    ],
    "flags": {},
    "order": 0,
@@ -5833,7 +5833,7 @@
      "slot_index": null,
      "links": [
       91,
-      100
+      101
      ]
     },
     {
@@ -5891,8 +5891,8 @@
     1458
    ],
    "size": [
-    340,
-    82
+    384,
+    576
    ],
    "flags": {},
    "order": 10,
@@ -6049,8 +6049,9 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      99,
-      104
+      98,
+      100,
+      105
      ]
     },
     {
@@ -6147,7 +6148,7 @@
       89,
       92,
       95,
-      101
+      102
      ]
     }
    ],
@@ -7148,7 +7149,7 @@
      "slot_index": null,
      "links": [
       96,
-      102
+      103
      ]
     },
     {
@@ -7182,7 +7183,7 @@
    ],
    "size": [
     340,
-    122
+    142
    ],
    "flags": {},
    "order": 57,
@@ -7239,6 +7240,21 @@
      "color_on": null,
      "dir": null,
      "label": null,
+     "localized_name": "fps",
+     "locked": null,
+     "name": "fps",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "FLOAT",
+     "pos": null,
+     "link": 98
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
      "localized_name": "hold_frames",
      "locked": null,
      "name": "hold_frames",
@@ -7285,7 +7301,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      98
+      99
      ]
     }
    ],
@@ -7307,7 +7323,7 @@
    "type": "MeRiTA_GroundMotion",
    "pos": [
     1300,
-    1350
+    1370
    ],
    "size": [
     340,
@@ -7331,7 +7347,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 98
+     "link": 99
     },
     {
      "color_off": null,
@@ -7346,7 +7362,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 99
+     "link": 100
     },
     {
      "color_off": null,
@@ -7382,7 +7398,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      103
+      104
      ]
     },
     {
@@ -7442,7 +7458,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 100
+     "link": 101
     },
     {
      "color_off": null,
@@ -7457,7 +7473,7 @@
      "shape": null,
      "type": "SAM3D_BODY_MODEL",
      "pos": null,
-     "link": 101
+     "link": 102
     },
     {
      "color_off": null,
@@ -7472,7 +7488,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 102
+     "link": 103
     },
     {
      "color_off": null,
@@ -7487,7 +7503,7 @@
      "shape": null,
      "type": "MHR_POSE_DATA",
      "pos": null,
-     "link": 103
+     "link": 104
     },
     {
      "color_off": null,
@@ -7502,7 +7518,7 @@
      "shape": null,
      "type": "FLOAT",
      "pos": null,
-     "link": 104
+     "link": 105
     }
    ],
    "outputs": [
@@ -7521,7 +7537,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      105
+      106
      ]
     },
     {
@@ -7591,7 +7607,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 105
+     "link": 106
     },
     {
      "color_off": null,
@@ -8587,6 +8603,14 @@
   ],
   [
    98,
+   48,
+   2,
+   56,
+   3,
+   "FLOAT"
+  ],
+  [
+   99,
    56,
    0,
    57,
@@ -8594,7 +8618,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   99,
+   100,
    48,
    2,
    57,
@@ -8602,7 +8626,7 @@
    "FLOAT"
   ],
   [
-   100,
+   101,
    46,
    0,
    58,
@@ -8610,7 +8634,7 @@
    "FILE_3D_GLB"
   ],
   [
-   101,
+   102,
    49,
    0,
    58,
@@ -8618,7 +8642,7 @@
    "SAM3D_BODY_MODEL"
   ],
   [
-   102,
+   103,
    55,
    0,
    58,
@@ -8626,7 +8650,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   103,
+   104,
    57,
    0,
    58,
@@ -8634,7 +8658,7 @@
    "MHR_POSE_DATA"
   ],
   [
-   104,
+   105,
    48,
    2,
    58,
@@ -8642,7 +8666,7 @@
    "FLOAT"
   ],
   [
-   105,
+   106,
    58,
    0,
    59,
@@ -8659,7 +8683,7 @@
     0,
     0,
     460,
-    592
+    816
    ],
    "color": "#3f789e",
    "flags": {}
@@ -8731,7 +8755,7 @@
     0,
     1108,
     460,
-    472
+    966
    ],
    "color": "#3f789e",
    "flags": {}
