@@ -349,3 +349,71 @@ def test_the_garment_does_not_shine_through_the_new_hair(merita):
     # a garment that looks like the hair says nothing
     brown = np.clip(hair + rng.normal(0, 0.03, hair.shape), 0, 1)
     assert np.abs(module.without_cloth(brown, brown, np.array([0.3, 0.18, 0.08]) * light) - brown).max() < 0.05
+
+
+def test_loose_strands_on_the_neck_belong_to_the_hair(merita):
+    module = part(merita, "long_hair")
+    picture = np.full((400, 400, 3), [0.85, 0.66, 0.52], "f4") * np.linspace(1, 0.75, 400, dtype="f4")[:, None, None]  # skin with a soft shadow
+    hair = np.zeros((400, 400), bool)
+    hair[:, :150] = True
+    picture[hair] = [0.4, 0.22, 0.1]
+    picture[50:350, 200:206] = [0.55, 0.36, 0.2]  # a strand 3 mm wide, and a far one that cannot be told from a fold of the skin
+    picture[50:350, 380:386] = [0.55, 0.36, 0.2]
+    picture[300:] = [0.05, 0.4, 0.36]  # the garment, with a fold
+    picture[340:346, 160:300] *= 0.6
+    found = module.loose_strands(picture, hair, 2.0, np.tile([0.8, 0.62, 0.48], (50, 1)))
+    assert not found[310:].any() and not module.loose_strands(picture, hair, 2.0, np.zeros((0, 3))).any()
+    assert found[60:290, 201:205].all() and not found[:, 230:].any() and not found[:, 160:190].any()
+
+
+def test_old_hair_that_lies_on_the_painted_neck_is_no_end_of_the_hair(merita):
+    module = part(merita, "long_hair")
+    hair, below = np.array([1, 1, 1, 1, 0], bool), np.array([1, 1, 1, 0, 1], bool)
+    neck, painted, height = np.array([1, 1, 0, 1, 1], bool), np.array([1, 1, 1, 1, 1.0]), np.array([0.002, 0.02, 0.002, 0.002, 0.002])
+    points, cloth = np.array([[0, 0, 0], [0.001, 0, 0], [0.002, 0, 0], [0.003, 0, 0], [0.004, 0, 0]]), np.zeros(5, bool)
+    assert module.stays(points, hair, below, neck, cloth, painted, height).tolist() == [False, True, True, False, False]
+    assert module.stays(points, hair, below, neck, cloth, painted * 0.2, height).tolist() == [True, True, True, False, False]
+    assert module.stays(points, hair, below, neck, cloth, None, height).tolist() == [True, True, True, False, False]
+    # closer to the garment than to bare skin it lies on the garment
+    points, cloth = np.r_[points, [[-0.001, 0, 0]]], np.array([0, 0, 0, 0, 0, 1], bool)
+    more = lambda x, last: np.r_[x, [last]]
+    assert module.stays(points, more(hair, False), more(below, True), more(neck, False), cloth, more(painted, 0.0), more(height, 0.0)).tolist() == [True, True, True, False, False, False]
+
+
+def test_a_thin_place_in_the_middle_of_long_hair_is_not_its_rim(merita):
+    module = part(merita, "long_hair")
+    n = 21
+    at = np.arange(n * n).reshape(n, n)
+    quads = np.stack((at[:-1, :-1], at[:-1, 1:], at[1:, 1:], at[1:, :-1]), -1).reshape(-1, 4)
+    share = np.ones((n, n))
+    share[9:12, 9:12] = 0.2  # in the middle
+    share[4:7, :5] = 0.2  # goes on to the edge
+    share[14:16, 14:16] = 0.2  # in the middle, but above the chin
+    where = np.ones((n, n), bool)
+    where[13:17, 13:17] = False
+    out = module.closed(share.ravel(), quads, where.ravel()).reshape(n, n)
+    assert (out[9:12, 9:12] == 1).all() and (out[4:7, :5] == 0.2).all() and (out[14:16, 14:16] == 0.2).all()
+
+
+def test_spots_on_the_neck_that_no_picture_shows_follow_the_skin_around_them(merita):
+    module, rng = part(merita, "long_hair"), np.random.default_rng(3)
+    points = np.c_[rng.uniform(-0.04, 0.04, (6000, 2)), np.zeros(6000)]
+    skin, cloth = np.array([0.75, 0.58, 0.46]), np.array([0.05, 0.4, 0.36])
+    colours = skin * rng.uniform(0.97, 1.03, (6000, 1))
+    spot = np.linalg.norm(points[:, :2], axis=1) < 0.01
+    colours[spot] = [0.51, 0.45, 0.38]
+    worn = points[:, 1] < -0.03
+    colours[worn] = cloth
+    shadow = points[:, 0] > 0.03
+    colours[shadow] *= 0.96
+    painted = np.where(spot | worn | shadow, 0.0, 1.0)
+    samples = np.tile(skin, (500, 1)) * rng.uniform(0.8, 1.1, (500, 1)), np.tile(cloth, (500, 1)) * rng.uniform(0.8, 1.1, (500, 1))
+    may, new = module.even_skin(points, colours, np.ones(6000, bool), painted, *samples)
+    much = may * module.spots(colours, new)
+    out = colours * (1 - much[:, None]) + new * much[:, None]
+    assert np.abs(out[spot] - skin).max() < 0.05
+    assert much[worn].max() < 0.01 and much[shadow & ~worn].max() < 0.2 and much[painted > 0.5].max() == 0
+    assert module.even_skin(points, colours, np.ones(6000, bool), painted * 0, *samples)[0].max() == 0  # nothing to go by
+    # a spot in the texture between the points counts as well
+    between = np.flatnonzero(shadow & (points[:, 1] > -0.02) & (points[:, 0] < 0.035))
+    assert (may[between] > 0.9).all() and module.spots(np.array([[0.51, 0.45, 0.38]]), new[between[:1]])[0] == 1

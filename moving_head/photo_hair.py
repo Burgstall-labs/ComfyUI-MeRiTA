@@ -18,7 +18,7 @@ from .hair_labels import label_hair
 from .neck import distance, neck_paint
 from .raster import raster
 from .texels import Texels
-from .long_hair import ARMS, below_the_chin, calm_edge, deep_inside, ends, gaps, hair_material, like_hair, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, stands_off, strands, unseen, without_cloth
+from .long_hair import ARMS, below_the_chin, calm_edge, closed, deep_inside, ends, even_skin, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, without_cloth
 from .under_hair import border, buried, calm, cover, four_bones, moving_skin, raise_hair, reach
 
 
@@ -1095,16 +1095,25 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     rim_ = HU | ((cKDTree(U[HU]).query(U, workers=8)[0] < 0.008) & ~EAR & ~garment)
     repaint(rim_, rim_ * 1.0, np.c_[SM, low], rim_photo)
     painted = True
+    skin_in = lambda n: near(I[n], pview(n, U[face_ & SEEN[n]])[0])
     views = [
-        (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], SEEN[n], I[n], HM[n], BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
+        (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], SEEN[n], I[n], HM[n] if length is None else HM[n] | loose_strands(I[n], HM[n], PX[n], skin_in(n)), BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
         for n in ("right", "left", "back")
     ]
-    amount, share, photo, tone, rep["neck"] = neck_paint(U, cU, region, HU, face_, shoulders, HU & (pr > 0.8), photo_face, views, rng)
+    amount, share, photo, tone, rep["neck"] = neck_paint(U, cU, region, HU, face_, shoulders, HU & (pr > 0.8), photo_face, views, rng, length is not None)
     say("neck repainted", rep["neck"])
     if amount is not None:
         repaint(region, np.abs(tone).max(1) > 1e-3, tone, lambda P, w, old: ((old + 0.02) * np.exp(w) - 0.02, np.ones(len(P))))
         repaint(region, amount, share, photo)
         painted = True
+        if length is not None:
+            c_, a_ = photo(U, share)
+            a_ = a_ * amount * region
+            c_ = np.where(a_[:, None] > 0.5, c_, np.clip((cU + 0.02) * np.exp(tone) - 0.02, 0, 1))
+            some = lambda m: cU[rng.choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)]
+            a_, c_ = even_skin(U, c_, region & ~HU, a_, some(face_), some(shoulders))
+            rep["neck"]["evened"] = int((a_ > 0.5).sum())
+            repaint(region & ~HU, a_, c_, lambda P, w, old: (w, spots(old, w)))
     old_ends = np.zeros(len(U), bool)
     if length is not None:
         cloth_ = ~EAR & ~face_ & (ow == 0) & below & ~region
@@ -1151,7 +1160,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             stain_ = np.where(here, np.maximum(stain_, gaps(some(fabric_), some(white), cU)), stain_)
             clean_ = here & (stain_ < 0.05) & (cKDTree(U[HU]).query(U, workers=8)[0] > 0.01)
             near_, fill_, off_, mean_ = np.zeros(len(U)), cU.copy(), np.zeros(len(U)), cU.copy()
-            old_ends = HU & below & (min(len(lit), clean_.sum()) > 200)  # the generated hair, where the new one ends before it
+            old_ends = stays(U, HU, below, region, cloth_, None if amount is None else amount * photo(U, share)[1], off_skin) & (min(len(lit), clean_.sum()) > 200)  # the generated hair, where the new one ends before it
             if min(len(lit), clean_.sum()) > 200:
                 k_ = here | old_ends
                 off_ = stands_off(U, off_skin, old_ends, clean_ & (W_.sum(1) > 0.3))
@@ -1261,7 +1270,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         m0["baseColorTexture"] = dict(m0["baseColorTexture"], index=w_.png(Image.fromarray((TX * 255).round().clip(0, 255).astype("u1"))))
     gone = HU & (DU > 0.012) & (df_ < 1.3 * np.abs(up) + 0.005)
     # and what is left of the old surface right under it: another way to follow the bones would bring it through at the nape
-    deep = buried(U, sv, np.where(border(sq, len(sv)), 0, kf)) & ~EAR
+    deep = buried(U, sv, np.where(border(sq, len(sv)), 0, kf if length is None else closed(kf, sq, sv[:, 1] < chin_y))) & ~EAR
     rep["buried_old_surface_removed"] = int((deep & ~gone).sum())
     gone |= crumb_u | deep
     keep = HU & ~gone

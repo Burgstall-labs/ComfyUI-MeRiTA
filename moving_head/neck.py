@@ -73,10 +73,11 @@ def carry_tone(points, before, photo, amount, free):
     return (step - np.maximum(np.log(light(here + step) / most), 0)[:, None]) * (far * free)[:, None]
 
 
-def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
+def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng, loose=False):
     """P, C: points of the surface and their colours; region: points that may be repainted, is_hair: which of them are old hair;
     skin, shoulders, hair: points that show what those look like; face: positions (N, 3) of the photographed face, whose surroundings already match it;
     views: list of (name, project(P) -> pixels, facing, seen, picture, hair mask, blocked = background and ears, pixels per mm).
+    loose: the hair in the pictures hangs before the neck and does not grow on it; there the skin beside it goes on.
     Returns amount and weights per point, colour(P, weights) for texels, the change of tone for what stays unpainted and a report;
     amount is None when there is nothing to go by"""
     pick = lambda m: rng.choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)
@@ -116,7 +117,7 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         total += w[i]
         W[:, k] = w
         skin_ = free & (edt(~cloth) > px) & (edt(~blocked) > 3 * px)  # not the rim light along the outline
-        see.append((project, q, skin_, skin_ | ((edt(hair_mask) > px) & (edt(~blocked) > 2 * px)), px))
+        see.append((project, q, skin_, skin_ if loose else skin_ | ((edt(hair_mask) > px) & (edt(~blocked) > 2 * px)), px))
         shown.append(np.stack((skin_[q[i, 1], q[i, 0]], (edt(~hair_mask) < 1.5 * px)[q[i, 1], q[i, 0]]), 1) & (w[i] > 0.02)[:, None])
     # the portraits seldom agree on where the hair ends: where one of them shows bare skin, the hair of another would only be a smudge
     shown = np.stack(shown, 1)
@@ -160,7 +161,7 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         m = region & (W[:, k] > 0.3) & (off[q[:, 1], q[:, 0]] < 1)
         C[m] = fill[q[m, 1], q[m, 0]] * gain
         done |= m
-        layer.append((project, fill * gain.astype("f4"), sm((6 - edt(~known) / px) / 4).astype("f4")))
+        layer.append((project, fill * gain.astype("f4"), sm((40 - edt(~known) / px) / 20 if loose else (6 - edt(~known) / px) / 4).astype("f4")))
     W[:, [k for k, x in enumerate(layer) if x is None]] = 0
 
     def colour(X, w, _old=None):

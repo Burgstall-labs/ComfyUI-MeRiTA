@@ -179,6 +179,66 @@ def on_the_neck(neck, hair, below, off_skin):
     return neck & ~(hair & below & (off_skin > 0.03))
 
 
+def loose_strands(picture, hair, scale, skin, wide=8.0, reach=40.0, step=0.07):
+    """Thin dark lines beside the hair in a picture: strands that cross the neck and that the mask of the hair leaves out. scale: pixels per mm; skin: colours of the skin in the picture"""
+    if not len(skin):
+        return np.zeros(hair.shape, bool)
+    light = picture.astype("f4") @ np.array([0.3, 0.59, 0.11], "f4")
+    side = int(wide * scale) | 1
+    around = np.dstack([cv2.morphologyEx(c, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side))) for c in (*cv2.split(picture.astype("f4")), light)])
+    colour, around = around[..., :3], around[..., 3]
+    share = lambda c: c / np.maximum(c.sum(-1, keepdims=True), 0.05)
+    on_skin = np.linalg.norm(share(colour) - np.median(share(np.asarray(skin)), 0), axis=-1) < 0.06
+    thin = (around - light > step * around) & on_skin & ~hair & (distance_transform_edt(~hair) < reach * scale)
+    return distance_transform_edt(~thin) < 0.5 * scale if thin.any() else thin
+
+
+def stays(points, hair, below, neck, garment, painted, height, near=0.012):
+    """The generated hair that stays visible below the chin; not the thin remains of it that lie on the neck, closer to bare skin than to the garment, and are painted as
+    skin (painted: how much, or None)"""
+    out = hair & below
+    skin = neck & ~hair
+    if painted is not None and skin.any():
+        k = np.flatnonzero(out & neck & (painted > 0.5) & (height < near))
+        far = cKDTree(points[garment]).query(points[k])[0] if garment.any() else np.inf
+        out[k[cKDTree(points[skin]).query(points[k])[0] < far]] = False
+    return out
+
+
+def even_skin(points, colours, neck, painted, skin, garment, least=500):
+    """Long hair hides parts of the neck from every picture, and the generator left spots of hair there. (which points may change, colour of the painted neck around them).
+    painted: how much a point was painted from the pictures; skin, garment: colours of both"""
+    much, new = np.zeros(len(points)), colours.copy()
+    good, rest = neck & (painted > 0.9), np.flatnonzero(neck & (painted < 0.9))
+    if min(good.sum(), len(rest), len(skin), len(garment)) < 1 or good.sum() < least:
+        return much, new
+    d, j = cKDTree(points[good]).query(points[rest], k=64, workers=8)
+    w = 1 / (d + 0.003) ** 2
+    new[rest] = (colours[good][j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    look = code(colours[rest])
+    worn = distance(code(garment), look) < distance(code(skin), look)
+    if worn.any():  # and what lies right beside the garment may be its seam
+        worn |= cKDTree(points[rest][worn]).query(points[rest], workers=8)[0] < 0.004
+    much[rest] = ~worn * smooth((0.03 - d[:, 0]) / 0.015) * (1 - painted[rest])
+    return much, new
+
+
+def spots(old, new):
+    """0 to 1: how clearly the paint is another one than that of the skin around, and not only a soft shadow"""
+    return smooth((np.abs(old - new).max(1) - 0.05) / 0.06)
+
+
+def closed(share, quads, where, whole=0.7):
+    """share of hair at the points of its sheet: a low one is the rim that goes under the skin. In long hair it can also be a place in the middle that lies close to the
+    shoulder. There (where) it becomes 1, if the place does not hang together with the edge of the sheet"""
+    edge = border(quads, len(share))
+    low = (share <= whole) | edge
+    e = np.concatenate([quads[:, [k, (k + 1) % 4]] for k in range(4)])
+    e = e[low[e].all(1)]
+    part = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(share),) * 2), directed=False)[1]
+    return np.where(low & where & ~np.isin(part, np.unique(part[edge])), 1.0, share)
+
+
 def stands_off(points, height, hair, garment):
     """0 to 1: how much a point of the hair stands off the garment (points of it that the pictures see); height: of all points above the same skin. The generated hair often
     ends a few centimetres below the photographed one: where it lies on the garment it can carry the garment that the pictures show there, but the end of a thick mane cannot"""

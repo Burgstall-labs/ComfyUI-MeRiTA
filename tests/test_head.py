@@ -362,6 +362,24 @@ def test_the_neck_takes_its_colour_from_the_portrait(merita):
     assert report["repainted"] > patch.sum()
 
 
+def test_long_hair_that_hangs_before_the_neck_is_not_painted_on_it(merita):
+    P, N, C, kind, hair, cloth, patch, views = neck_scene(np.random.default_rng(0))
+    name, project, facing, seen, picture, mask, background, scale = views[0]
+    picture, mask = picture.copy(), mask.copy()
+    picture[512 - 90 : 512 + 90, 512 - 30 : 512 + 30] = HAIR  # a lock 2 cm wide
+    mask[512 - 90 : 512 + 90, 512 - 30 : 512 + 30] = True
+    behind = patch & (np.abs(P[:, 0]) < 0.008) & (P[:, 1] < 0.025)
+    result = {}
+    for loose in (False, True):
+        amount, share, colour, _, _ = part(merita, "neck").neck_paint(
+            P, C, kind == 0, hair, kind == 2, kind == 1, hair, P[kind == 2], [(name, project, facing, seen, picture, mask, background, scale)],
+            np.random.default_rng(0), loose=loose)
+        painted, trust = colour(P[behind], share[behind])
+        assert (amount[behind] > 0.9).mean() > 0.95 and (trust > 0.9).mean() > 0.95
+        result[loose] = np.median(painted, 0)
+    assert np.abs(result[False] - HAIR).max() < 0.06 and np.abs(result[True] - SKIN).max() < 0.05
+
+
 def test_the_neck_is_left_alone_without_anything_to_go_by(merita):
     P, N, C, kind, hair, cloth, patch, views = neck_scene(np.random.default_rng(0))
     none = np.zeros(len(P), bool)
