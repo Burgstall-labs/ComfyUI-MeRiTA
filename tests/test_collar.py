@@ -78,3 +78,26 @@ def test_a_shadow_far_from_the_garment_is_left_alone(merita):
     colour = np.where(cloth[:, None], [0.4, 0.1, 0.2], [0.8, 0.6, 0.5])
     band = part(merita).clean(points, faces, colour, cloth, part(merita).sides(points, faces, cloth))[0]
     assert band[(h > 0) & (h < 0.003)].all() and not band[shadow].any()
+
+
+def test_the_border_does_not_jump_where_the_paint_is_far_from_the_crease(merita):
+    """in front the paint of the skin runs over the whole band of the collar, at the sides it is right; the band is one piece all the same"""
+    n = 90
+    points, faces, x, h = neck_on_shirt(n=n)
+    half = n * 2e-3 / 2
+    cloth = h < np.where(np.abs(x - half) < 0.045, -0.0155, 0.001)
+    new = part(merita).sides(points, faces, cloth)
+    assert (new == (h < 0)).mean() > 0.995
+
+
+def test_a_soft_crease_in_the_middle_is_enough(merita):
+    """where the crease is rounded off, the border goes on from one side to the other"""
+    n = 90
+    points, faces, x, h = neck_on_shirt(n=n)
+    half = n * 2e-3 / 2
+    soft = np.exp(-(((points[:, 0] - half) / 0.02) ** 2))
+    low = points[:, 1] < 0.008
+    points[low, 1] += 0.004 * soft[low] * np.exp(-points[low, 2] / 0.004)
+    cloth = h < np.where(np.abs(x - half) < 0.045, -0.0155, 0.001)
+    new = part(merita).sides(points, faces, cloth)
+    assert new[h < -0.006].all() and not new[h > 0.008].any()

@@ -2,10 +2,11 @@
 
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import breadth_first_order, dijkstra, maximum_flow
 from scipy.spatial import cKDTree
 
 REACH = 0.018  # m from the painted border: closer than this the paint is not trusted
+CREASE = 0.004  # m, over this distance a crease is looked for
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 look = lambda c: np.c_[c.sum(1) / 3, c[:, 0] - c[:, 1], c[:, 1] - c[:, 2]] * [0.6, 1.6, 1.6]
 
@@ -23,11 +24,11 @@ def tell_apart(garment, skin, most=4000):
 
 
 def sides(points, faces, cloth, reach=REACH):
-    """Which triangles are garment: from the sure ones on both sides the way goes on until they meet, and it is longer through a crease.
+    """Which triangles are garment: between the sure ones on both sides the border runs where a cut costs least. A cut is cheap in a crease and
+    a little cheaper along the paint than elsewhere, so the border is one short line all around and does not jump from one to the other.
     faces: of welded points; cloth: what the paint says, per triangle"""
     a, b, c = (points[faces[:, k]] for k in range(3))
     n = np.cross(b - a, c - a)
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
     middle = (a + b + c) / 3
     e = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), 1)
     key = e[:, 0].astype("i8") * (len(points) + 1) + e[:, 1]
@@ -36,19 +37,49 @@ def sides(points, faces, cloth, reach=REACH):
     i, j = order[pair] % len(faces), order[pair + 1] % len(faces)
     way = middle[j] - middle[i]
     length = np.maximum(np.linalg.norm(way, axis=1), 1e-9)
-    turn = np.arccos(np.clip((n[i] * n[j]).sum(1), -1, 1)) * ((way * n[i]).sum(1) > 0)  # hollow edges only
     border = cloth[i] != cloth[j]
     out = cloth.copy()
     if not border.any():
         return out
-    graph = lambda w: coo_matrix((np.r_[w, w], (np.r_[i, j], np.r_[j, i])), shape=(len(faces),) * 2).tocsr()
-    sure = ~np.isfinite(dijkstra(graph(length), indices=np.unique(np.r_[i[border], j[border]]), min_only=True, limit=reach))
-    if not (sure & cloth).any() or not (sure & ~cloth).any():
+    size = len(faces)
+    graph = coo_matrix((np.r_[length, length], (np.r_[i, j], np.r_[j, i])), shape=(size, size)).tocsr()
+    unsure = np.isfinite(dijkstra(graph, indices=np.unique(np.r_[i[border], j[border]]), min_only=True, limit=reach))
+    if not (~unsure & cloth).any() or not (~unsure & ~cloth).any():
         return out
-    cost = length + 0.08 * np.maximum(turn - 0.03 * length * 1e3, 0) + border * 0.0015
-    start = dijkstra(graph(cost), indices=np.flatnonzero(sure), min_only=True, return_predecessors=True)[2]
-    met = start >= 0
-    out[met] = cloth[start[met]]
+    # how hollow the surface is across an edge: the directions of the surface over CREASE on both sides, so that a rounded crease counts too
+    near = np.flatnonzero(unsure)
+    tree = cKDTree(middle)
+    unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-15)
+    k = np.flatnonzero(unsure[i] | unsure[j])
+    i, j, border, side = i[k], j[k], border[k], points[e[order[pair[k]]]]
+    across = unit(way[k])
+    at = side.mean(1)
+    hollow = np.zeros(len(k))
+    d, q = tree.query(at, k=60, distance_upper_bound=CREASE, workers=8)
+    own = unit(n[i] + n[j])
+    there = np.isfinite(d)
+    q = np.where(there, q, 0)
+    t = np.einsum("nka,na->nk", middle[q] - at[:, None], across)
+    same = there & (np.einsum("nka,na->nk", n[q], own) > 0)  # not the inner wall of the collar
+    before = unit((n[q] * (same & (t < 0))[..., None]).sum(1))
+    after = unit((n[q] * (same & (t > 0))[..., None]).sum(1))
+    hollow = np.maximum(np.einsum("na,na->n", before - after, across), 0)
+    cost = np.linalg.norm(side[:, 0] - side[:, 1], axis=1) / (1 + (hollow / 0.25) ** 2) * np.where(border, 0.6, 1.0)
+    # one node for every unsure triangle, one for the sure garment and one for the sure skin
+    node = np.where(cloth, len(near), len(near) + 1)
+    node[near] = np.arange(len(near))
+    u, v, w = node[i], node[j], np.maximum(np.round(cost * 1e6), 1).astype("i8")
+    other = u != v
+    net = coo_matrix((np.r_[w[other], w[other]], (np.r_[u[other], v[other]], np.r_[v[other], u[other]])), shape=(len(near) + 2,) * 2).tocsr()
+    net.data = np.minimum(net.data, 2**30)
+    net = net.astype("int32")
+    flow = maximum_flow(net, len(near), len(near) + 1).flow
+    left = (net - flow).tocsr()
+    left.data[left.data < 0] = 0
+    left.eliminate_zeros()
+    garment = np.zeros(len(near) + 2, bool)
+    garment[breadth_first_order(left, len(near), directed=True, return_predecessors=False)] = True
+    out[near] = garment[:-2]
     return out
 
 
