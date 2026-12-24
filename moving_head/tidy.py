@@ -1,12 +1,13 @@
 """Last step: make the file valid glTF.
 
-Adds tangents to the parts that have a normal map (the eyes; Blender works them out itself, other viewers need them), and drops empty lists and data nothing
+Adds normals to the expressions and tangents to the parts that have a normal map (the eyes; Blender works them out itself, other viewers need them), and drops empty lists and data nothing
 refers to any more. The result is read back and compared."""
 
 import numpy as np
 
 from . import say
 from .glb_edit import Writer, accessor, image, load
+from .moving_normals import add_moving_normals
 
 
 def tidy(src, out):
@@ -43,6 +44,7 @@ def tidy(src, out):
             h = np.where((np.cross(N, T) * B).sum(1) < 0, -1.0, 1.0)
             a["TANGENT"] = w.accessor(np.c_[T, h].astype("f4"), "VEC4", 34962)
             nt += 1
+    say("targets with normals", add_moving_normals(d, b))
     for k in [k for k, v in d.items() if isinstance(v, list) and not v]:
         del d[k]
     # textures and pictures nothing refers to any more
@@ -83,8 +85,9 @@ def tidy(src, out):
     used = sorted(used)
     am = {o: i for i, o in enumerate(used)}
     acs = [d["accessors"][i] for i in used]
-    assert all("sparse" not in a for a in acs)
-    vs = sorted({a["bufferView"] for a in acs} | {i["bufferView"] for i in d["images"]})
+    # whatever refers to data: accessors, the two lists of a sparse one, pictures
+    views = [x for a in acs for x in (a, *[a["sparse"][k] for k in ("indices", "values") if "sparse" in a]) if "bufferView" in x] + d.get("images", [])
+    vs = sorted({x["bufferView"] for x in views})
     vm = {}
     nb = bytearray()
     nv = []
@@ -98,10 +101,8 @@ def tidy(src, out):
         nb.extend(dat)
         vm[v] = len(nv)
         nv.append(q)
-    for a in acs:
-        a["bufferView"] = vm[a["bufferView"]]
-    for i in d["images"]:
-        i["bufferView"] = vm[i["bufferView"]]
+    for x in views:
+        x["bufferView"] = vm[x["bufferView"]]
     for me in d["meshes"]:
         for p in me["primitives"]:
             p["attributes"] = {k: am[i] for k, i in p["attributes"].items()}
@@ -115,7 +116,7 @@ def tidy(src, out):
     d["accessors"], d["bufferViews"] = acs, nv
     w.b = nb
     w.save(out)
-    # read back: everything except the new tangents is the same data
+    # read back: everything except the new tangents and normals of the expressions is the same data
     o, ob = load(src)
     c, cb = load(out)
     for m1, m2 in zip(o["meshes"], c["meshes"]):
@@ -127,6 +128,7 @@ def tidy(src, out):
                     (accessor(o, ob, i) == accessor(c, cb, t2[k])).all()
                     for t1, t2 in zip(p1.get("targets", []), p2.get("targets", []))
                     for k, i in t1.items()
+                    if k != "NORMAL"
                 )
             )
     for q1, q2 in zip(o["animations"], c["animations"]):

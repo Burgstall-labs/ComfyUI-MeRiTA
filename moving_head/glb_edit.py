@@ -21,8 +21,14 @@ def load(p):
 
 def accessor(d, b, i):
     a = d["accessors"][i]
-    v = d["bufferViews"][a["bufferView"]]
     k = SIZES[a["type"]]
+    if "bufferView" not in a:  # zeros but for the listed ones
+        x = np.zeros((a["count"], k), COMPONENTS[a["componentType"]])
+        if s := a.get("sparse"):
+            part = lambda q, t, n: np.frombuffer(b, COMPONENTS[t], s["count"] * n, d["bufferViews"][q["bufferView"]].get("byteOffset", 0) + q.get("byteOffset", 0))
+            x[part(s["indices"], s["indices"]["componentType"], 1)] = part(s["values"], a["componentType"], k).reshape(-1, k)
+        return x if k > 1 else x.ravel()
+    v = d["bufferViews"][a["bufferView"]]
     o = v.get("byteOffset", 0) + a.get("byteOffset", 0)
     assert "byteStride" not in v or v["byteStride"] == k * np.dtype(COMPONENTS[a["componentType"]]).itemsize
     x = np.frombuffer(b, COMPONENTS[a["componentType"]], a["count"] * k, o)
@@ -58,6 +64,19 @@ class Writer:
         if mm:
             y = x.reshape(-1, SIZES[typ])
             a.update(min=y.min(0).tolist(), max=y.max(0).tolist())
+        self.d["accessors"].append(a)
+        return len(self.d["accessors"]) - 1
+
+    def sparse(self, where, x, count, typ):
+        """an accessor of zeros but for x (float32) at the rows `where` (rising)"""
+        a = {"componentType": 5126, "count": int(count), "type": typ}
+        if len(where):
+            rows = where.astype("<u2" if count <= 65535 else "<u4")
+            a["sparse"] = {
+                "count": len(where),
+                "indices": {"bufferView": self.view(rows.tobytes()), "componentType": 5123 if count <= 65535 else 5125},
+                "values": {"bufferView": self.view(np.ascontiguousarray(x, "<f4").tobytes())},
+            }
         self.d["accessors"].append(a)
         return len(self.d["accessors"]) - 1
 
