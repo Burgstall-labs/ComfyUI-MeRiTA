@@ -9,6 +9,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .raster import raster, tex
+from .texels import Texels
 
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
@@ -194,16 +195,12 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         m = mm
     out[k] = new
     # carry the new colours over the island borders
-    all_uv = np.stack((all_uv[..., 0], 1 - all_uv[..., 1]), -1)  # file UVs run downwards, cuv upwards
-    fa, ba = raster(np.stack((all_uv[..., 0] * W - 0.5, (1 - all_uv[..., 1]) * H - 0.5), -1), np.zeros((len(all_uv), 3)), W, H)
-    del ba
-    taken = fa >= 0
-    # triangles smaller than a texel are missed by the raster: mark the texels around their corners and centres
-    au = np.concatenate([all_uv.reshape(-1, 2), all_uv.mean(1)])
-    ax = np.floor(np.stack((au[:, 0] * W - 0.5, (1 - au[:, 1]) * H - 0.5), 1)).astype(int)
-    for ox in (0, 1):
-        for oy in (0, 1):
-            taken[np.clip(ax[:, 1] + oy, 0, H - 1), np.clip(ax[:, 0] + ox, 0, W - 1)] = True
+    sheet = Texels(all_uv * [W, H], np.zeros(len(all_uv), bool), W, H)
+    face = sheet.face.reshape(H, W)
+    mine = np.zeros(len(all_uv) + 1, bool)
+    mine[face[k]] = True
+    mine[-1] = True  # texels nobody reads
+    taken = ~mine[face]
     taken &= ~k
     f = k.astype("f4")
     for _ in range(3):

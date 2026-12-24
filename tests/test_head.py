@@ -236,29 +236,45 @@ def test_what_continues_the_shoulders_in_their_colour_is_garment(merita):
     assert not part(merita, "face_build").garment_surface(V, F2, plain, (V[:, 1] < -0.1) & (np.abs(V[:, 0]) > 0.1), skin).any()
 
 
-def test_the_photo_is_not_continued_onto_the_garment(merita):
+def photo_on_a_patch(merita, texture, width=0.98, others=np.zeros((0, 3, 2)), garment=False):
+    """a patch of 8 x 8 cm below the face, which takes `width` of the texture; others: triangles of other surfaces in the texture"""
     g = np.linspace(0, 1, 41)
     u, v = [k.ravel() for k in np.meshgrid(g, g)]
-    V, UV = np.stack((0.08 * u - 0.04, 0.08 * v - 0.08, 0 * u), 1), np.stack((0.98 * u + 0.01, 0.98 * v + 0.01), 1)
+    V, UV = np.stack((0.08 * u - 0.04, 0.08 * v - 0.08, 0 * u), 1), np.stack((width * u + 0.01, 0.98 * v + 0.01), 1)
     i = np.arange(40 * 41)[np.arange(40 * 41) % 41 < 40]
     F = np.concatenate((np.stack((i, i + 1, i + 41), 1), np.stack((i + 1, i + 42, i + 41), 1)))
     N = np.tile([0.0, 0, 1], (len(V), 1))
-    y = 0.08 * ((1 - (np.arange(256) + 0.5) / 256 - 0.01) / 0.98) - 0.08
-    texture = np.empty((256, 256, 3), "f4")
-    texture[:] = np.where((y < -0.02)[:, None, None], [0.19, 0.12, 0.10], np.array(SKIN) * 0.9)  # a garment in a dark skin hue
     photo = np.empty((1024, 1024, 3), "f4")
     photo[:] = SKIN
     view = lambda n, X: (np.stack((512 + 8000 * X[:, 0], 512 - 8000 * (X[:, 1] + 0.04)), 1), X[:, 2])
     sample = lambda n, xy, pictures: np.tile(SKIN, (len(xy), 1))
     far = np.array([[9.0, 9, 0], [9.1, 9, 0], [9, 9.1, 0]])
-    all_uv = np.stack((UV[..., 0], 1 - UV[..., 1]), 1)[F]
+    all_uv = np.concatenate((np.stack((UV[..., 0], 1 - UV[..., 1]), 1)[F], others))
     border = V[V[:, 1] > -0.001]
-    out = part(merita, "photo_extend").extend(
+    return part(merita, "photo_extend").extend(
         texture, V, N, UV, F, -V[:, 1], far, np.array([[0, 1, 2]]), np.zeros((0, 3)), view, lambda n: np.array([0.0, 0, 1]), sample,
-        {"front": photo}, {}, np.ones(3), np.array(SKIN), border, np.zeros((len(border), 3)), all_uv, 0.0, V[:, 1] < -0.02)[0]
+        {"front": photo}, {}, np.ones(3), np.array(SKIN), border, np.zeros((len(border), 3)), all_uv, 0.0, (V[:, 1] < -0.02) if garment else None)[0]
+
+
+def test_the_photo_is_not_continued_onto_the_garment(merita):
+    y = 0.08 * ((1 - (np.arange(256) + 0.5) / 256 - 0.01) / 0.98) - 0.08
+    texture = np.empty((256, 256, 3), "f4")
+    texture[:] = np.where((y < -0.02)[:, None, None], [0.19, 0.12, 0.10], np.array(SKIN) * 0.9)  # a garment in a dark skin hue
+    out = photo_on_a_patch(merita, texture, garment=True)
     cloth, skin = (y < -0.024) & (y > -0.078), (y > -0.012) & (y < -0.002)
     assert np.abs(out[cloth][:, 8:-8] - texture[cloth][:, 8:-8]).max() < 0.01
     assert np.abs(out[skin][:, 8:-8] - SKIN).max() < 0.02
+
+
+def test_the_photo_does_not_run_onto_a_narrow_triangle_beside_it_in_the_texture(merita):
+    """a shoe can lie two texels from the neck there"""
+    texture = np.empty((256, 256, 3), "f4")
+    texture[:] = np.array(SKIN) * 0.9
+    texture[:, 157:] = 0.95
+    shoe = np.array([[[158.2, 20.3], [158.6, 20.3], [158.4, 120.8]]])
+    out = photo_on_a_patch(merita, texture, 0.6, shoe / 256)
+    assert np.abs(out[8:200, 20:140] - texture[8:200, 20:140]).max() > 0.03, "the patch itself is painted"
+    assert np.array_equal(out[22:118, 157:159], texture[22:118, 157:159])
 
 
 def test_the_detector_sees_the_picture_on_every_accelerator(merita, tmp_path, monkeypatch):

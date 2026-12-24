@@ -12,11 +12,12 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import coat, collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair
+from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
 from .raster import raster
+from .texels import Texels
 from .under_hair import calm, cover, moving_skin, raise_hair, reach
 
 
@@ -273,7 +274,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     uv_, glints = flat_uv.move(np.concatenate(uvs), all_v, all_f, TX)
     uvs = np.split(uv_, first_[1:-1])
     first_face = np.cumsum([0] + [len(f) for _, _, f in MS])
-    owner = coat.owners(np.where(np.concatenate(flat_)[:, None, None], -9.0, uv_[all_f] * [tw_, th_]), tw_, th_)
+    sheet = Texels(uv_[all_f] * [tw_, th_], np.concatenate(flat_), tw_, th_)
     uU = np.concatenate([u_[r] for u_, r in zip(uvs, reg)])
     cU = TX[np.clip((uU[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[:, 0] * tw_).astype(int), 0, tw_ - 1)]
     LU = np.c_[cU.sum(1) / 3, cU[:, 0] - cU[:, 1], cU[:, 1] - cU[:, 2]] * [0.6, 1.6, 1.6]
@@ -964,30 +965,23 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
     def repaint(on, amount, colour_, photo=None, only=None):
         """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds what photo(P, colour_, old colours) needs to give the colours of the texels and how far to trust them; only: masks of the triangles of the region, where not all of them are meant"""
-        meant, jobs = np.zeros(len(all_f), bool), []
-        for k, ((_, v, f), r, u_, thin) in enumerate(zip(MS, reg, uvs, flat_)):
-            am_ = np.zeros(len(v))
-            am_[r] = amount[off[k] : off[k + 1]]
-            cv_ = np.zeros((len(v), colour_.shape[1]))
-            cv_[r] = colour_[off[k] : off[k + 1]]
-            ev_ = np.zeros(len(v), bool)
-            ev_[r] = on[off[k] : off[k + 1]]
-            here = ev_[f].all(1) & (am_[f].max(1) > 0.02) & ~thin
+        meant = np.zeros(len(all_f), bool)
+        am_, cv_, ev_ = np.zeros(len(all_v)), np.zeros((len(all_v), colour_.shape[1])), np.zeros(len(all_v), bool)
+        for k, ((_, v, f), r) in enumerate(zip(MS, reg)):
+            i_ = first_[k] + np.flatnonzero(r)
+            am_[i_], cv_[i_], ev_[i_] = [x[off[k] : off[k + 1]] for x in (amount, colour_, on)]
             if only is not None:
-                here[np.flatnonzero(in_u[k])[~only[k]]] = False
-                here &= in_u[k]
-            meant[first_face[k] + np.flatnonzero(here)] = True
-            jobs.append((v, f[here], u_, am_, cv_))
-        layer = coat.Coat(TX, owner, meant)
-        for v, f, u_, am_, cv_ in jobs:
-            for y, x, fd, wb in layer.places(u_[f] * [tw_, th_]):
-                g_f = f[fd]
-                al = (am_[g_f] * wb).sum(1)[:, None]
-                c_ = (cv_[g_f] * wb[..., None]).sum(1)
-                if photo is not None and len(y):
-                    c_, s_ = photo((v[g_f] * wb[..., None]).sum(1), c_, layer.before[y, x])
-                    al = al * s_[:, None]
-                layer.lay(y, x, c_, al)
+                meant[first_face[k] + np.flatnonzero(in_u[k])[only[k]]] = True
+        here = ev_[all_f].all(1) & (am_[all_f].max(1) > 0.02)
+        points = np.concatenate([v for _, v, _ in MS])
+        for y, x, fd, wb in sheet.places(here if only is None else here & meant):
+            g_f = all_f[fd]
+            al = (am_[g_f] * wb).sum(1)[:, None]
+            c_ = (cv_[g_f] * wb[..., None]).sum(1)
+            if photo is not None:
+                c_, s_ = photo((points[g_f] * wb[..., None]).sum(1), c_, TX[y, x])
+                al = al * s_[:, None]
+            TX[y, x] = TX[y, x] * (1 - al) + c_ * al
 
     # --- hair colour that the generator painted on the ear itself is replaced by the colour of the ear
     if ZE and EAR.any():
