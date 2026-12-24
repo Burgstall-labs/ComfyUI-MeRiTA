@@ -114,7 +114,7 @@ Arms close to the body still run, but leave folds in the armpits. A sheet withou
 
 ## Motion video
 
-One person, whole body and feet in view, one uncut shot. The GLB keeps the frame rate and speed of the video and starts with 12 frames of rest pose and 24 frames of transition.
+One person, whole body and feet in view, one uncut shot, with the person in every frame. The GLB keeps the frame rate and speed of the video and starts with half a second of rest pose and one second of transition (12 and 24 frames at 24 fps).
 
 If other people are in the picture, track the right one first: *Run SAM3 Video Track* with a short text such as `man in white` and `max_objects` 1, connected to `track_data` of *Run SAM3D Body Prediction*. For the face, crop the video to that person's head with *Crop Image* before *Follow Face in Video*.
 
@@ -135,7 +135,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 1. The heads are cut out of the sheet, and Qwen-Image-2.1 turns them into seven larger portraits: front, both sides and back, and the first three once more with the hair tied back.
 2. Google's GNM head model is fitted to the portraits and to the animated character.
-3. The face in the motion video is measured frame by frame. For better expressions connect a close-up of the same length and frame rate to *Follow Face in Video*. The face should rest in the first five frames. If the video does not start at rest, connect one picture of the same person with a calm face and a closed mouth to `rest` of the same node, for example a frame from elsewhere in the video. When the character is the person in the video, the character's own front picture is the better `rest`: the face then takes the look of every frame as it is, not only the change from one frame of the video.
+3. The face in the motion video is measured frame by frame. For better expressions connect a close-up that starts at the same moment to *Follow Face in Video*, and its frame rate to `fps`. A longer close-up is cut, after a shorter one the face goes back to rest. Moments in which the face cannot be seen are bridged, but at least half of the frames must show it. The face should rest in the first five frames. If the video does not start at rest, connect one picture of the same person with a calm face and a closed mouth to `rest` of the same node, for example a frame from elsewhere in the video. When the character is the person in the video, the character's own front picture is the better `rest`: the face then takes the look of every frame as it is, not only the change from one frame of the video.
 4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
 
 Look at the portraits before you use the result: the character gets the face they show.
@@ -144,12 +144,12 @@ Image models often draw the face a little wider in a small sheet than in the pic
 
 ## Output
 
-`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did. Workflow 04 also saves `animated_head_00001_.glb`, about 200 to 350 MB because of the hair strands and the expressions.
+`output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did. Workflow 04 also saves `animated_head_00001_.glb`, about 240 to 420 MB because of the hair strands and the expressions.
 
 ## Known limits
 
 - Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
-- Workflow 04 was tested on five characters with short hair. Long hair, glasses, bald heads, hats and animals are untested. The hair is stiff, one-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- Workflow 04 was tested on five characters with short hair. Long hair, glasses, hats and animals are untested; hair keeps its generated look from about 14 cm below the chin. A bald head skips the hair step. The hair is stiff, one-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
