@@ -161,7 +161,7 @@ Image models often draw the face a little wider in a small sheet than in the pic
 - Colours can drift on the sides and back. Dark hair, for example, can come out lighter than in the sheet.
 - Repeating a run gives nearly the same motion, not the same bytes: within about 1 mm for almost every point on one installation. Between two installations with different library versions 99 % of points stayed within 3 mm, with single spots up to 22 mm apart.
 
-Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate 5 to 11, Full 10 to 14. Most of Animate is CPU work. Workflow 04 took 11 to 12 minutes in all and peaked at 36 GB of RAM.
+Times on an RTX 5090 for a 5 second video: Generate about 4 minutes, Animate 5 to 11, Full 10 to 14. Most of Animate is CPU work. Workflow 04 took 12 to 17 minutes in all for a 10 second video; plan for 45 GB of RAM.
 
 ## Licence
 
