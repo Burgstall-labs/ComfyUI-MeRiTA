@@ -8,6 +8,7 @@ Everything except the face detector runs on the CPU. The steps hand files to eac
     work/   build/                 the new face with its textures
 """
 
+import logging
 from pathlib import Path
 import shutil
 
@@ -197,7 +198,7 @@ def animation_frames(glb):
 def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None):
     """Build the new face, put it into the animated character and finish it.
 
-    The clip is the end of the animation: what comes before it (the bridge from the rest pose) keeps a resting face.
+    The clip is the end of the animation: over the last frames before it (the bridge from the rest pose) the face leads from rest to its first expression.
     """
     head, work = Path(head), Path(work)
     first, build, source = head / "first", work / "build", head / "bent_hair.glb"
@@ -206,6 +207,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     start = animation_frames(source) - n
     if start < 0:
         raise ValueError(f"The face video has {n} frames but the animation only {start + n}.")
+    logging.getLogger("MeRiTA").info(f"The face clip ({n} frames) goes to the end of the animation, from frame {start} on. A clip that belongs elsewhere has to be as long as the motion video.")
     head_mesh(str(source), str(build))
     pull_to_photo(head / "bent.npz", first, build)
     rows = np.concatenate([motion["expression"], np.load(OPEN_MOUTH)[None]])

@@ -12,6 +12,19 @@ from . import gnm, say, tongue
 from .glb_edit import Writer, accessor, load
 
 
+def timing(count, start, clip, ease=24):
+    """Frame of the clip and share of the expression for every frame of the animation: from rest it leads over some frames to the first frame of the clip"""
+    k = np.arange(count) - start
+    x = np.clip(1 + k / max(min(ease, start), 1), 0, 1)
+    return np.clip(k, 0, clip - 1), x * x * (3 - 2 * x)
+
+
+def head_joint(points, joints, weights, top=0.05):
+    """number of the joint that carries the top of the head"""
+    k = points[:, 1] > points[:, 1].max() - top
+    return int(np.bincount(joints[k].ravel(), weights=weights[k].ravel()).argmax())
+
+
 def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
     """gaze: rotation vectors of both eyes per clip frame; start: animation frame of the first clip frame; frames_in_clip: rows of the drive that belong to the clip (the rest only place the teeth)"""
     z = np.load(folder + "/face.npz")
@@ -169,13 +182,12 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
     times = accessor(d, b, tacc)
     nf = len(times)
     ibm = accessor(d, b, skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
-    HB = 113
+    HB = head_joint(c["v"], J, WW)
     Bh = np.linalg.inv(ibm[HB])
     parent = skin["joints"][HB]
     ibl = list(ibm)
     nv_ = frames_in_clip or len(wt)
-    frames = np.clip(np.arange(nf) - start, 0, nv_ - 1)
-    live = np.arange(nf) >= start
+    frames, share = timing(nf, start, nv_)
     iris = z["iris"]
     ep = []
     N = 512
@@ -242,7 +254,7 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
             "scale",
             ls.round(4),
         )
-        qt = Rn.from_matrix(np.where(live[:, None, None], LR @ rw[frames], LR)).as_quat().astype("f4")
+        qt = Rn.from_matrix(LR @ Rn.from_rotvec(Rn.from_matrix(rw[frames]).as_rotvec() * share[:, None]).as_matrix()).as_quat().astype("f4")
         for i in range(1, nf):
             if (qt[i] * qt[i - 1]).sum() < 0:
                 qt[i] *= -1
@@ -264,7 +276,7 @@ def export_face(src, folder, models, gaze, out, start, frames_in_clip=None):
     d["meshes"].append({"name": "gnm_eyes", "primitives": ep})
     d["nodes"].append({"name": "gnm_eyes", "mesh": len(d["meshes"]) - 1, "skin": 0})
     d["scenes"][0]["nodes"].append(len(d["nodes"]) - 1)
-    wa = np.where(live[:, None], wt[frames], 0.0).astype("f4")
+    wa = (wt[frames] * share[:, None]).astype("f4")
     an["samplers"].append({"input": tacc, "output": w.accessor(wa.reshape(-1), "SCALAR"), "interpolation": "LINEAR"})
     an["channels"].append({"sampler": len(an["samplers"]) - 1, "target": {"node": fn, "path": "weights"}})
     w.save(out)

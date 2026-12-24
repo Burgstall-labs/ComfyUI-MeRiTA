@@ -15,6 +15,7 @@ from scipy.spatial import cKDTree
 
 from . import say
 from . import gnm
+from .export_face import timing
 from .glb_edit import Writer, accessor, load
 
 EASE, FOLD, SHADE, WIDTH, SHARP, LEVELS = 1.0, 0.7, 0.4, 0.45, 0.7, 3
@@ -504,13 +505,13 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None):
     s = an["samplers"][ch["sampler"]]
     ow_ = accessor(d, b, s["output"]).reshape(-1, K)
     nf0 = len(ow_)
-    fr = np.clip(np.arange(nf0) - start, 0, (frames_in_clip or len(wt)) - 1)
-    ww = np.where((np.arange(nf0) >= start)[:, None], WG[fr], 0)
-    assert np.allclose(ow_, np.where((np.arange(nf0) >= start)[:, None], wt[fr], 0), atol=1e-5)
+    fr, share = timing(nf0, start, frames_in_clip or len(wt))
+    ww = WG[fr] * share[:, None]
+    assert np.allclose(ow_, wt[fr] * share[:, None], atol=1e-5)
     s["output"] = w.accessor(np.c_[ow_, ww].astype("f4").reshape(-1), "SCALAR")
     for mi, al_ in FA:
         v4 = np.ones((nf0, 4), "f4")
-        v4[:, 3] = np.where(np.arange(nf0) >= start, al_[fr], 0)
+        v4[:, 3] = al_[fr] * share
         an["samplers"].append({"input": s["input"], "interpolation": "LINEAR", "output": w.accessor(v4, "VEC4")})
         an["channels"].append(
             {

@@ -427,3 +427,59 @@ def test_large_triangles_are_drawn_in_portions(merita):
     tracemalloc.stop()
     assert number[100, 100] >= 0 and number[690, 10] == -1
     assert peak < 6e8
+
+
+def test_memory_does_not_grow_with_what_is_drawn_over(merita):
+    """crumpled surfaces and hair lie in many layers over each other: only the nearest one has to be kept"""
+    import tracemalloc
+
+    raster = importlib.import_module(merita.__name__ + ".moving_head.raster").raster
+    tri = np.tile(np.array([[-600, -10], [600, -10], [256, 1600]], float), (150, 1, 1))
+    tracemalloc.start()
+    number = raster(tri, np.arange(150)[:, None] * np.ones(3), 512, 512)[0]
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert (number[200:] == 149).any() and peak < 5e8
+
+
+def test_the_nearest_triangle_wins_and_of_two_equal_ones_the_later(merita):
+    raster = importlib.import_module(merita.__name__ + ".moving_head.raster").raster
+    r = np.random.default_rng(0)
+    size = np.r_[np.full(300, 6.0), np.full(60, 60.0), np.full(8, 700.0)]
+    tri = r.uniform(0, 256, (368, 1, 2)) + r.uniform(-1, 1, (368, 3, 2)) * size[:, None, None]
+    z = r.uniform(0, 1, (368, 3))
+    tri, z = np.r_[tri, tri[:20]], np.r_[z, z[:20]]
+    number, share = raster(tri, z, 256, 256)
+    y, x = np.mgrid[:256, :256]
+    best, who = np.full((256, 256), -np.inf), np.full((256, 256), -1)
+    for i, (t, d) in enumerate(zip(tri, z)):
+        a = np.cross(t[1] - t[0], t[2] - t[0]) if t.shape[1] == 3 else (t[1, 0] - t[0, 0]) * (t[2, 1] - t[0, 1]) - (t[1, 1] - t[0, 1]) * (t[2, 0] - t[0, 0])
+        b0 = ((t[1, 0] - x) * (t[2, 1] - y) - (t[1, 1] - y) * (t[2, 0] - x)) / a
+        b1 = ((t[2, 0] - x) * (t[0, 1] - y) - (t[2, 1] - y) * (t[0, 0] - x)) / a
+        b = np.stack((b0, b1, 1 - b0 - b1), -1)
+        depth = np.where((b >= -1e-6).all(-1), b @ d, -np.inf)
+        k = depth > best + 1e-12
+        best[k], who[k] = depth[k], i
+    same = (number == who) | (number - 368 == who)
+    assert same.mean() > 0.9999 and ((number >= 0) == (who >= 0)).all()
+    k = number >= 0
+    assert np.allclose((share[k] * z[number[k]]).sum(1), best[k], atol=1e-9)
+
+
+def test_the_face_eases_into_the_first_frame_of_the_clip(merita):
+    """the clip need not begin with a resting face: the frames before it lead there, as they do for the body"""
+    timing = importlib.import_module(merita.__name__ + ".moving_head.export_face").timing
+    frames, share = timing(286, 35, 251)
+    assert (frames[:36] == 0).all() and frames[-1] == 250 and (np.diff(frames[35:]) == 1).all()
+    assert share[0] == 0 and (share[35:] == 1).all() and (np.diff(share) >= 0).all() and np.diff(share).max() < 0.1
+    frames, share = timing(20, 0, 20)
+    assert (share == 1).all() and (frames == np.arange(20)).all()
+
+
+def test_the_head_bone_is_the_one_that_carries_the_top_of_the_head(merita):
+    head_joint = importlib.import_module(merita.__name__ + ".moving_head.export_face").head_joint
+    points = np.c_[np.zeros((100, 2)), np.zeros(100)]
+    points[:, 1] = np.linspace(1.0, 1.7, 100)
+    joints = np.where(points[:, 1:2] > 1.5, [[7, 3]], [[3, 7]])
+    weights = np.tile([0.8, 0.2], (100, 1))
+    assert head_joint(points, joints, weights) == 7
