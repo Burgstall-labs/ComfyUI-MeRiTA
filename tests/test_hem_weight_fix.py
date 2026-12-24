@@ -5,7 +5,7 @@ from PIL import Image
 
 from mhr_binding.export import _write_glb
 from mhr_binding.glb_scene import evaluate_glb_scene
-from mhr_binding.hem_weight_fix import _hem_height, fix_hem_weights
+from mhr_binding.hem_weight_fix import _hem_height, around, fix_hem_weights
 from rig_fixture import _Writer
 
 
@@ -32,7 +32,7 @@ def test_same_coloured_garments_are_left_alone():
 PELVIS, HIPS = 1, (2, 18)
 
 
-def _write_torso(path):
+def _write_torso(path, colours=([90, 95, 100], [215, 195, 160])):
     """A shirt over trousers around hips at y=1, where leg weight fades out 20 cm above the hips, as MHR's does."""
     writer, around = _Writer(), 72
     heights = np.arange(.80, 1.36, .004)
@@ -45,7 +45,7 @@ def _write_torso(path):
     joints = np.zeros((len(vertices), 4), "u1"); joints[:, 0] = PELVIS; joints[:, 1] = np.where(vertices[:, 0] < 0, *HIPS)
     weights = np.zeros((len(vertices), 4), "<f4"); weights[:, 0], weights[:, 1] = 1 - leg, leg
     uv = np.stack([np.full(len(vertices), .5), np.where(vertices[:, 1] > .99, .25, .75)], 1).astype("<f4")
-    png = io.BytesIO(); Image.fromarray(np.array([[[90, 95, 100]], [[215, 195, 160]]], np.uint8)).save(png, "PNG")
+    png = io.BytesIO(); Image.fromarray(np.array([[colours[0]], [colours[1]]], np.uint8)).save(png, "PNG")
     attributes = {"POSITION": writer.add(vertices, 5126, "VEC3", 34962), "NORMAL": writer.add(normals.astype("<f4"), 5126, "VEC3", 34962),
                   "TEXCOORD_0": writer.add(uv, 5126, "VEC2", 34962), "JOINTS_0": writer.add(joints, 5121, "VEC4", 34962),
                   "WEIGHTS_0": writer.add(weights, 5126, "VEC4", 34962)}
@@ -83,3 +83,17 @@ def test_the_shirt_does_not_tear_at_the_waist_in_a_squat(tmp_path):
     shirt = hold[:-1, 0, 1] > 1.01
     step = np.linalg.norm(np.diff(squat, axis=0), axis=2)[shirt]
     np.testing.assert_allclose(step, .004, atol=.0005)  # every shirt row keeps its 4 mm distance to the next one
+
+
+def test_a_gap_in_the_hem_is_bridged_from_both_sides():
+    """a bag or a coat tail can hide the hem over a wide sector"""
+    hem = np.full(36, -0.04)
+    hem[10:17] = np.nan
+    hem[17:] = -0.06
+    whole = around(hem)
+    assert np.isfinite(whole).all() and np.all(np.diff(whole[9:18]) <= 1e-9) and abs(whole[13] + 0.05) < 0.006
+
+
+def test_two_nearly_equal_colours_of_a_texture_are_no_hem(tmp_path):
+    _write_torso(tmp_path / "bound.glb", ([90, 95, 100], [95, 99, 104]))
+    assert fix_hem_weights(tmp_path / "bound.glb", tmp_path / "hem.glb")["changed_rows"] == 0

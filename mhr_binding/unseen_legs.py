@@ -16,8 +16,8 @@ from .grounding import LEGS_UNSEEN_KEY
 PELVIS = 1
 HIPS = {"left": 2, "right": 18}  # MHR joints
 KNEE_ANKLE = {"left": (11, 13), "right": (12, 14)}  # mhr70 keypoints
-FADE = 3.0  # frames, between a seen and an unseen leg
-TURN = 12.0  # frames, for the direction of the feet
+FADE = 3.0  # frames of a 24 fps video, between a seen and an unseen leg
+TURN = 12.0  # the same, for the direction of the feet
 FLIP = np.array([1.0, -1.0, -1.0])
 
 
@@ -45,10 +45,10 @@ def _below(parents: np.ndarray, top: int) -> list[int]:
     return found
 
 
-def _headings(rotations: np.ndarray) -> np.ndarray:
+def _headings(rotations: np.ndarray, fps: float = 24.0) -> np.ndarray:
     """(frames, 3, 3): how far each rotation turns about the vertical, without quick twists: standing feet follow the hips slowly."""
     _, y, _, w = _rotmat_to_quat(rotations).T
-    angle = gaussian_filter1d(np.unwrap(2 * np.arctan2(y, w)), TURN, mode="nearest")
+    angle = gaussian_filter1d(np.unwrap(2 * np.arctan2(y, w)), TURN * fps / 24, mode="nearest")
     out = np.repeat(np.eye(3)[None], len(angle), axis=0)
     out[:, 0, 0] = out[:, 2, 2] = np.cos(angle)
     out[:, 0, 2] = np.sin(angle)
@@ -74,7 +74,7 @@ def _stand(person: dict, rest: np.ndarray, turn: np.ndarray, parents: np.ndarray
     person.update(pred_global_rots=rotations, pred_joint_coords=places, pred_vertices=vertices)
 
 
-def stand_on_unseen_legs(motion_pose_data: Mapping[str, Any], rest_pose_data: Mapping[str, Any], rig: Any, person_index: int = 0) -> tuple[dict, dict]:
+def stand_on_unseen_legs(motion_pose_data: Mapping[str, Any], rest_pose_data: Mapping[str, Any], rig: Any, person_index: int = 0, fps: float = 24.0) -> tuple[dict, dict]:
     """rig: parents, lbs_joints and lbs_weights of the MHR body. The motion already has the bone lengths of the rest pose."""
     result = {**motion_pose_data, "frames": [[dict(person) for person in frame] for frame in motion_pose_data["frames"]]}
     people = [frame[person_index] for frame in result["frames"]]
@@ -86,7 +86,7 @@ def stand_on_unseen_legs(motion_pose_data: Mapping[str, Any], rest_pose_data: Ma
         person[LEGS_UNSEEN_KEY] = bool(both)
     rest = _global_matrices(rest_pose_data["frames"][0][person_index])
     parents = np.asarray(rig.parents, dtype=np.int64)
-    turns = _headings(np.stack([np.asarray(person["pred_global_rots"][PELVIS], dtype=np.float64) for person in people]) @ rest[PELVIS, :3, :3].T)
+    turns = _headings(np.stack([np.asarray(person["pred_global_rots"][PELVIS], dtype=np.float64) for person in people]) @ rest[PELVIS, :3, :3].T, fps)
     of, share = np.asarray(rig.lbs_joints, dtype=np.int64), np.asarray(rig.lbs_weights, dtype=np.float64)
     for row, hip in zip(unseen, HIPS.values()):
         if not row.any():
@@ -94,7 +94,7 @@ def stand_on_unseen_legs(motion_pose_data: Mapping[str, Any], rest_pose_data: Ma
         joints = _below(parents, hip)
         points = np.flatnonzero((np.isin(of, joints) & (share > 0)).any(1))
         skin = (points, of[points], share[points] / share[points].sum(1, keepdims=True))
-        for person, turn, weight in zip(people, turns, gaussian_filter1d(row.astype(np.float64), FADE, mode="nearest")):
+        for person, turn, weight in zip(people, turns, gaussian_filter1d(row.astype(np.float64), FADE * fps / 24, mode="nearest")):
             if weight > 1e-3:
                 _stand(person, rest, turn, parents, joints, skin, min(weight, 1.0))
     return result, report

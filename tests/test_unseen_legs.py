@@ -54,6 +54,16 @@ def test_seen_legs_stay_exactly_as_they_are():
             np.testing.assert_array_equal(a[0][key], b[0][key])
 
 
+def test_a_leg_leaves_the_picture_over_the_same_time_at_every_frame_rate():
+    def knees(times, fps):
+        people = [person((0, 0, 0), (-60, 90), (-60, 90), 700.0 if t < 0.5 else 1500.0, 900.0 if t < 0.5 else 2000.0) for t in times]
+        out = stand_on_unseen_legs(clip(people), clip([person()]), RIG, fps=fps)[0]
+        return np.array([frame[0]["pred_joint_coords"][3] for frame in out["frames"]])
+
+    slow, fast = knees(np.arange(24) / 24, 24.0), knees(np.arange(48) / 48, 48.0)
+    assert np.abs(slow - fast[::2]).max() < 0.03 and np.abs(np.diff(fast, axis=0)).max() < 0.75 * np.abs(np.diff(slow, axis=0)).max()
+
+
 def test_unseen_legs_stand_below_the_hips_and_face_where_the_body_faces():
     guess = [person((25, 40, 6), (-70 - 5 * i, 110), (30, 10 * i), 1500, 2000) for i in range(8)]
     out, report = stand_on_unseen_legs(clip(guess), clip([person()]), RIG)

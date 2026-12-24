@@ -11,8 +11,9 @@ from rig_fixture import _Writer
 TORSO, RADIUS, FRAMES = 1, .16, 24
 
 
-def _write(path, drop):
-    """A round torso (a dense mesh, like real characters) with two arms straight out. The left arm is lowered by ``drop`` degrees and comes back up, the right one stays."""
+def _write(path, drop, hand=1.):
+    """A round torso (a dense mesh, like real characters) with two arms straight out. The left arm is lowered by ``drop`` degrees and comes back up, the right one stays.
+    ``hand``: scale of the hand joints, taken back by their bind matrices"""
     writer = _Writer()
     parts, owners = [trimesh.creation.capsule(height=.5, radius=RADIUS, count=[48, 48]).subdivide_to_size(.007)], []
     parts[0].apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
@@ -31,6 +32,8 @@ def _write(path, drop):
             if before:
                 nodes[c[before]]["children"] = [c[name]]
             before = name
+        nodes[c["wrist"]]["scale"] = [hand] * 3
+        ibm[c["wrist"], :3] /= hand
         arm = trimesh.creation.cylinder(radius=.035, segment=[[sign * .18, 1.35, 0], [sign * .78, 1.35, 0]], sections=24).subdivide_to_size(.007)
         parts.append(arm)
         x = np.abs(arm.vertices[:, 0])
@@ -88,6 +91,15 @@ def test_an_arm_inside_the_body_is_turned_out_and_the_other_arm_is_untouched(tmp
         assert (_rotation(old, ARMS["right"][name]) == _rotation(new, ARMS["right"][name])).all()
     turn = (Rotation.from_quat(_rotation(new, ARMS["left"]["shoulder"])) * Rotation.from_quat(_rotation(old, ARMS["left"]["shoulder"])).inv()).as_rotvec()
     assert np.abs(np.diff(turn, 2, axis=0)).max() < np.radians(4)  # no jump into or out of the correction
+
+
+def test_a_scaled_hand_joint_changes_nothing(tmp_path):
+    """the hands of the character are fitted with a scale on their joint"""
+    found = []
+    for hand in (1., 1.25):
+        _write(tmp_path / "in.glb", 100, hand)
+        found.append(_rotation(read_glb_bytes(apply_arm_clearance((tmp_path / "in.glb").read_bytes())[0]), ARMS["left"]["shoulder"]))
+    assert np.abs(found[0] - found[1]).max() < 1e-3
 
 
 def test_a_motion_without_contact_keeps_every_byte(tmp_path):

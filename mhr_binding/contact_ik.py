@@ -15,7 +15,7 @@ from scipy.spatial.transform import Rotation, Slerp
 # MHR joint indices -> glTF nodes are joint+1 (node 0 is the track root carrying root motion).
 LEGS = {"left": dict(hip=2, knee=3, ankle=4, heel=6, ball=7, toe=8, sole=(4, 5, 6, 7, 8)),
         "right": dict(hip=18, knee=19, ankle=20, heel=22, ball=23, toe=24, sole=(20, 21, 22, 23, 24))}
-MAX_CORRECTION, HEIGHT_TOL, SPEED_MAX, FADE = .1, .035, .35, 3
+MAX_CORRECTION, HEIGHT_TOL, SPEED_MAX, FADE = .1, .035, .35, 3  # FADE and the other counts are frames of a 24 fps video
 
 
 def _accessor(raw, gltf, binoff, index):
@@ -79,15 +79,19 @@ def _runs(mask):
     return list(zip(edges[::2], edges[1::2]))
 
 
+def _at(frames, fps):
+    return max(1, int(round(frames * fps / 24)))
+
+
 def _contacts(sole_y, sole_xz, floor, fps):
     speed = np.zeros(len(sole_y))
     speed[1:] = np.linalg.norm(np.diff(sole_xz, axis=0), axis=1) * fps
     mask = (sole_y <= floor + HEIGHT_TOL) & (speed <= SPEED_MAX)
     for a, b in _runs(~mask):
-        if a > 0 and b < len(mask) and b - a <= 2:
+        if a > 0 and b < len(mask) and b - a <= _at(2, fps):
             mask[a:b] = True
     for a, b in _runs(mask):
-        if b - a < 3:
+        if b - a < _at(3, fps):
             mask[a:b] = False
     return mask
 
@@ -97,11 +101,12 @@ def _sole_lift(ankle, sole, turn, flat_heights):
     return (ankle[1] + turn.apply(sole - ankle)[:, 1] - flat_heights).min() - (sole[:, 1] - flat_heights).min()
 
 
-def _blend_weights(mask):
+def _blend_weights(mask, fps=24):
+    fade = _at(FADE, fps)
     w = mask.astype(np.float64)
     for a, b in _runs(mask):
-        for k in range(1, FADE + 1):
-            s = 1.0 - k / (FADE + 1)
+        for k in range(1, fade + 1):
+            s = 1.0 - k / (fade + 1)
             s = s * s * (3 - 2 * s)
             if a - k >= 0:
                 w[a - k] = max(w[a - k], s)
@@ -166,13 +171,14 @@ def _metrics(pos, contacts, floor, fps):
 
 
 def _leg_targets(pos, rot, leg, mask, sole_track, floor, fps, n):
+    fade = _at(FADE, fps)
     ankle = leg["ankle"] + 1
     intervals = _runs(mask)
-    weight = _blend_weights(mask)
+    weight = _blend_weights(mask, fps)
     lock = np.full((n, 3), np.nan)
     for a, b in intervals:
         anchor = np.median(pos[a:b, ankle], axis=0)
-        lock[max(0, a - FADE):min(n, b + FADE)] = anchor
+        lock[max(0, a - fade):min(n, b + fade)] = anchor
     targets = {}
     for f in np.flatnonzero(weight > 0):
         A = pos[f, ankle]
@@ -191,10 +197,10 @@ def _leg_targets(pos, rot, leg, mask, sole_track, floor, fps, n):
         p = pos[:, leg[name] + 1]
         down[name] = _contacts(p[:, 1], p[:, [0, 2]], float(np.percentile(p[:, 1], 5)), fps)
     flat = down["heel"] & down["ball"] & mask
-    flat_weight, flat_lock = _blend_weights(flat), {}
+    flat_weight, flat_lock = _blend_weights(flat, fps), {}
     for a, b in _runs(flat):
         lock_q = rot[leg["heel"] + 1][a].as_quat()
-        for f in range(max(0, a - FADE), min(n, b + FADE)):
+        for f in range(max(0, a - fade), min(n, b + fade)):
             flat_lock[f] = lock_q
     # Touch-down / lift-off: when the toe tip is the lowest sole point and the foot is not flat-locked,
     # pin the toe tip so the foot rolls about it; the foot keeps its original orientation.
@@ -210,11 +216,11 @@ def _leg_targets(pos, rot, leg, mask, sole_track, floor, fps, n):
                 o *= MAX_CORRECTION / np.linalg.norm(o)
             targets[f] = pos[f, ankle] + o
             end_offset = o
-        for k in range(1, FADE + 1):
+        for k in range(1, fade + 1):
             f = b - 1 + k
             if f >= n or pivot[f] or (f in targets and mask[f]):
                 break
-            targets[f] = pos[f, ankle] + end_offset * (1.0 - _smoothstep(k / (FADE + 1)))
+            targets[f] = pos[f, ankle] + end_offset * (1.0 - _smoothstep(k / (fade + 1)))
     report = {"contact_intervals": [[int(a), int(b)] for a, b in intervals], "flat_frames": int(flat.sum()),
               "toe_pivot_frames": int(pivot.sum())}
     return targets, flat_weight, flat_lock, report

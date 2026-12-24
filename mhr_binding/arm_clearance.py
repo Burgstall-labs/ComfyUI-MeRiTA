@@ -45,15 +45,15 @@ MAX_TURN, MAX_STEP, MAX_ITERATIONS = 1., .2, 30
 CM = 100.
 
 
-def _world(local_t, local_r, parent):
-    """World rotation matrices and positions of every node at every keyframe."""
+def _world(local_t, local_r, parent, scale):
+    """World matrices (turn and size) and positions of every node at every keyframe. scale: the fixed one of every node"""
     count, nodes = local_t.shape[:2]
     rot, pos, done = np.zeros((count, nodes, 3, 3)), np.zeros((count, nodes, 3)), np.zeros(nodes, bool)
 
     def visit(i):
         if done[i]:
             return
-        r, p = Rotation.from_quat(local_r[:, i]).as_matrix(), parent[i]
+        r, p = Rotation.from_quat(local_r[:, i]).as_matrix() * scale[i], parent[i]
         if p < 0:
             rot[:, i], pos[:, i] = r, local_t[:, i]
         else:
@@ -261,9 +261,10 @@ def apply_arm_clearance(data, check=lambda: None):
     character = _Character(data)
     raw = bytearray(data)
     n_json = struct.unpack("<I", raw[12:16])[0]
-    times, local_t, local_r, parent, channels = _tracks(raw, json.loads(raw[20:20 + n_json]), 20 + n_json + 8)
+    document = json.loads(raw[20:20 + n_json])
+    times, local_t, local_r, parent, channels = _tracks(raw, document, 20 + n_json + 8)
     fps = 1 / float(np.median(np.diff(times)))
-    rot, pos = _world(local_t, local_r, parent)
+    rot, pos = _world(local_t, local_r, parent, np.array([n.get("scale", [1, 1, 1]) for n in document["nodes"]], float))
     frames, arms = [], {side: [] for side in ARMS}
     for f in range(len(times)):
         check()

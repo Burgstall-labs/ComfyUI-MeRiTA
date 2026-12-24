@@ -21,9 +21,10 @@ from .mhr_binding.bridge import bridge_t_pose_to_motion
 from .mhr_binding.conform import conform_glb
 from .mhr_binding.contact_ik import apply_contact_ik
 from .mhr_binding.correspondence import align_generated_mesh_to_mhr
-from .mhr_binding.export import build_animated_glb
+from .mhr_binding.export import _write_glb, build_animated_glb
 from .mhr_binding.eyelid_rims import relax_eyelids
-from .mhr_binding.grounding import GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
+from .mhr_binding.glb import read_glb
+from .mhr_binding.grounding import BRIDGE_METADATA_KEY, GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
 from .mhr_binding.hand_stabilization import stabilize_hand_motion
 from .mhr_binding.hem_weight_fix import fix_hem_weights
 from .mhr_binding.level_pose import level_pose_to_gravity, use_rest_proportions
@@ -160,6 +161,20 @@ class MeRiTA_FitRestArms(io.ComfyNode):
         return io.NodeOutput({**fitted, CHARACTER_TRANSFORM: transform}, json.dumps({"placement": placement, **report}))
 
 
+def bridge_length(hold, bridge, fps):
+    """both counts are frames of a 24 fps video"""
+    return tuple(max(1, round(n * (fps or 24.0) / 24.0)) for n in (hold, bridge))
+
+
+def mark_motion_start(path, frame):
+    """The animation tells its later steps at which of its frames the motion video begins"""
+    if frame is None:
+        return
+    document, binary = read_glb(path)
+    document["animations"][0].setdefault("extras", {})["merita_first_motion_frame"] = int(frame)
+    _write_glb(Path(path), document, bytes(binary))
+
+
 class MeRiTA_TPoseBridge(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -169,17 +184,19 @@ class MeRiTA_TPoseBridge(io.ComfyNode):
                         "Legs the video does not show stand as in the rest pose.",
             category=CATEGORY,
             inputs=[SAM3DBodyModel.Input("sam3d_body_model"), MHRPoseData.Input("rest_pose_data"), MHRPoseData.Input("motion_pose_data"),
-                    io.Int.Input("hold_frames", default=12, min=1, max=240, tooltip="Video frames the rest pose is held."),
-                    io.Int.Input("bridge_frames", default=24, min=1, max=240, tooltip="Video frames from the rest pose to the first motion frame.")],
+                    io.Int.Input("hold_frames", default=12, min=1, max=240, tooltip="How long the rest pose is held, in frames of a 24 fps video."),
+                    io.Int.Input("bridge_frames", default=24, min=1, max=240, tooltip="How long it takes from the rest pose to the first motion frame, in frames of a 24 fps video."),
+                    io.Float.Input("fps", optional=True, force_input=True, tooltip="Frame rate of the motion video. Without it 24.")],
             outputs=[MHRPoseData.Output("bridged_pose_data")],
         )
 
     @classmethod
-    def execute(cls, sam3d_body_model, rest_pose_data, motion_pose_data, hold_frames, bridge_frames):
+    def execute(cls, sam3d_body_model, rest_pose_data, motion_pose_data, hold_frames, bridge_frames, fps=None):
+        hold_frames, bridge_frames = bridge_length(hold_frames, bridge_frames, fps)
         comfy.model_management.load_model_gpu(sam3d_body_model)
         motion_pose_data = use_rest_proportions(sam3d_body_model.model, motion_pose_data, rest_pose_data, 0)
         rig = Rig.from_pose_data(rest_pose_data, sam3d_body_model)
-        motion_pose_data, unseen = stand_on_unseen_legs(motion_pose_data, rest_pose_data, rig, 0)
+        motion_pose_data, unseen = stand_on_unseen_legs(motion_pose_data, rest_pose_data, rig, 0, fps or 24.0)
         if any(unseen["frames"].values()):
             logging.info("MeRiTA: legs outside the picture stand as in the rest pose: %s of %d frames", unseen["frames"], unseen["of"])
         bridged, _ = bridge_t_pose_to_motion(rest_pose_data, motion_pose_data, rig.parents, hold_frames=hold_frames,
@@ -256,6 +273,7 @@ class MeRiTA_BindCharacter(io.ComfyNode):
             apply_reconstructed_hand_rig(animated_path, hand_rig, animated_path)
             metrics["arm_weight_blend"] = blend_arm_weights(rest_path, rest_path)
             blend_arm_weights(animated_path, animated_path)
+            mark_motion_start(animated_path, motion_pose_data.get(BRIDGE_METADATA_KEY, {}).get("first_motion_frame"))
             for name, path in (("rest_validation", rest_path), ("animated_validation", animated_path)):
                 metrics[name] = validate_bound_glb(path)
                 if not metrics[name]["valid"]:
@@ -310,6 +328,8 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
                         current = Path(directory, "eyelid.glb")
                     except (ImportError, OSError) as error:  # OSError: its C library needs libGLESv2 and libEGL
                         metrics["eyelid_relax"] = {"status": "skipped", "reason": f"mediapipe is not usable: {error}"}
+                    except ValueError as error:  # eyes under a cap, or a face it does not find
+                        metrics["eyelid_relax"] = {"status": "skipped", "reason": f"the eyes were not found: {error}"}
                 if metrics["eyelid_relax"]["status"] != "accepted":
                     logging.warning("MeRiTA: eyelid relaxation not applied: %s", metrics["eyelid_relax"]["reason"])
             data, metrics["glb_repairs"] = conform_glb(current.read_bytes())

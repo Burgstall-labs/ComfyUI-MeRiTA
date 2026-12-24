@@ -75,12 +75,12 @@ def _slide_left_foot(pose, offsets):
         frame[0]["pred_joint_coords"][ANKLES[0], 0] += offset
 
 
-def _walking_pose(frame_count=84, first_motion_frame=5, camera_scale=1.0):
+def _walking_pose(frame_count=84, first_motion_frame=5, camera_scale=1.0, step=0.006):
     frames = []
     anchors = [-0.12, 0.12]
     previous_contacts = [False, False]
     for frame_index in range(frame_count):
-        root_x = max(0.0, (frame_index - first_motion_frame) * 0.006)
+        root_x = max(0.0, (frame_index - first_motion_frame) * step)
         phase = max(0, frame_index - first_motion_frame) % 24
         contacts = [phase < 15 or phase >= 23, phase >= 11]
         vertices = []
@@ -122,6 +122,43 @@ def test_safe_auto_recovers_root_travel_and_reduces_foot_sliding():
     for before, after in zip(original["frames"], grounded["frames"]):
         np.testing.assert_array_equal(before[0]["pred_global_rots"], after[0]["pred_global_rots"])
         np.testing.assert_array_equal(before[0]["pred_joint_coords"], after[0]["pred_joint_coords"])
+
+
+def _twice_as_many_frames(pose):
+    """the same motion filmed at twice the frame rate"""
+    people = [frame[0] for frame in pose["frames"]]
+    between = [{k: (a[k] + b[k]) / 2 for k in a} for a, b in zip(people, people[1:])]
+    frames = [[p] for pair in zip(people, between) for p in pair] + [[people[-1]]]
+    return {"frames": frames, "merita_bridge": {"first_motion_frame": 2 * pose["merita_bridge"]["first_motion_frame"]}}
+
+
+@pytest.mark.parametrize("contact_lock", ["preset", "strong"])
+def test_the_frame_rate_of_the_video_does_not_change_the_motion(contact_lock):
+    pose = _walking_pose()
+    for t, frame in enumerate(pose["frames"][20:]):  # the camera guess trembles from frame to frame
+        frame[0]["pred_cam_t"] = frame[0]["pred_cam_t"] + np.array([0.0, 0.0, 0.03 * np.sin(2.0 * t)], np.float32)
+    slow, fast = solve_ground_motion(pose, fps=24.0, contact_lock=contact_lock)[0], solve_ground_motion(_twice_as_many_frames(pose), fps=48.0, contact_lock=contact_lock)[0]
+    assert np.abs(_root(slow) - _root(fast)[::2]).max() < 0.006
+
+
+def test_a_long_walk_keeps_its_travel_when_feet_and_camera_agree():
+    """5 m at walking speed is no error of the solver"""
+    pose = _walking_pose(frame_count=205, step=0.025)
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+    assert report["horizontal_root"] == "solved"
+    assert 4.5 < grounded["frames"][-1][0][ROOT_TRANSLATION_KEY][0] < 5.5
+
+
+def test_a_long_walk_that_the_camera_tells_otherwise_is_not_believed():
+    pose = _walking_pose(frame_count=205, step=0.025, camera_scale=0.6)
+    assert solve_ground_motion(pose, fps=24.0)[1]["horizontal_root"] == "rejected"
+
+
+def test_a_clip_that_begins_crouched_is_measured_by_the_standing_rest_pose():
+    pose = _walking_pose()
+    for frame in pose["frames"][5:]:
+        frame[0]["pred_vertices"][60:, 1] *= 0.4
+    assert abs(solve_ground_motion(pose, fps=24.0)[1]["body_height_m"] - 1.8) < 0.05
 
 
 def test_bridge_prefix_stays_locked_and_report_is_embedded():

@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+from mhr_binding import contact_ik
 from mhr_binding.contact_ik import LEGS, _contacts, _knee_pole, _runs, _sole_lift, _two_bone
 
 
@@ -51,3 +52,18 @@ def test_turning_the_foot_does_not_lift_its_sole():
     lift = _sole_lift(ankle, sole, turn, np.array([.02, .02]))
     turned = ankle + turn.apply(sole - ankle) - (0., lift, 0.)
     np.testing.assert_allclose(turned[:, 1].min(), .02, atol=1e-9)
+
+
+def test_stances_fade_over_the_same_time_at_every_frame_rate():
+    mask = np.zeros(60, bool)
+    mask[20:40] = True
+    slow, fast = contact_ik._blend_weights(mask, 24.0), contact_ik._blend_weights(np.repeat(mask, 2), 48.0)
+    assert (slow > 0).sum() == 26 and (fast > 0).sum() == 52
+
+
+def test_a_short_loss_of_contact_is_bridged_at_every_frame_rate():
+    height = np.zeros(60)
+    height[30:32] = 0.2
+    still = np.zeros((60, 2))
+    assert contact_ik._contacts(height, still, 0.0, 24.0).all()
+    assert contact_ik._contacts(np.repeat(height, 2), np.repeat(still, 2, 0), 0.0, 48.0).all()

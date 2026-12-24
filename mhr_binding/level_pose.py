@@ -11,6 +11,7 @@ their lean; a single pose keeps its feet where they were.
 from __future__ import annotations
 
 from copy import deepcopy
+import logging
 from typing import Any, Mapping
 
 import numpy as np
@@ -20,7 +21,10 @@ from comfy.ldm.sam3d_body.utils import euler_to_rotmat, rotmat_to_euler
 
 # mhr70 keypoints (COCO body order for the first 17).
 SHOULDERS = (5, 6)
+HIPS = (9, 10)
+KNEES = (11, 12)
 ANKLES = (13, 14)
+SURE = 15.0  # degrees
 # Pose-data vectors are in the camera frame (+X right, +Y down, +Z forward);
 # MHR forward output is converted with this flip.
 CAMERA_FROM_MHR = np.diag([1.0, -1.0, -1.0])
@@ -35,6 +39,28 @@ def body_axis(keypoints: np.ndarray) -> np.ndarray:
     if not np.isfinite(norm) or norm < 1e-6:
         raise ValueError("cannot measure the body axis from shoulder/ankle keypoints")
     return axis / norm
+
+
+def _upright(keypoints) -> bool:
+    """trunk, thigh and shin of the straighter leg in one line, within 30 degrees at each joint"""
+    k = np.asarray(keypoints, dtype=np.float64)
+    trunk = k[list(SHOULDERS)].mean(0) - k[list(HIPS)].mean(0)
+    straight = lambda a, b: np.dot(a, b) > np.cos(np.radians(30)) * np.linalg.norm(a) * np.linalg.norm(b)
+    return any(straight(trunk, k[h] - k[n]) and straight(k[h] - k[n], k[n] - k[a]) for h, n, a in zip(HIPS, KNEES, ANKLES))
+
+
+def clip_axis(keypoints):
+    """(axis from ankles to shoulders that stands for the clip, None) or (None, why the clip does not tell it).
+
+    A small lean is that of the whole clip. A large one can also be a person who sits or crouches, so there only the upright frames count."""
+    axis = np.median([body_axis(k) for k in keypoints], 0)
+    lean = np.degrees(np.arccos(np.clip(-axis[1] / np.linalg.norm(axis), -1, 1)))
+    if lean <= SURE:
+        return axis, None
+    upright = [body_axis(k) for k in keypoints if _upright(k)]
+    if len(upright) < 5:
+        return None, f"the body leans {lean:.0f} degrees over the clip, but there are no upright frames that would show whether the camera is tilted"
+    return np.median(upright, 0), None
 
 
 def leveling_rotation(axis: np.ndarray) -> np.ndarray:
@@ -120,6 +146,8 @@ def use_rest_proportions(inner: Any, motion_pose_data: Mapping[str, Any], rest_p
 
 def level_pose_to_gravity(inner: Any, pose_data: Mapping[str, Any], person_index: int = 0, reference: str = "clip_median"):
     """``reference="first_frame"`` levels a clip known to start upright (e.g. from the character sheet pose) on that frame."""
+    if missing := [i for i, frame in enumerate(pose_data["frames"]) if person_index >= len(frame)]:
+        raise ValueError(f"The motion video shows no person in frames {', '.join(map(str, missing[:12]))}{' ...' if len(missing) > 12 else ''}. Cut them away or use another video.")
     head = inner.head_pose
     device = head.scale_mean.device
     result = deepcopy(dict(pose_data))
@@ -127,8 +155,10 @@ def level_pose_to_gravity(inner: Any, pose_data: Mapping[str, Any], person_index
     people = [(i, frame[person_index]) for i, frame in enumerate(result["frames"]) if person_index < len(frame)]
     if not people:
         raise ValueError(f"no person {person_index} in pose data")
-    axes = [body_axis(person["pred_keypoints_3d"]) for _, person in people]
-    axis = axes[0].copy() if reference == "first_frame" else np.median(axes, 0)
+    axis, unsure = (body_axis(people[0][1]["pred_keypoints_3d"]), None) if reference == "first_frame" else clip_axis([p["pred_keypoints_3d"] for _, p in people])
+    if axis is None:
+        logging.getLogger("MeRiTA").warning("The motion is not levelled: %s", unsure)
+        axis = np.array([0.0, -1.0, 0.0])
     axis /= np.linalg.norm(axis)
     r_cam = leveling_rotation(axis)
     r_mhr = CAMERA_FROM_MHR @ r_cam @ CAMERA_FROM_MHR
@@ -144,4 +174,4 @@ def level_pose_to_gravity(inner: Any, pose_data: Mapping[str, Any], person_index
         _regenerate(head, person, rotmat_to_euler("xyz", rotated)[0].cpu().numpy(), person["body_pose_params"], ankle)
         after = body_axis(person["pred_keypoints_3d"])
         report.append({"frame": frame_index, "before": tilt_degrees(before), "after": tilt_degrees(after)})
-    return result, {"method": "ankle_mid_to_shoulder_mid_vertical", "reference": reference, "correction": tilt_degrees(axis), "frames": report}
+    return result, {"method": "ankle_mid_to_shoulder_mid_vertical", "reference": reference, "correction": tilt_degrees(axis), "not_levelled": unsure, "frames": report}

@@ -51,6 +51,14 @@ def _hem_height(rel, rgb):
     return hem
 
 
+def around(hem):
+    """The hem height all around: gaps bridged from both sides, then the median of 5 neighbours. hem: per azimuth bin, some nan"""
+    known = np.flatnonzero(np.isfinite(hem))
+    hem = np.interp(np.arange(len(hem)), known, hem[known], period=len(hem))
+    ring = np.r_[hem[-2:], hem, hem[:2]]
+    return np.array([np.median(ring[i:i + 5]) for i in range(len(hem))])
+
+
 def fix_hem_weights(src, dst):
     """Write `dst` with the shirt hem moved off the leg chains; return a small report."""
     document, original = read_glb(src)
@@ -84,15 +92,13 @@ def fix_hem_weights(src, dst):
     texture = base.material.texture
     th, tw = texture.shape[:2]
     texel = np.clip((base.uv * [tw, th]).astype(int), 0, [tw - 1, th - 1])
-    rgb = texture[texel[:, 1], texel[:, 0], :3]
+    rgb = texture[texel[:, 1], texel[:, 0], :3] / 255.0
     hem = _hem_height(rel[torso], rgb[torso])
     report = {"hem_bins": int(np.isfinite(hem).sum())}
     if report["hem_bins"] < COVERAGE * AZ_BINS:
         _write_glb(Path(dst), document, original)
         return {**report, "changed_rows": 0, "reason": "no shirt/trouser colour boundary"}
-    # Robust per-bin height: circular median of 5 neighbours, gaps filled from it.
-    ring = np.r_[hem[-2:], hem, hem[:2]]
-    hem = np.array([np.nanmedian(ring[i:i + 5]) for i in range(AZ_BINS)])
+    hem = around(hem)
     az = ((np.degrees(np.arctan2(rel[:, 0], rel[:, 2])) + 180) // (360 / AZ_BINS)).astype(int) % AZ_BINS
     # Leg weight is removed above the hem and ramps back to its original value RAMP below it. It reaches above BAND,
     # so the whole shirt is included: stopping at BAND leaves a weight step that tears the waist in a squat.
