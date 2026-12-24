@@ -15,11 +15,9 @@ def raster(tri, z, W, H):
     I = []
     BB = []
     for lo_n, hi_n in ((0, 2), (2, 4), (4, 8), (8, 16), (16, 32), (32, 64), (64, 128), (128, 2048)):
-        for ks in (
-            np.array_split(k[(n > lo_n) & (n <= hi_n)], max(1, ((n > lo_n) & (n <= hi_n)).sum() * hi_n**2 // 4000000))
-            if hi_n < 2048
-            else [k[(n > lo_n)]]
-        ):
+        some = k[(n > lo_n) & ((n <= hi_n) | (hi_n == 2048))]
+        most = min(hi_n, int(n.max(initial=1)))
+        for ks in np.array_split(some, max(1, len(some) * most**2 // 4000000)):
             if not len(ks):
                 continue
             m = (hi - lo + 1)[ks].max()

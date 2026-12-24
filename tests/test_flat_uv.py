@@ -65,3 +65,14 @@ def test_a_new_character_is_saved_without_the_glints(merita):
     assert generate.move_pressed_triangles(mesh) == 2
     assert np.allclose(seen(picture, np.asarray(mesh.visual.uv) * [1, -1] + [0, 1], faces[57]), (0.7, 0.1, 0.1))
     assert generate.move_pressed_triangles(mesh) == 0
+
+
+def test_no_triangle_is_stretched_when_only_a_part_of_a_chain_is_free(merita):
+    """a pressed triangle hangs on a second pressed one, and that one on an ordinary triangle beside the border: all of them stay"""
+    points, uv, faces, picture = sheet((57,))
+    a, b = faces[57, 0], len(points)
+    points = np.r_[points, np.array([[1, 0, 0], [1, 1, 0], [2, 0, 0], [2, 1, 0]]) * 0.02 + 0.1]
+    uv = np.r_[uv, [[0.9999, 0.52], [0.9985, 0.51], [0.93, 0.45], [0.93, 0.55]]]
+    faces = np.r_[faces, [[a, b, b + 1], [b, b + 2, b + 3]]]
+    out, n = part(merita).move(uv, points, faces, picture)
+    assert (np.ptp(out[faces], axis=1) < 0.15).all() and n == 0

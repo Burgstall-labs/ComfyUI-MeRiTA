@@ -414,3 +414,16 @@ def test_covered_expressions_are_calmed_and_visible_ones_kept(merita, tmp_path):
     assert np.allclose(now, move * np.array([1, 0.75, 0, 0])[:, None])
     d["meshes"][0]["name"] = "body"
     assert under.moving_skin(d, b) is None
+
+
+def test_large_triangles_are_drawn_in_portions(merita):
+    import tracemalloc
+
+    raster = importlib.import_module(merita.__name__ + ".moving_head.raster").raster
+    tri = np.array([[[0, 0], [600, 600], [600, 590]]], float) + np.arange(40)[:, None, None]  # long slivers: much room around them, little in them
+    tracemalloc.start()
+    number = raster(tri, np.arange(40)[:, None] * np.ones(3), 700, 700)[0]
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert number[100, 100] >= 0 and number[690, 10] == -1
+    assert peak < 6e8

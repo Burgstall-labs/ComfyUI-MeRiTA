@@ -21,9 +21,13 @@ def move(uv, points, faces, texture):
     size = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
     room = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2
     pressed = (room < ROOM) & (room < SHARE * size * room.sum() / max(size.sum(), 1e-20))
-    own = np.ones(len(uv), bool)  # points that no ordinary triangle uses
-    own[faces[~pressed]] = False
-    pressed &= own[faces].all(1)
+    while True:  # a triangle that shares a point with one that stays has to stay too, or the one that stays is stretched across the picture
+        own = np.ones(len(uv), bool)
+        own[faces[~pressed]] = False
+        free = pressed & own[faces].all(1)
+        if (free == pressed).all():
+            break
+        pressed = free
     if not pressed.any():
         return uv, 0
     m = t.mean(1).astype(int)
