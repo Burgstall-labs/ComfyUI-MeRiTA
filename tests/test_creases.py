@@ -61,3 +61,16 @@ def test_points_on_a_texture_seam_stay_together(merita):
     out, moved = part(merita).smooth_out(twice, cut)
     used = np.intersect1d(np.unique(faces[left]), np.unique(faces[~left]))
     assert moved.any() and np.allclose(out[used], out[used + len(points)], atol=1e-9)
+
+
+def test_a_dent_goes_only_where_it_is_asked_for(merita):
+    """next to the new face even a triangle that only leans shows as a dent; elsewhere it may be a fold of the cloth"""
+    points, faces = sheet()
+    bad = points.copy()
+    bad[12 * 24 + 12, 2] += 3e-3
+    creases = part(merita)
+    assert not creases.smooth_out(bad, faces)[1].any()
+    out, moved = creases.smooth_out(bad, faces, np.linalg.norm(points - points[12 * 24 + 12], axis=1) < 0.01)
+    assert moved.any() and np.abs(out - points).max() < 1.2e-3
+    out, moved = creases.smooth_out(bad, faces, points[:, 0] < 0.01)
+    assert not moved.any()

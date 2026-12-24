@@ -111,3 +111,9 @@ def under_face(points, quads, face, out):
     over = (np.linalg.norm(way - up[:, None] * out[j], axis=1) < 0.004) & (np.abs(up) < 0.006)
     spot = chips(points, quads, np.where(over, up, np.inf))
     return points - out[j] * (np.where(spot, up + 0.002, 0))[:, None], spot
+
+
+def turns_back(paths):
+    """Strands that go to and fro instead of along the hair, as in a narrow crease of the hair body, where they stand out as a tuft. paths: strands x points x 3"""
+    length = np.linalg.norm(np.diff(paths, axis=1), axis=2).sum(1)
+    return np.linalg.norm(paths[:, -1] - paths[:, 0], axis=1) < 0.75 * length

@@ -5,6 +5,7 @@ from scipy.sparse import coo_matrix
 
 COHERENT = 0.6  # how much the triangles around one must agree on a direction before it can be called wrong
 ROUNDS = 40
+LEAN = np.cos(np.radians(30))  # next to the new face a triangle that leans this much is a dent
 
 
 def weld(points):
@@ -13,8 +14,8 @@ def weld(points):
     return first[same.ravel()]
 
 
-def flipped(points, faces):
-    """Triangles that face against the ones around them, where those agree with each other. faces: of welded points"""
+def flipped(points, faces, soft=None):
+    """Triangles that face against the ones around them, where those agree with each other; between points of soft it is enough that they lean. faces: of welded points"""
     a, b, c = (points[faces[:, k]] for k in range(3))
     n = np.cross(b - a, c - a)
     size = np.linalg.norm(n, axis=1)
@@ -22,10 +23,11 @@ def flipped(points, faces):
     around = np.stack([at(n[:, k])[faces].sum(1) for k in range(3)], 1) - 3 * n
     total = at(size)[faces].sum(1) - 3 * size
     length = np.linalg.norm(around, axis=1)
-    return (length > COHERENT * total) & ((n * around).sum(1) < 0)
+    limit = 0 if soft is None else LEAN * soft[faces].all(1)
+    return (length > COHERENT * total) & ((n * around).sum(1) < limit * size * length)
 
 
-def smooth_out(points, faces):
+def smooth_out(points, faces, soft=None):
     """-> points with the crumpled spots spread out between their neighbours, which points moved"""
     same = weld(points)
     f = same[faces]
@@ -34,10 +36,12 @@ def smooth_out(points, faces):
     links = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(points),) * 2).tocsr()
     links.data[:] = 1
     count = np.maximum(np.asarray(links.sum(1)).ravel(), 1)
+    if soft is not None:
+        soft = np.bincount(same, weights=soft, minlength=len(points)) > 0
     out = points.copy()
     moved = np.zeros(len(points), bool)
     for _ in range(ROUNDS):
-        wrong = flipped(out, f)
+        wrong = flipped(out, f, soft)
         if not wrong.any():
             break
         k = np.unique(f[wrong])

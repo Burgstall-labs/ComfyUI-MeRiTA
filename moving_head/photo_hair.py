@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import collar, creases, ear_paint, gnm, hairline
+from . import collar, creases, ear_paint, flat_uv, gnm, hairline
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
@@ -258,6 +258,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     )
     th_, tw_ = TX.shape[:2]
     uvs = [accessor(d, b, q["attributes"]["TEXCOORD_0"]).astype("f8") for q, _, _ in MS]
+    first_ = np.cumsum([0] + [len(v) for _, v, _ in MS])
+    uv_, glints = flat_uv.move(np.concatenate(uvs), np.concatenate([v for _, v, _ in MS]), np.concatenate([f + a for (_, _, f), a in zip(MS, first_)]), TX)
+    uvs = np.split(uv_, first_[1:-1])
+    rep["glints_removed"] = glints
     uU = np.concatenate([u_[r] for u_, r in zip(uvs, reg)])
     cU = TX[np.clip((uU[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[:, 0] * tw_).astype(int), 0, tw_ - 1)]
     LU = np.c_[cU.sum(1) / 3, cU[:, 0] - cU[:, 1], cU[:, 1] - cU[:, 2]] * [0.6, 1.6, 1.6]
@@ -920,6 +924,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     PT = under_ear(PT.reshape(-1, 3), 1.0)[0].reshape(PT.shape)
     rn = unit(np.cross(sd_, tan))
     rn *= np.sign((rn * Rn_[:, None]).sum(-1, keepdims=True) + 1e-9)
+    on_ = ~hairline.turns_back(wp)
+    PT, sd_, rn, Rn_, ruv, ns_ = PT[on_], sd_[on_], rn[on_], Rn_[on_], ruv[on_], int(on_.sum())
+    rep["strands_that_turned_back_removed"] = int((~on_).sum())
     SV = []
     SNn = []
     SF = []
@@ -1173,7 +1180,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     KF = [f[k_] for (_, _, f), k_ in zip(MS, KF)]
     # crumpled spots of the generated surface show as black slivers
     all_ = np.concatenate([f + a for f, a in zip(KF, start)])
-    y, moved = creases.smooth_out(np.concatenate(NP), all_)
+    by_face = np.zeros(len(all_v := np.concatenate(NP)), bool)
+    if len(face_front):
+        beside_ = (cKDTree(face_front).query(U, workers=8)[0] < 0.025) & (U[:, 1] < gv[z["eyes"]][:, 1].mean()) & ~HU & ~EAR & ~garment
+        for a, r, k in zip(start, reg, range(len(MS))):
+            by_face[a : a + len(r)][r] = beside_[off[k] : off[k + 1]]
+    y, moved = creases.smooth_out(all_v, all_, by_face)
     touched = np.zeros(len(y), bool)
     touched[all_[moved[all_].any(1)]] = True
     nn_ = np.where(touched[:, None], creases.normals(y, all_), np.concatenate(turned))
@@ -1181,6 +1193,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     for (q, _, _), y, n_ in zip(MS, NP, np.split(nn_, start[1:-1])):
         q["attributes"]["POSITION"] = w_.accessor(y.astype("float32"), "VEC3", 34962, True)
         q["attributes"]["NORMAL"] = w_.accessor(n_.astype("float32"), "VEC3", 34962)
+    if glints:
+        for (q, _, _), u_ in zip(MS, uvs):
+            q["attributes"]["TEXCOORD_0"] = w_.accessor(u_.astype("float32"), "VEC2", 34962)
     rep["crumpled_points_smoothed"] = int(moved.sum())
     rep["stretched_old_hair_removed"] = nst
     rep["old_hair_before_the_face_removed"] = nsh

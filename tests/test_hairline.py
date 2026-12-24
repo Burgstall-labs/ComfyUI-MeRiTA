@@ -125,3 +125,12 @@ def test_a_spot_that_the_lift_brings_through_the_face_goes_back_under_it(merita)
     points[k[:, 12:], 2] = 1.2e-3  # hair that lies on the face stays
     moved, spot = hairline.under_face(points, quads, face, out)
     assert not spot[k[:, 12:]].any() and np.allclose(moved[k[:, 12:]], points[k[:, 12:]])
+
+
+def test_strands_that_wander_in_a_crease_are_told_from_curved_ones(merita):
+    t = np.linspace(0, 1, 9)
+    straight = np.stack((t * 0.01, 0 * t, 0 * t), 1)
+    bow = 0.006 * np.stack((np.sin(t * np.pi / 2), 1 - np.cos(t * np.pi / 2), 0 * t), 1)
+    lost = np.stack((0.002 * (np.arange(9) % 2), 0.0005 * t, 0 * t), 1)
+    point = np.zeros((9, 3))
+    assert part(merita, "hairline").turns_back(np.stack((straight, bow, lost, point))).tolist() == [False, False, True, False]

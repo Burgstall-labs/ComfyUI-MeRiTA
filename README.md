@@ -27,6 +27,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 
 **Clean-up that normally takes an animator**
 - Planted feet stay put, crouches stay on the ground, and feet roll over the toes when they leave it.
+- If the video never shows the legs, the character stands on them instead of kicking about at random.
 - Arms that would sink into a wider body are turned out of it.
 - A shirt hem follows the hips instead of flapping along with the thighs, and the neck and arms bend without hard seams.
 - Protruding eyelid rims are smoothed.
@@ -36,6 +37,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - The face of the video moves the face of the character: jaw, lips, tongue, lids, brows and gaze, with teeth, a tongue and eyeballs that the generated mesh does not have.
 - The head keeps its shape, ears and neck. Only the front of the face is replaced, and its colours come from portraits made from your own character sheet.
 - The lumpy generated hair becomes a smooth body that carries the photographed hair, with fine strands on top.
+- The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
 - The expressions are morph targets in the same GLB, so other programs can drive them too.
 
 **Make once, reuse**
@@ -151,6 +153,7 @@ Image models often draw the face a little wider in a small sheet than in the pic
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
+- Legs that the video does not show are not guessed: the character simply stands. It is meant for close-ups and videos cut at the waist.
 - Feet stay within about 1.5 cm of the floor (measured on a squat and a side-stepping dance). Real jumps are only followed when the camera sees the body rise, and the jump arc is approximate.
 - The motion uses the character's own bone lengths, and arms that would sink into a wider body are turned outwards. Sleeves and the inside of the upper arm can still overlap the body next to the armpit, and cloth there stretches when the arms reach forward.
 - The character is sized by its front view. If its outline cannot be told from the background (white clothes on white), the log warns and the size comes from the body surface instead, which makes bulky clothes fit too small.

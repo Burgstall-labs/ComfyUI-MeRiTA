@@ -14,6 +14,7 @@ import trimesh
 
 from .character_folder import MANIFEST, read_character, write_character
 from .mhr_binding.refined_alignment import align_to_reference
+from .moving_head import flat_uv
 from .turnaround import VIEWS, frame_views, split_sheet
 
 CATEGORY = "MeRiTA/Generate"
@@ -137,6 +138,19 @@ class MeRiTA_MeshToTrimesh(io.ComfyNode):
         return io.NodeOutput(trimesh.load(BytesIO(mesh_item_to_glb_bytes(mesh, 0)), file_type="glb", process=False))
 
 
+def move_pressed_triangles(geometry):
+    """Take the glints out of a textured trimesh, see flat_uv; -> how many triangles have been moved in the texture"""
+    picture, uv = getattr(getattr(geometry.visual, "material", None), "baseColorTexture", None), getattr(geometry.visual, "uv", None)
+    if picture is None or uv is None:
+        return 0
+    down = np.asarray(uv, float) * [1, -1] + [0, 1]
+    new, count = flat_uv.move(down, np.asarray(geometry.vertices, float), np.asarray(geometry.faces), np.asarray(picture.convert("RGB")).astype("f4") / 255)
+    if count:
+        moved = (new != down).any(1)
+        geometry.visual.uv = np.where(moved[:, None], new * [1, -1] + [0, 1], uv)
+    return count
+
+
 class MeRiTA_AlignTexturedMesh(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -153,10 +167,11 @@ class MeRiTA_AlignTexturedMesh(io.ComfyNode):
     def execute(cls, reference_mesh, textured_glb):
         scene = trimesh.load(BytesIO(textured_glb.get_bytes()), file_type="glb", process=False)
         geometry = list(scene.geometry.values())[0]
+        moved = move_pressed_triangles(geometry)
         refined = trimesh.Trimesh(np.asarray(geometry.vertices, float), np.asarray(geometry.faces), process=False)
         matrix, cost = align_to_reference(_single_trimesh(reference_mesh), refined)
         scene.apply_transform(matrix)
-        alignment = {"matrix": matrix.tolist(), "icp_cost": cost, "scale": float(np.cbrt(np.linalg.det(matrix[:3, :3]))), "applied_to_glb": True}
+        alignment = {"matrix": matrix.tolist(), "icp_cost": cost, "scale": float(np.cbrt(np.linalg.det(matrix[:3, :3]))), "applied_to_glb": True, "glints_removed": moved}
         return io.NodeOutput(Types.File3D(BytesIO(scene.export(file_type="glb")), file_format="glb"), json.dumps(alignment))
 
 
