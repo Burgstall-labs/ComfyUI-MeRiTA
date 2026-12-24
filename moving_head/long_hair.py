@@ -174,16 +174,86 @@ def gaps(cloth, white, colours):
     return smooth((c / np.maximum(c + w, 1e-6) - 0.6) / 0.2)
 
 
-def unseen(points, hair, hair_colours, clean, colours, arm):
+def on_the_neck(neck, hair, below, off_skin):
+    """The neck without the hair below the chin that hangs more than 3 cm off the skin"""
+    return neck & ~(hair & below & (off_skin > 0.03))
+
+
+def stands_off(points, height, hair, garment):
+    """0 to 1: how much a point of the hair stands off the garment (points of it that the pictures see); height: of all points above the same skin. The generated hair often
+    ends a few centimetres below the photographed one: where it lies on the garment it can carry the garment that the pictures show there, but the end of a thick mane cannot"""
+    out = np.zeros(len(points))
+    if hair.any() and garment.sum() >= 200:
+        j = np.flatnonzero(garment)[cKDTree(points[garment]).query(points[hair], k=200, workers=8)[1]]
+        out[hair] = smooth((height[hair] - np.median(height[j], 1) - 0.012) / 0.01)
+    return out
+
+
+def mean_colour(points, colours, count=64):
+    """The colour of the surface around each point, without its strands"""
+    return np.exp(np.log(colours + 0.02)[cKDTree(points).query(points, k=count, workers=8)[1]].mean(1)) - 0.02
+
+
+def strands(fill, old, mean, much):
+    """fill with the light and dark strands that the old paint has around its mean, but not with what is far lighter or darker; much: 0 to 1"""
+    grey = lambda c: np.log(np.maximum(c, 0) + 0.02).mean(1)
+    step = grey(old) - grey(mean)
+    return np.clip((fill + 0.02) * np.exp(step * (1 - smooth((np.abs(step) - 0.25) / 0.25)) * much)[:, None] - 0.02, 0, 1)
+
+
+def unseen(points, hair, hair_colours, clean, colours, arm, off=0):
     """What to paint where no picture shows the garment beside long hair: near the hair its ends, further away the garment next to it. hair, hair_colours: points of
     the hair with their colours in the pictures; clean: which points carry good paint of the garment, colours: of all points; arm: how much they belong to an arm, which
-    hangs in the pictures but not on the model, so that hair on that sleeve does not belong on this one.
+    hangs in the pictures but not on the model, so that hair on that sleeve does not belong on this one; off: 1 for points of the hair itself.
     Returns how much each point belongs to the ends of the hair, and the colour"""
     d, j = cKDTree(hair).query(points, k=16, workers=8)
     near = (1 - smooth((d[:, 0] - STRANDS) / (0.7 * STRANDS))) * (1 - smooth((arm - 0.2) / 0.4))
+    near = np.maximum(near, off)
     e, i = cKDTree(points[clean]).query(points, k=32, workers=8)
     mean = lambda c, far: (c / (far + 0.002)[..., None]).sum(1) / (1 / (far + 0.002)).sum(1, keepdims=True)
-    return near, mean(hair_colours[j], d) * near[:, None] + mean(colours[clean][i], e) * (1 - near)[:, None]
+    paint = mean(hair_colours[j], d)
+    if np.any(off):  # far below the photographed ends, where the background shines through, the colour of the hair further up
+        off = np.asarray(off)
+        k = np.flatnonzero(off > 0)
+        wide = hair_colours[cKDTree(hair).query(points[k], k=min(400, len(hair)), workers=8)[1]].mean(1).clip(*np.percentile(hair_colours, (25, 75), axis=0))
+        paint[k] += (wide - paint[k]) * off[k, None]
+    return near, paint * near[:, None] + mean(colours[clean][i], e) * (1 - near)[:, None]
+
+
+def without_cloth(colours, hair, cloth):
+    """Colours of the new hair without the hue of the garment that shines through its thin edge, and no lighter there than hair usually is.
+    hair, cloth: samples of both. Every hue that the hair has itself stays: when the garment looks like the hair nothing changes"""
+    share = lambda c: c / np.maximum(c.sum(-1, keepdims=True), 1e-3)
+    h = np.median(share(hair), 0)
+    way = np.median(share(cloth), 0) - h
+    length = max((way**2).sum(), 1e-6)
+    along = lambda c: (share(c) - h) @ way / length
+    own = max(np.percentile(along(hair[hair.sum(1) > 0.15]), 95), 0.0)
+    if own > 0.5:
+        return colours
+    t = along(colours)
+    much, light = smooth((t - own) / 0.1), colours.sum(-1)
+    light = light - much * np.clip(2 * t, 0, 1) * np.maximum(light - np.median(hair.sum(1)), 0)
+    return np.clip((share(colours) - way * (t * much)[..., None]) * light[..., None], 0, 1)
+
+
+def own_faces(faces, hair):
+    """(the faces of the garment and the skin, those that are all hair)"""
+    own = hair[faces].all(1)
+    return faces[~own], faces[own]
+
+
+def hair_material(d, of):
+    """The generated hair that stays visible keeps the texture of the body (material `of`) but shines like the new hair beside it. Returns the index of the new material"""
+    texture = d["materials"][of]["pbrMetallicRoughness"]["baseColorTexture"]
+    d["materials"].append(
+        {
+            "name": "generated_hair",
+            "pbrMetallicRoughness": {"baseColorTexture": dict(texture), "metallicFactor": 0, "roughnessFactor": 0.9},
+            "extensions": {"KHR_materials_specular": {"specularFactor": 0.25}},
+        }
+    )
+    return len(d["materials"]) - 1
 
 
 def small_holes(quads, points, keep, size=0.07):

@@ -274,3 +274,78 @@ def test_hair_next_to_the_background_does_not_give_its_colour(merita):
     """Measured on portraits: the white shines through up to 14 to 18 mm from the outline"""
     solid = part(merita, "long_hair").solid(np.array([0.0, 2.0, 6.0, 10.0, 18.0, 60.0]))
     assert solid[:3].max() == 0 and solid[3] < 0.3 and solid[4:].min() == 1
+
+
+def test_hair_that_stands_off_the_garment_stays_hair_down_to_its_end(merita):
+    module, rng = part(merita, "long_hair"), np.random.default_rng(5)
+    x, y = rng.uniform(0, 0.1, 4000), rng.uniform(0, 0.2, 4000)
+    garment = np.arange(4000) < 2000
+    points = np.c_[x, y, np.where(garment, 0, np.where(x < 0.05, 0.03, 0.002))]  # the back, and hair before it: one half stands off, the other lies on it
+    points[garment & (x < 0.01) & (y < 0.02), 2] = 0.029  # a scrap of it hangs on the end of the hair: that is not where the garment is
+    seen = garment & (points[:, 2] < 0.01)
+    off = module.stands_off(points, points[:, 2] - 0.02, ~garment, seen)  # the garment itself lies 2 cm below the skin that the height is measured from
+    assert (off[~garment & (x < 0.04)] == 1).all() and (off[~garment & (x > 0.06)] < 0.1).all() and (off[garment] == 0).all()
+    # the pictures show the hair only in the upper part; what stands off is hair further down too, also beside an arm
+    shown = ~garment & (y > 0.1)
+    colours = np.tile([0.1, 0.5, 0.4], (4000, 1))
+    near, fill = module.unseen(points, points[shown], np.tile([0.3, 0.2, 0.1], (shown.sum(), 1)), garment, colours, np.ones(4000), off)
+    low = ~garment & (x < 0.04) & (y < 0.05)
+    assert (near[low] == 1).all() and np.allclose(fill[low], [0.3, 0.2, 0.1], atol=0.01)
+
+
+def test_the_strands_of_the_generated_hair_are_kept_in_another_colour(merita):
+    module = part(merita, "long_hair")
+    points = np.c_[np.linspace(0, 0.2, 4000), np.zeros((4000, 2))]
+    wave = np.exp(0.2 * np.sin(points[:, 0] * 2 * np.pi / 0.004))[:, None]
+    old = np.array([0.4, 0.3, 0.12]) * wave
+    new = module.strands(np.tile([0.3, 0.18, 0.08], (4000, 1)), old, module.mean_colour(points, old), np.ones(4000))
+    assert np.abs(new.mean(0) - [0.3, 0.18, 0.08]).max() < 0.02 and np.corrcoef(new[:, 0], old[:, 0])[0, 1] > 0.95
+    assert np.allclose(module.strands(new, old, module.mean_colour(points, old), np.zeros(4000)), new)
+
+
+def test_a_mane_that_stands_off_the_neck_is_not_painted_as_skin(merita):
+    neck, hair, below = np.array([1, 1, 1, 0], bool), np.array([1, 1, 0, 1], bool), np.array([1, 1, 1, 1], bool)
+    assert part(merita, "long_hair").on_the_neck(neck, hair, below, np.array([0.055, 0.01, 0.05, 0.0])).tolist() == [False, True, True, False]
+
+
+def test_hair_that_no_picture_shows_is_not_lighter_than_most_of_it(merita):
+    y = np.linspace(0, 0.3, 3000)
+    points = np.c_[np.zeros((3000, 1)), y, np.zeros(3000)]
+    shown = y > 0.1
+    colours = np.where(((y < 0.14) & shown)[:, None], [0.5, 0.4, 0.3], np.tile([0.3, 0.2, 0.1], (3000, 1)))  # the light shines through where the picture ends
+    _, fill = part(merita, "long_hair").unseen(points[~shown], points[shown], colours[shown], np.ones((~shown).sum(), bool), colours[~shown], np.zeros((~shown).sum()), 1.0 * np.ones((~shown).sum()))
+    assert np.allclose(fill, [0.3, 0.2, 0.1], atol=0.01)
+
+
+def test_the_generated_hair_shines_like_the_new_one(merita):
+    module = part(merita, "long_hair")
+    d = {"materials": [{"name": "body", "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "roughnessFactor": 0.8}}]}
+    faces, hair = np.array([[0, 1, 2], [2, 3, 4], [3, 4, 5]]), np.array([0, 0, 1, 1, 1, 1], bool)
+    body, own = module.own_faces(faces, hair)
+    assert body.tolist() == [[0, 1, 2]] and own.tolist() == [[2, 3, 4], [3, 4, 5]]
+    i = module.hair_material(d, 0)
+    assert i == 1 and d["materials"][1]["pbrMetallicRoughness"] == {"baseColorTexture": {"index": 3}, "metallicFactor": 0, "roughnessFactor": 0.9}
+    assert d["materials"][1]["extensions"] == {"KHR_materials_specular": {"specularFactor": 0.25}} and d["materials"][0]["pbrMetallicRoughness"]["roughnessFactor"] == 0.8
+
+
+def test_a_light_patch_in_the_old_paint_is_no_strand(merita):
+    fill = np.tile([0.3, 0.18, 0.08], (3, 1))
+    old = np.array([[0.4, 0.3, 0.12], [0.9, 0.8, 0.7], [0.02, 0.01, 0.01]])
+    new = part(merita, "long_hair").strands(fill, old, np.tile([0.4, 0.3, 0.12], (3, 1)), np.ones(3))
+    assert np.allclose(new, fill, atol=0.01)
+
+
+def test_the_garment_does_not_shine_through_the_new_hair(merita):
+    module, rng = part(merita, "long_hair"), np.random.default_rng(6)
+    light = rng.uniform(0.4, 1.4, (3000, 1))
+    hair, teal = np.array([0.31, 0.17, 0.06]) * light, np.array([0.05, 0.4, 0.37]) * light
+    tint = 0.6 * hair + 0.4 * teal
+    clean = module.without_cloth(np.r_[hair, tint], hair, teal)
+    assert np.abs(clean[:3000] - hair).max() < 0.01  # hair stays as it is
+    share = clean[3000:] / clean[3000:].sum(1, keepdims=True)
+    assert np.abs(share - np.array([0.31, 0.17, 0.06]) / 0.54).max() < 0.05
+    # what was light because of the garment is no lighter than hair usually is, and nothing gets lighter
+    assert clean[3000:].sum(1).max() < 0.55 and (clean[3000:].sum(1) <= tint.sum(1) + 1e-6).all() and clean[3000:].sum(1).min() > 0.2
+    # a garment that looks like the hair says nothing
+    brown = np.clip(hair + rng.normal(0, 0.03, hair.shape), 0, 1)
+    assert np.abs(module.without_cloth(brown, brown, np.array([0.3, 0.18, 0.08]) * light) - brown).max() < 0.05
