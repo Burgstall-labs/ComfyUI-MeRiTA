@@ -14,7 +14,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
-from . import gnm, gumline, iris, jaw, photo_extend, seam
+from . import gnm, gumline, iris, jaw, photo_extend, portrait_hair, seam
 from .glb_edit import accessor, image, load
 from .neck import code, distance
 from .raster import raster, tex
@@ -537,7 +537,9 @@ def build_face(
     iw = 1 / np.maximum(dd, 1e-4) ** 2
     iw /= iw.sum(1, keepdims=True)
     fade = sm((0.026 - dd[:, 0]) / 0.016)
-    MB = np.einsum("knia,ni->kna", MT[:, sk[j]], iw) * fade[None, :, None]
+    fade = (iw * fade[:, None]).astype("f4")
+    follow = lambda rows: np.stack([np.einsum("nia,ni->na", M_[sk[j[rows]]], fade[rows]) for M_ in MT.astype("f4")])  # one target at a time: all at once takes gigabytes
+    MB = follow(slice(None))
     # seat the cut edge exactly on the new skin and give both surfaces one normal field across the overlap
     XF = F[(skin & G["skin_exterior"])[F].all(1)]
     ov = np.flatnonzero(near < 0.008)
@@ -576,7 +578,7 @@ def build_face(
     cN2[ov] = norm(cN[ov] * (1 - mixn) + nq * mixn)
     kb = np.einsum("knia,ni->kna", MT[:, tr_], bq)
     cl = sm((0.006 - np.abs(ht)) / 0.003)[None, :, None]
-    MB[:, ov] = (kb * cl + np.einsum("knia,ni->kna", MT[:, sk[j[ov]]], iw[ov]) * (1 - cl)) * fade[ov][None, :, None]
+    MB[:, ov] = kb * cl * fade[ov].sum(1)[None, :, None] + follow(ov) * (1 - cl)
     moved = np.linalg.norm(cv2_ - cv, axis=1) + np.linalg.norm(cN2 - cN, axis=1)
     used_ = np.unique(cf[ki])
     rep["seam_shift_mm_p95_max"] = [
@@ -683,6 +685,14 @@ def build_face(
             core[face_] = cr[F[sel][fd[face_]]].all(1)
             sk_l = np.median(lm_[core])
             dark = (lm_ < 0.62 * sk_l) | (lm_ > 0.96)
+            # above the mouth, where no beard can be meant, hair of any colour counts
+            row = np.arange(1024)[:, None]
+            nose_, brows_ = np.zeros((2, 1024, 1024), bool)
+            nose_[face_], brows_[face_] = (g_[F[sel][fd[face_]]].any(1) for g_ in (G["nose_region"], G["left_brow_region"] | G["right_brow_region"]))
+            if nose_.any() and brows_.any():
+                above = ~full_ & (row < np.nonzero(brows_)[0].min()) & (photo_extend.background(im_p) < 0.02)
+                dark = np.where(row < np.nonzero(nose_)[0].max(), portrait_hair.hair_like(im_p, above, core), dark)
+            rep["hair_in_portrait_" + n_] = round(float(dark[row[:, 0] < 512].mean()), 3)
             dark = dark.astype("u1")
             nl, lb_, st_, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
             touch = np.unique(lb_[~full_ & (dark > 0)])
@@ -754,7 +764,7 @@ def build_face(
                 w_ = np.maximum(w_, between_eyes(P, *(gw[G[e_ + "_eye"] & G["irises"]].mean(0) for e_ in ("left", "right"))) * fvis)
                 wf_ = w_
             else:
-                o_ = (wf_ > 0.2) & (wf_ < 0.9) & (w_ > 0.05) & (cc_.sum(1) > 1.0)
+                o_ = (wf_ > 0.2) & (wf_ < 0.9) & (w_ > 0.05) & portrait_hair.bright_enough(cc_, 1.0)
                 gsv = np.clip(np.median(ref[o_] / np.maximum(cc_[o_], 0.02), 0), 0.7, 1.4) if o_.sum() > 200 else np.ones(3)
                 rep["side_gain_" + n_] = np.round(gsv, 3).tolist()
                 cc_ = cc_ * gsv
@@ -765,7 +775,7 @@ def build_face(
         bt = (bdg[q] * bb[k]).sum(1)
         C_ /= np.maximum(Wt, 1e-6)[:, None]
         C0_ /= np.maximum(Wt, 1e-6)[:, None]
-        mk_ = (Wt > 0.8) & (C_.sum(1) > 1.2) & (col.sum(1) > 1.2) & (dist < 0.004)
+        mk_ = (Wt > 0.8) & portrait_hair.bright_enough(C_, 1.2) & portrait_hair.bright_enough(col, 1.2) & (dist < 0.004)
         gl_ = np.clip(np.median(col[mk_] / C_[mk_], 0), 0.8, 1.25)
         rep["photo_to_model_gain"] = np.round(gl_, 3).tolist()
         C_ = np.clip(C_ * gl_, 0, 1)
