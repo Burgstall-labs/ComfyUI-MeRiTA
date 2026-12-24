@@ -1,6 +1,7 @@
 import importlib
 
 import numpy as np
+import pytest
 
 
 def part(merita):
@@ -67,7 +68,7 @@ def test_the_border_is_a_line_and_not_a_saw(merita):
     for k in np.unique(across)[5:-5]:
         s = np.flatnonzero((across == k) & (np.abs(height) < 0.01))
         s = s[np.argsort(height[s])]
-        line.append(np.interp(0, -field[s], height[s]))
+        line.append(np.interp(0, -field[s, 0], height[s]))
     assert np.std(line) < 0.0005
 
 
@@ -101,3 +102,28 @@ def test_a_soft_crease_in_the_middle_is_enough(merita):
     cloth = h < np.where(np.abs(x - half) < 0.045, -0.0155, 0.001)
     new = part(merita).sides(points, faces, cloth)
     assert new[h < -0.006].all() and not new[h > 0.008].any()
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_a_border_on_the_inside_does_not_show_on_the_outside(merita, turned):
+    """under the shirt the skin goes on, 3 mm behind the cloth: the border there is not painted onto the shirt"""
+    points, faces, x, h = neck_on_shirt(crease=False)
+    n = len(points)
+    both, all_ = np.r_[points, points - [0, 0, 0.003]], np.r_[faces, (faces[:, ::-1] if turned else faces) + n]
+    cloth = np.r_[np.ones(len(faces), bool), h < 0]  # the shirt covers everything outside; inside is a border in the middle
+    colour = np.where(cloth[:, None], [0.4, 0.05, 0.13], [0.6, 0.35, 0.3])
+    colour[len(faces) :][(h < 0) & (h > -0.012)] = [0.5, 0.2, 0.2]  # inside the paint is mixed
+    band, value, paint = part(merita).clean(both, all_, colour, cloth, cloth)
+    assert not band[: len(faces)].any() and band[len(faces) :].any()
+    share = paint(both[all_].mean(1), value[all_].mean(1))[1]
+    assert (share[: len(faces)] == 0).all() and share[len(faces) :].max() == 1
+
+
+def test_a_loose_piece_keeps_its_paint(merita):
+    """a crumb of cloth without a connection to the rest: nothing says that it is something else"""
+    points, faces, x, h = neck_on_shirt()
+    n = len(points)
+    crumb = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [2, 2, 0]]) * 1e-3 + [0.05, 0.02, 0.02]
+    points, faces = np.r_[points, crumb], np.r_[faces, [[n, n + 1, n + 2], [n + 1, n + 3, n + 2]]]
+    cloth = np.r_[h < 0.004, [True, False]]
+    assert (part(merita).sides(points, faces, cloth)[-2:] == [True, False]).all()

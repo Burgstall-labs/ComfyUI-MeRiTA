@@ -61,3 +61,12 @@ def normals(points, faces, old=None):
     if old is None:
         return out / np.maximum(length, 1e-12)
     return np.where(length > 1e-12, out / np.maximum(length, 1e-12), old)
+
+
+def lining(points, faces, old, depth):
+    """The back of a thin shell: its triangles turned round, `depth` behind it -> corners, their normals and the points they come from (3 per triangle)"""
+    a, b, c = (points[faces[:, k]] for k in range(3))
+    faces = faces[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-13]
+    r = faces[:, ::-1].ravel()
+    n = normals(points, faces, old)[r]
+    return points[r] - depth * n, -n, r

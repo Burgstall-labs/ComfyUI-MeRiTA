@@ -82,3 +82,19 @@ def test_where_two_walls_cancel_out_the_old_normal_stays(merita):
     old = np.tile([0, 0, 1.0], (len(points), 1))
     n = part(merita).normals(points, both, old)
     assert np.allclose(np.linalg.norm(n, axis=1), 1) and (n[faces[0]] == old[0]).all()
+
+
+def test_a_lining_lies_behind_the_surface_with_whole_normals(merita):
+    """triangles without area, and slivers next to nothing, have no direction of their own"""
+    points, faces = sheet()
+    n = len(points)
+    points = np.r_[points, [[0.2, 0, 0], [0.201, 0, 0], [0.202, 0, 0], [0.3, 0, 0], [0.301, 0, 0], [0.3, 2e-9, 0]]]
+    faces = np.r_[faces, [[n, n + 1, n + 2], [n + 3, n + 4, n + 5]]]
+    old = np.tile([0, 0, 1.0], (len(points), 1))
+    where, normal, source = part(merita).lining(points, faces, old, 0.0003)
+    assert len(where) == len(normal) == len(source) == 3 * (len(faces) - 1)
+    assert np.allclose(np.linalg.norm(normal, axis=1), 1, atol=1e-6)
+    assert np.allclose(np.linalg.norm(where - points[source], axis=1), 0.0003, atol=1e-8)
+    assert ((where - points[source])[:, 2] < 0).all() and (normal[:, 2] < 0).all()
+    a, b, c = where[:3]
+    assert np.cross(b - a, c - a)[2] < 0

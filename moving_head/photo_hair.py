@@ -272,9 +272,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     th_, tw_ = TX.shape[:2]
     uvs = [accessor(d, b, q["attributes"]["TEXCOORD_0"]).astype("f8") for q, _, _ in MS]
     first_ = np.cumsum([0] + [len(v) for _, v, _ in MS])
-    uv_, glints = flat_uv.move(np.concatenate(uvs), np.concatenate([v for _, v, _ in MS]), np.concatenate([f + a for (_, _, f), a in zip(MS, first_)]), TX)
+    all_f, all_v = np.concatenate([f + a for (_, _, f), a in zip(MS, first_)]), np.concatenate([v for _, v, _ in MS])
+    # triangles without room in the texture share their pixels with others from anywhere on the body: they are never painted
+    flat_ = np.split(flat_uv.pressed_ones(np.concatenate(uvs), all_v, all_f, TX.shape), np.cumsum([len(f) for _, _, f in MS])[:-1])
+    uv_, glints = flat_uv.move(np.concatenate(uvs), all_v, all_f, TX)
     uvs = np.split(uv_, first_[1:-1])
-    rep["glints_removed"] = glints
     uU = np.concatenate([u_[r] for u_, r in zip(uvs, reg)])
     cU = TX[np.clip((uU[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uU[:, 0] * tw_).astype(int), 0, tw_ - 1)]
     LU = np.c_[cU.sum(1) / 3, cU[:, 0] - cU[:, 1], cU[:, 1] - cU[:, 2]] * [0.6, 1.6, 1.6]
@@ -961,7 +963,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
     def repaint(on, amount, colour_, photo=None, only=None):
         """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds what photo(P, colour_, old colours) needs to give the colours of the texels and how far to trust them; only: masks of the triangles of the region, where not all of them are meant"""
-        for k, ((_, v, f), r, u_) in enumerate(zip(MS, reg, uvs)):
+        for k, ((_, v, f), r, u_, thin) in enumerate(zip(MS, reg, uvs, flat_)):
             am_ = np.zeros(len(v))
             am_[r] = amount[off[k] : off[k + 1]]
             cv_ = np.zeros((len(v), colour_.shape[1]))
@@ -969,8 +971,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             ev_ = np.zeros(len(v), bool)
             ev_[r] = on[off[k] : off[k + 1]]
             if only is not None:
-                f = f[in_u[k]][only[k]]
-            g_f = f[ev_[f].all(1) & (am_[f].max(1) > 0.02)]
+                f, thin = f[in_u[k]][only[k]], thin[in_u[k]][only[k]]
+            g_f = f[ev_[f].all(1) & (am_[f].max(1) > 0.02) & ~thin]
             for g_f in np.array_split(g_f, len(g_f) // 20000 + 1):
                 if not len(g_f):
                     continue
@@ -1117,10 +1119,15 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                 only = np.zeros(len(t_), bool)
                 only[np.flatnonzero(here)[band]] = True
                 only = np.split(only, np.cumsum([len(x) for x in tri_u])[:-1])
-                repaint(at, at * 1.0, value[same][:, None], lambda P, w, _old: paint(P, w[:, 0]), only)
+                repaint(at, at * 1.0, value[same], lambda P, w, _old: paint(P, w), only)
             rep["collar"] = [int((cloth & ~new).sum()), int((~cloth & new).sum())]
         else:
             rep["collar"] = "garment and skin look alike"
+    # what is around the glints has new colours now
+    uv_, more = flat_uv.move(np.concatenate(uvs), all_v, all_f, TX)
+    uvs = np.split(uv_, first_[1:-1])
+    rep["glints_removed"] = [glints, more]
+    glints += more
     if painted:
         m0 = d["materials"][0]["pbrMetallicRoughness"]
         m0["baseColorTexture"] = dict(m0["baseColorTexture"], index=w_.png(Image.fromarray((TX * 255).round().clip(0, 255).astype("u1"))))
@@ -1333,12 +1340,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                     at[k].append(sk_c[k][[a, b_, a]])
         if len(ln_):  # the ear is a thin shell: a lining 0.3 mm behind it, so that it is not see-through from behind
             y = NP[0]
-            fn_ = np.cross(y[ln_[:, 1]] - y[ln_[:, 0]], y[ln_[:, 2]] - y[ln_[:, 0]])
-            gn_ = np.stack([np.bincount(ln_.ravel(), weights=np.repeat(fn_[:, i], 3), minlength=len(y)) for i in range(3)], 1)
-            gn_ = unit(gn_)
-            r_ = ln_[:, ::-1].ravel()
-            pp.extend((y[r_] - 0.0003 * gn_[r_]).reshape(-1, 3, 3))
-            nn_.extend((-gn_[r_]).reshape(-1, 3, 3))
+            back_, turned_, r_ = creases.lining(y, ln_, nc[: len(y)], 0.0003)
+            pp.extend(back_.reshape(-1, 3, 3))
+            nn_.extend(turned_.reshape(-1, 3, 3))
             uu.extend(uvc[r_].reshape(-1, 3, 2))
             for k in ks_:
                 at[k].append(sk_c[k][r_])
