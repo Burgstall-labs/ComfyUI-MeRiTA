@@ -1,0 +1,31 @@
+"""The photographed ear on the ear of the generated head."""
+import importlib
+
+import numpy as np
+
+
+def part(merita):
+    return importlib.import_module(f"{merita.__name__}.moving_head.ear_paint")
+
+
+def test_the_outline_of_the_model_shows_the_outline_of_the_photograph(merita):
+    a = np.linspace(0, 2 * np.pi, 160, endpoint=False)
+    model = np.stack((400 + 40 * np.cos(a), 300 + 70 * np.sin(a)), 1)
+    photo = np.stack((412 + 44 * np.cos(a) + 3 * np.sin(2 * a), 295 + 80 * np.sin(a)), 1)
+    look = part(merita).stretch(model, photo)
+    assert np.abs(look(model, np.zeros(160)) - photo).max() < 1.0
+    middle = look(np.array([[400.0, 300.0]]), np.array([-20.0]))
+    assert np.abs(middle - [412, 295]).max() < 1.0
+    away = np.array([[400.0, 420.0]])
+    assert np.allclose(look(away, np.array([18.5])), away)  # further off the photograph is where it always was
+
+
+def test_only_what_the_camera_sees_takes_the_photograph(merita):
+    s = part(merita).share(np.array([-5, 8, 14, 19, -5, -5]), np.array([1, 1, 1, 1, 0.0, 1]), np.array([1, 1, 1, 1, 1, 0]))
+    assert s[0] == s[1] == 1 and 0.4 < s[2] < 0.6 and s[3] == s[4] == s[5] == 0
+
+
+def test_the_hidden_side_of_the_ear_gets_the_tone_of_the_photograph(merita):
+    old = np.tile([0.8, 0.5, 0.4], (200, 1))
+    assert np.allclose(part(merita).gain(old * [0.9, 1.1, 1.0], old, np.ones(200)), [0.9, 1.1, 1.0])
+    assert np.allclose(part(merita).gain(old * 3, old, np.zeros(200)), 1)

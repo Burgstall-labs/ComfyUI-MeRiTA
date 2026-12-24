@@ -14,7 +14,8 @@ from .glb_edit import Writer, accessor, load
 def add_cornea(src, folder, out):
     d, b = load(src)
     w = Writer(d, b)
-    s = float(np.load(folder + "/face.npz")["s"])
+    z = np.load(folder + "/face.npz")
+    iris = float(z["iris_r"] * z["s"])
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     N_ = 1024
     AMAX = 1.6
@@ -30,7 +31,7 @@ def add_cornea(src, folder, out):
             q = a > 0.7
             sol = np.linalg.lstsq(np.c_[2 * x[q], np.ones(q.sum())], (x[q] ** 2).sum(1), rcond=None)[0]
             rad = np.sqrt(sol[3] + (sol[:3] ** 2).sum())
-            ir = 0.0059 * s / rad
+            ir = iris / rad
             yy, xx = np.mgrid[0:N_, 0:N_]
             dx, dy = (xx + 0.5) / N_ - 0.5, 0.5 - (yy + 0.5) / N_
             r = np.hypot(dx, dy) * 2 * AMAX  # angle from the optical axis; image right and up are the surface's right and up

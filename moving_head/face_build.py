@@ -14,7 +14,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
-from . import gnm, gumline, photo_extend
+from . import gnm, gumline, iris, photo_extend, seam
 from .glb_edit import accessor, image, load
 from .neck import code, distance
 from .raster import raster, tex
@@ -169,42 +169,23 @@ def build_face(
         q0[soft] = 0
         gw = gw + q0
     rep["lip_gap_after_mm"] = round(float(np.median((gw[pu_] - gw[pl] - tg)[:, 1]) * 1000), 2)
-    # turn each eyeball so that its iris sits on the painted iris
-    for eye in ("left_eye", "right_eye"):
+    # turn each eyeball so that its iris is where the portrait shows it
+    iris_r = []
+    for e_, eye in enumerate(("left_eye", "right_eye")):
         a_ = G[eye] & G["scleras"]
         so = np.linalg.lstsq(np.c_[2 * gw[a_], np.ones(a_.sum())], (gw[a_] ** 2).sum(1), rcond=None)[0][:3]
-        v0 = gw[G[eye] & G["irises"]].mean(0) - so
-        S_ = float(c["S"])
-        f_, _x = raster(np.stack(((gw[F][:, :, 0] - c["c"][0]) * S_ + 512, 512 - (gw[F][:, :, 1] - c["c"][1]) * S_), -1), gw[F][:, :, 2], 1024, 1024)
-        op = np.zeros((1024, 1024), "u1")
-        kk = f_ >= 0
-        op[kk] = G[eye][F[f_[kk]]].all(1)
-        op = cv2.erode(op, np.ones((5, 5), "u1")) > 0
-        im_ = np.asarray(Image.open(folder + "/char_tex.png").convert("L")).astype(float)
         if PH:
-            im_ = np.zeros((1024, 1024))
-            im_[kk] = psamp("front", pview("front", (gw[F[f_[kk]]] * _x[kk][..., None]).sum(1))[0]).sum(1)
-        yy, xx = np.nonzero(op)
-        l_ = im_[op]
-        dk = l_ <= np.percentile(l_, 30)
-        pc = np.array([np.median(xx[dk]), np.median(yy[dk])])
-        ic_ = so + v0
-        dxy = np.array([(pc[0] - 512) / S_ + c["c"][0] - ic_[0], c["c"][1] - (pc[1] - 512) / S_ - ic_[1]])
-        v1 = v0.copy()
-        v1[:2] += dxy
-        v1[2] = np.sqrt(max((v0**2).sum() - (v1[:2] ** 2).sum(), 1e-8))
-        rv = np.cross(v0, v1)
-        an_ = min(np.arccos(np.clip(v0 @ v1 / (v0 @ v0), -1, 1)), np.radians(12))
-        Q = Rn.from_rotvec(rv / max(np.linalg.norm(rv), 1e-12) * an_).as_matrix()
-        gw[G[eye]] = (gw[G[eye]] - so) @ Q.T + so
+            to_front = lambda X_: pview("front", X_)[0]
+            v0 = gw[G[eye] & G["irises"]].mean(0) - so
+            Q = iris.aim(so, v0, ph["iris"][e_][:2], to_front)
+            gw[G[eye]] = (gw[G[eye]] - so) @ Q.T + so
+            iris_r.append(iris.radius(ph["iris"][e_], so + Q @ v0, to_front, s))
+            rep["turn_deg_" + eye] = round(float(np.degrees(np.arccos(np.clip((np.trace(Q) - 1) / 2, -1, 1)))), 1)
         rr_ = np.linalg.norm(gw[a_] - so, axis=1).mean()
         lid = np.flatnonzero(G["skin_exterior"] & (np.linalg.norm(gw - so, axis=1) < rr_ + 0.006) & (gw[:, 2] > so[2]))
-        rep["iris_" + eye] = dict(
-            opening_px=int(op.sum()),
-            shift_mm=(dxy * 1000).round(2).tolist(),
-            turn_deg=round(float(np.degrees(an_)), 1),
-            lid_clearance_mm=[round(float((np.linalg.norm(gw[lid] + x_ * BL[lid] - so, axis=1) - rr_).min() * 1000), 2) for x_ in (0, 0.5, 1)],
-        )
+        rep["lid_clearance_mm_" + eye] = [round(float((np.linalg.norm(gw[lid] + x_ * BL[lid] - so, axis=1) - rr_).min() * 1000), 2) for x_ in (0, 0.5, 1)]
+    if PH:
+        rep["iris_radius_mm"] = np.round(np.array(iris_r) * 1000, 2).tolist()
     # ---- patch = face mask plus every skin island it encloses (lip rims, mouth, eye sockets)
     hm = G["hockey_mask"] & skin
     es = e[skin[e].all(1) & ~hm[e].any(1)]
@@ -259,6 +240,16 @@ def build_face(
     hid = cKDTree(gw[band[ms]]).query(gw[band])[0]
     dsp -= 0.0015 * sm((hid - 0.002) / 0.004) * (sgb[band] < 0)
     gw[band] += gn[band] * dsp[:, None]
+    gn = vnorm(gw, F)
+    # where the generated skin dips, at the lobe of the ear or behind the jaw, the hem would come through it
+    hem = np.flatnonzero(skx & (sgb < 0) & (sgb > -0.022))
+    skin_ = np.flatnonzero(cKDTree(gw[hem]).query(cv)[0] < 0.009)
+    hem_ = np.isin(np.arange(nv), hem)
+    deep = seam.tuck_faces(gw, gn, seam.DEPTH * sm(-sgb / 0.003), F[hem_[F].all(1)], cv[skin_], cN[skin_])
+    rep["hem_tucked_mm_p95_max"] = (np.percentile(deep[hem], (95, 100)) * 1000).round(2).tolist()
+    for _ in range(3):  # together with its neighbours
+        deep[hem] = np.maximum(deep[hem], np.asarray(A[hem] @ deep).ravel() / np.maximum(np.asarray(A[hem].sum(1)).ravel(), 1))
+    gw -= gn * deep[:, None]
     gn = vnorm(gw, F)
     ear0 = np.zeros(nv, bool)
     [np.logical_or(ear0, G[k_], out=ear0) for k_ in G if k_ == "ears"]
@@ -436,9 +427,6 @@ def build_face(
         JF = gumline.fit(gw, F, G, T)
         gl0, low = gumline.visible(gw, F, G, JF[0])
         crown = gl0 - low
-        ltip = gumline.visible(gw, F, G, JF[1])[1]
-        lsh = float(np.clip(il_ + 0.001 - ltip, -0.003, 0))
-        rep["lower_teeth_shift_mm"] = round(lsh * 1000, 2)
         goal = min(TEETH_BOTTOM * (iu_ - il_), 0.0105)
         sy_ = 1.0
         rep["crown_mm_before_goal"] = [round(crown * 1000, 1), round(goal * 1000, 1)]
@@ -454,13 +442,6 @@ def build_face(
         mvt = float(np.clip(iu_ - min(TEETH_BOTTOM * (iu_ - il_), crown * sy_ + 0.0020) - low, -0.004, 0.004))
         rep["teeth_scale"] = round(sy_, 2)
         gw[ut] += [0, mvt, 0]
-        gw[G["lower_teeth_and_gums"]] += [0, lsh, 0]
-        # the front of the tongue rests at the edge of the upper teeth, so an open smile shows tongue and not an empty mouth
-        tg_ = gs[G["tongue"]]
-        tft = tg_[(tg_[:, 2] > tg_[:, 2].max() - 0.010) & (np.abs(tg_[:, 0] - mx_) < 0.006)][:, 1].max()
-        tls = float(np.clip(low + mvt + 0.001 - tft, 0, 0.006))
-        gw[G["tongue"]] += [0, tls, 0.0015]
-        rep["tongue_lift_mm"] = round(tls * 1000, 2)
         gn = vnorm(gw, F)
         rep["teeth_shift_mm"] = round(mvt * 1000, 2)
         rep["model_lip_opening_mm"] = round((iu_ - il_) * 1000, 2)
@@ -479,13 +460,15 @@ def build_face(
         thr = max(thr, float(p_.max()) - 0.0010)
         need[gi_] = np.maximum(need[gi_], p_)
     rep["gum_through_lip_before_mm"] = round(thr * 1000, 2)
-    Bg = A.multiply(ug[:, None]).tocsr()
-    need = np.minimum(need, 0.004)
-    pb = need.copy()
-    for _ in range(25):
-        pb = np.maximum(need, 0.9 * np.asarray(Bg @ pb).ravel() / deg * ug)
-    for _ in range(4):
-        pb = np.where(ug, 0.5 * pb + 0.5 * np.asarray(Bg @ pb).ravel() / deg, 0)
+    jaws = [np.flatnonzero(G[k_ + "_teeth_and_gums"]) for k_ in ("upper", "lower")]
+
+    def back(need_):
+        p_ = np.zeros(nv)
+        for j_ in jaws:
+            p_[j_] = gumline.push_back(gw[j_], need_[j_])
+        return p_
+
+    pb = back(np.minimum(need, 0.004))
     gw[:, 2] -= pb
     # exact pass: draw every frame from the front and push back the gum and teeth that are still in front of the outer lip skin at the same pixel
     fs_ = F[np.isin(F, lipx).all(1)]
@@ -527,9 +510,7 @@ def build_face(
             live = np.arange(len(wt))
             continue
         live = np.array(hit)
-        p2 = nd_.copy()
-        for _ in range(25):
-            p2 = np.maximum(nd_, 0.9 * np.asarray(Bg @ p2).ravel() / deg * ug)
+        p2 = back(nd_)
         gw[:, 2] -= p2
         pb2 += p2
     pb = pb + pb2
@@ -1028,8 +1009,8 @@ def build_face(
             rr = np.hypot(xx - ce[0], yy - ce[1]) / ra
             pc = PI["front"][(rr > 0.5) & (rr < 0.85) & (yy > ce[1] - 0.3 * ra)]
             ic.append(np.median(pc[pc.sum(1) < np.percentile(pc.sum(1), 70)], 0))
-    iris = np.clip(np.mean(ic, 0), 0.03, 0.6)
-    rep["iris_rgb"] = iris.round(3).tolist()
+    iris_rgb = np.clip(np.mean(ic, 0), 0.03, 0.6)
+    rep["iris_rgb"] = iris_rgb.round(3).tolist()
     np.savez(
         folder + "/face.npz",
         TF=TF,
@@ -1048,7 +1029,8 @@ def build_face(
         gn=gn,
         mv=mv,
         ex=ex,
-        iris=iris,
+        iris=iris_rgb,
+        iris_r=np.mean(iris_r),
         bdg=bdg,
         s=s,
         R=R,

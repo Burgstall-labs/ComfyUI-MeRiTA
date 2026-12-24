@@ -15,7 +15,8 @@ from .glb_edit import Writer, accessor, image, load
 def tone_eye_white(src, folder, out):
     d, b = load(src)
     w = Writer(d, b)
-    s = float(np.load(folder + "/face.npz")["s"])
+    z = np.load(folder + "/face.npz")
+    iris = float(z["iris_r"] * z["s"])
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     A = 1.6
     n = 0
@@ -29,7 +30,7 @@ def tone_eye_white(src, folder, out):
             a = np.hypot(*(uv - 0.5).T) * 2 * A
             q = a > 0.7
             sol = np.linalg.lstsq(np.c_[2 * x[q], np.ones(q.sum())], (x[q] ** 2).sum(1), rcond=None)[0]
-            ir = 0.0059 * s / np.sqrt(sol[3] + (sol[:3] ** 2).sum())
+            ir = iris / np.sqrt(sol[3] + (sol[:3] ** 2).sum())
             i = d["textures"][m["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]
             T = np.asarray(image(d, b, i).convert("RGB")).astype(float)
             N = len(T)

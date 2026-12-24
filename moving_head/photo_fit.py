@@ -5,14 +5,21 @@ import json
 import numpy as np
 from PIL import Image
 from scipy.optimize import least_squares
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
 from . import gnm
+from .iris import ring
 from .raster import raster, shade
 
 
-def photo_fit(portraits, landmarks, folder, models):
+def lid_edges(points, G):
+    """the points at the very edges of the eyelids; a small error there changes the look of the eyes the most"""
+    return cKDTree(points[0][G["eyes"]]).query(points[1])[0] < 0.0035
+
+
+def photo_fit(portraits, landmarks, folder, models, lids=2.5):
     m = gnm.shape(models)
     F = m.triangles
     G = np.load(folder + "/groups.npz")
@@ -28,7 +35,8 @@ def photo_fit(portraits, landmarks, folder, models):
     Li = L[use]
     names = ["front", "right", "left"]
     views = [(n, landmarks[n]["xy"][use], np.clip(landmarks[n]["sig"][use], 1.5, 40)) for n in names]
-    say("landmarks per view", len(Li))
+    edge = np.where(lid_edges((T, T[Li]), G), lids, 1.0)
+    say("landmarks per view", len(Li), "at the edges of the lids", int((edge > 1).sum()))
     D = 3.5
     c0 = T[Li].mean(0)
 
@@ -68,7 +76,7 @@ def photo_fit(portraits, landmarks, folder, models):
             R = Rn.from_rotvec(P[v][:3]).as_matrix()
             r = xy - proj(P[v], X)
             rn = np.linalg.norm(r, axis=1)
-            h = w * np.minimum(1, 9 / np.maximum(rn, 1e-6)) ** 0.5 * 0.55
+            h = w * np.minimum(1, 9 / np.maximum(rn, 1e-6)) ** 0.5 * 0.55 * edge
             S = np.exp(P[v][3])
             Y = (X - c0) @ R.T
             k = (S / (1 - Y[:, 2] / D))[:, None, None]
@@ -103,6 +111,7 @@ def photo_fit(portraits, landmarks, folder, models):
         D=D,
         Li=Li,
         names=names,
+        iris=np.stack([ring(landmarks["front"]["xy"][G[eye][L]]) for eye in ("left_eye", "right_eye")]),
         **{"xy_" + n: xy for n, xy, _ in views},
         **{"sig_" + n: s for n, _, s in views},
     )

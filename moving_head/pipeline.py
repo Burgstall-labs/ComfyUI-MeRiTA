@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import gnm
-from .clip_fit import fit_clip
+from .clip_fit import TONGUE, fit_clip, fit_tongue
 from .cornea import add_cornea
 from .export_face import export_face
 from .eye_white import tone_eye_white
@@ -94,9 +94,11 @@ def follow_face(frames, head, detector, models, progress=None, rest=None):
         lead = 5
         found = [{**calm, "xy": calm["xy"] * size, "sig": calm["sig"] * size}] * lead + found
     clip = {k: np.stack([f[k] for f in found]) for k in ("xy", "sig", "exp", "rot")}
-    fitted = fit_clip(clip, str(head / "first/photo_fit.npz"), str(head / "first/groups.npz"), str(models), lips=3.0, brows=5.0, prior=1.5)
+    character = str(head / "first/photo_fit.npz"), str(head / "first/groups.npz"), str(models)
+    fitted = fit_clip(clip, *character, lips=3.0, brows=5.0, prior=1.5)
     expression = fitted["exp"].astype("f8")
     expression -= np.median(expression[:5], 0)
+    expression[:, TONGUE] = fit_tongue(clip, fitted["head"], expression, *character)
     gaze = clip["rot"][:, 2:4].astype("f8")
     if height < GAZE_FACE_PX:
         gaze[:] = 0

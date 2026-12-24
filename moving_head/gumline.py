@@ -20,6 +20,16 @@ def line(t, x):
     return ar(t["co"][0]) * f + ar(t["co"][1]) * (1 - f)
 
 
+def even(teeth, sg):
+    """No upper tooth shows more crown than the two central ones: a longer canine looks like a fang. The gum line of such a tooth comes down as a whole"""
+    height = lambda t: sg * (t["co"][0][0] - t["tip"])
+    middle = np.mean([t["c"][0] for t in teeth])
+    limit = np.mean([height(t) for t in sorted(teeth, key=lambda t: abs(t["c"][0] - middle))[:2]])
+    for t in teeth:
+        over = max(height(t) - limit, 0)
+        t["co"] = [side - np.array([sg * over, 0, 0]) for side in t["co"]]
+
+
 def fit(v, F, G, tv):
     """per jaw: tooth label of each vertex, tooth frames and the ring height y(angle around the tooth).
     tv: neutral GNM vertices; which gum points are on the front of a tooth is decided there, so it does not depend on how a head is tilted"""
@@ -65,10 +75,27 @@ def fit(v, F, G, tv):
             e = w[~G["gums"][w]]
             J["pts"].append(v[e])
             J["lab"].append(np.full(len(e), i))
+        if sg > 0:
+            even(J["teeth"], sg)
         J["pts"] = np.concatenate(J["pts"])
         J["lab"] = np.concatenate(J["lab"])
         out.append(J)
     return out
+
+
+def push_back(points, need, width=np.radians(30)):
+    """how far (m) each point of one jaw goes back so that every point goes at least as far as it needs to. The same over the whole height of
+    a tooth and nearly the same for its neighbours: pushing back only the touched points bends single teeth"""
+    if need.max() <= 0:
+        return np.zeros(len(points))
+    middle = (points[:, 0].min() + points[:, 0].max()) / 2, points[:, 2].min() + 0.35 * np.ptp(points[:, 2])
+    angle = np.arctan2(points[:, 0] - middle[0], points[:, 2] - middle[1])
+    touched = np.flatnonzero(need > 0)
+    column = np.round(angle[touched] / np.radians(1)).astype(int)
+    columns = np.unique(column)
+    most = np.array([need[touched[column == c]].max() for c in columns])
+    apart = (angle[:, None] - np.radians(columns)[None] + np.pi) % (2 * np.pi) - np.pi
+    return np.maximum((most * np.exp(-0.5 * (np.maximum(np.abs(apart) - np.radians(0.6), 0) / width) ** 2)).max(1), 0)
 
 
 def crown(J):

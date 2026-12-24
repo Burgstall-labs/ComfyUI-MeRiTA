@@ -141,7 +141,7 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng):
         layer.append((project, fill * gain.astype("f4"), sm((6 - edt(~known) / px) / 4).astype("f4")))
     W[:, [k for k, x in enumerate(layer) if x is None]] = 0
 
-    def colour(X, w):
+    def colour(X, w, _old=None):
         """photographed colour of the points X seen with the weights w, and how far to trust it"""
         c, a = np.zeros((len(X), 3)), np.zeros(len(X))
         for k, x in enumerate(layer):

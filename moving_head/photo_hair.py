@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import gnm
+from . import ear_paint, gnm, hairline
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
@@ -190,10 +190,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         e = e + o_[:, None] * px * nr_
         m_ = np.zeros((1024, 1024), "u1")
         cv2.fillPoly(m_, [np.round(e * 16).astype(np.int32)], 1, shift=4)
-        return m_ > 0, [round(float(v), 2) for v in x] + [round(float(dv(c_, 1.2).mean()), 2), round(float(dv(e, 1.2).mean()), 2)]
+        return (e, c_), m_ > 0, [round(float(v), 2) for v in x] + [round(float(dv(c_, 1.2).mean()), 2), round(float(dv(e, 1.2).mean()), 2)]
 
     painted = False
     EF = {}
+    EL = {}
+    ZB = {}
     vo = np.zeros(len(U), bool)
     fa = [f[r[f].all(1)] for (_, _, f), r in zip(MS, reg)]
     vs = np.zeros(len(U))
@@ -207,6 +209,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             fd, fb = raster(xy[f], zz[f], 1024, 1024)
             k = fd >= 0
             zb[k] = np.maximum(zb[k], (zz[f[fd[k]]] * fb[k]).sum(1))
+        ZB[n] = zb
         xy, zz = pview(n, U)
         q = np.clip(np.round(xy).astype(int), 0, 1023)
         s = zz > zb[q[:, 1], q[:, 0]] - 0.004 / S0
@@ -218,7 +221,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         vs += a * h_
         vw += a
         if n in ("right", "left") and EM[n].any():
-            EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
+            EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
             i_ = EF[n][q[:, 1], q[:, 0]]
             bk = (UN @ AX[n][:, 2] < -0.1) & (zz > zb[q[:, 1], q[:, 0]] - 0.012 / S0) & ~s
             ve |= i_ & (s | bk)
@@ -645,6 +648,25 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     u, sq = np.unique(sq, return_inverse=True)
     sq = sq.reshape(-1, 4)
     sv, sN, kf, ds, kf0 = sv[u], sN[u], kf[u], ds[u], kf0[u]
+    # crumbs of the generated hair go where the new face lies behind them
+    photo_face = [q for m_ in d["meshes"] if m_.get("name") == "gnm_face" for q in m_["primitives"] if q.get("material") != 0]
+    photo_face, face_normals = (
+        np.concatenate([np.zeros((0, 3))] + [accessor(d, b, q["attributes"][k]).astype("f8") for q in photo_face]) for k in ("POSITION", "NORMAL")
+    )
+    # without its hem, which lies under the old skin
+    open_ = cKDTree(gv[z["hockey_mask"]]).query(photo_face, workers=8)[0] < 0.004
+    face_front, face_out = photo_face[open_], face_normals[open_]
+    piece = hairline.crumbs(sv, sq, kf)
+    crumb_u = np.zeros(len(U), bool)
+    crumb_v = np.zeros(len(sv), bool)
+    for k in np.unique(piece[piece >= 0]) if len(face_front) else ():
+        if np.median(cKDTree(face_front).query(sv[piece == k], workers=8)[0]) < 0.012:
+            rest = sv[(kf > 0.7) & (piece < 0)]
+            crumb_v |= hairline.around(sv, sv[piece == k], rest)
+            crumb_u |= hairline.around(U, sv[piece == k], rest) & HU
+    rep["hair_crumbs_removed"] = [int(crumb_v.sum()), int(crumb_u.sum())]
+    # the hair body stays whole: there it goes under the skin like at its rim
+    kf[crumb_v] = kf0[crumb_v] = 0
     NU = UN[SKN]
     _, jn = TN.query(sv, workers=8)
     nn = NU[jn]
@@ -659,6 +681,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     for _ in range(6):
         mv = 0.5 * mv + 0.5 * (AD @ mv) / dg
     sv = sv + mv
+    if crumb_v.any():
+        j_ = cKDTree(face_front).query(sv[crumb_v], workers=8)[1]
+        up_ = ((sv[crumb_v] - face_front[j_]) * face_out[j_]).sum(1)
+        sv[crumb_v] -= face_out[j_] * np.maximum(up_ + 0.002, 0)[:, None]
     sv, mm_ = under_ear(sv)
     # where that leaves the hair level with the skin it goes under the skin
     d_, j_ = TN.query(sv, workers=8)
@@ -758,7 +784,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     bw = np.stack(((1 - a_) * (1 - b_), a_ * (1 - b_), a_ * b_, (1 - a_) * b_), -1).reshape(-1, 4)
     P = (sv[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3)
     N = unit((sN[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3))
-    op_ = 1 - sm((ds - 0.002) / 0.004)
+    j_ = TN.query(sv, workers=8)[1]
+    op_ = (1 - sm((ds - 0.002) / 0.004)) * hairline.skin_shines_through(((sv - np_[j_]) * NU[j_]).sum(1))
     if low.any():  # hair below the photographed edge: the portraits show skin there
         op_ *= sm((cKDTree(U[low]).query(sv, workers=8)[0] - 0.002) / 0.004)
     op_ = op_[sq]
@@ -898,7 +925,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     say("strands", ns_, "triangles", len(SF), "length mm", np.percentile(Ls * 1000, [10, 50, 90]).round(1), "lift", np.median(lift).round(2))
 
     def repaint(on, amount, colour_, photo=None):
-        """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds the weights of the views and photo(P, weights) gives the colours of the texels and how far to trust them"""
+        """mix colour_ into the texture of the triangles whose corners are all in on, by the amount at each corner; with photo, colour_ holds what photo(P, colour_, old colours) needs to give the colours of the texels and how far to trust them"""
         for k, ((_, v, f), r, u_) in enumerate(zip(MS, reg, uvs)):
             am_ = np.zeros(len(v))
             am_[r] = amount[off[k] : off[k + 1]]
@@ -920,7 +947,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                 al = (am_[g_f[fd[y, x]]] * wb).sum(1)[:, None]
                 c_ = (cv_[g_f[fd[y, x]]] * wb[..., None]).sum(1)
                 if photo is not None and len(y):
-                    c_, s_ = photo((v[g_f[fd[y, x]]] * wb[..., None]).sum(1), c_)
+                    c_, s_ = photo((v[g_f[fd[y, x]]] * wb[..., None]).sum(1), c_, TX[y, x])
                     al = al * s_[:, None]
                 TX[y, x] = TX[y, x] * (1 - al) + c_ * al
 
@@ -958,17 +985,21 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     # the skin of the neck between hair, face and garment comes from the portraits
     face_ = (cKDTree(gv[z["hockey_mask"]]).query(U, workers=8)[0] < 0.004) & (U[:, 1] < gv[z["eyes"]][:, 1].mean())
     region = ~EAR & ~face_ & ~garment & (HU | (off_skin < 0.03) & (U[:, 1] > chin_y - 0.10) & (U[:, 1] < gv[z["ears"]][:, 1].max()))
-    photo_face = [
-        accessor(d, b, q["attributes"]["POSITION"]).astype("f8")
-        for m_ in d["meshes"]
-        if m_.get("name") == "gnm_face"
-        for q in m_["primitives"]
-        if q.get("material") != 0
-    ]
-    photo_face = np.concatenate(photo_face) if photo_face else np.zeros((0, 3))
     # direction of the surface over a few millimetres, from the neighbours that face the same way: the inner wall lies just behind it
     j_ = cKDTree(U).query(U, k=32, workers=8)[1]
     SM = unit((UN[j_] * ((UN[j_] * UN[:, None]).sum(-1) > 0.3)[..., None]).sum(1))
+    # the last millimetres around the hairline carry the photograph: there it is darker than the generated skin, so its continuation from the face stops short of the hair
+    near_hair = {n: hairline.photo_share(edt(~HMF[n]) / PX[n]) for n in I}
+
+    def rim_photo(P, A, _old):
+        w = weights(P, unit(A[:, :3])) ** 3
+        w /= w.sum(1, keepdims=True)
+        s_ = sum(bil(near_hair[n], pview(n, P)[0]) * w[:, k] for k, n in enumerate(I))
+        return colour(P, unit(A[:, :3]), 1 - A[:, 3:]), np.maximum(s_.clip(0, 1), sm(A[:, 3]))
+
+    rim_ = HU | ((cKDTree(U[HU]).query(U, workers=8)[0] < 0.008) & ~EAR & ~garment)
+    repaint(rim_, rim_ * 1.0, np.c_[SM, low], rim_photo)
+    painted = True
     views = [
         (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], SEEN[n], I[n], HM[n], BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
         for n in ("right", "left", "back")
@@ -978,10 +1009,33 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     if amount is not None:
         repaint(region, amount, share, photo)
         painted = True
+    # the ears and the skin next to them, which the other steps leave alone, take the side pictures
+    for n in ZE:
+        look = ear_paint.stretch(*EL[n])
+
+        def ear_photo(P, A, old, n=n, look=look):
+            xy, zz = pview(n, P)
+            o_ = bil(OE[n].astype("f4"), xy)
+            s_ = ear_paint.share(o_, unit(A[:, :3]) @ AX[n][:, 2], zz > near(ZB[n], xy) - 0.003 / S0)[:, None]
+            c_ = np.clip(bil(I[n], look(xy, o_)), 0, 1)
+            e_ = A[:, 3:]
+            t_ = s_ + (1 - s_) * e_
+            return (c_ * s_ + np.clip(old * tone_, 0, 1) * (1 - s_) * e_) / np.maximum(t_, 1e-6), t_[:, 0]
+
+        xy, zz = pview(n, U)
+        here = (zz > np.median(pview(n, gv[sk])[1])) & (bil(OE[n].astype("f4"), xy) < ear_paint.FAR) & ~garment
+        tone_ = np.ones(3)
+        k_ = here & EAR
+        c_, s_ = ear_photo(U[k_], np.c_[SM[k_], np.zeros(k_.sum())], cU[k_])
+        tone_ = ear_paint.gain(c_, cU[k_], s_)
+        rep["ear_tone_" + n] = np.round(tone_, 3).tolist()
+        repaint(here, here * 1.0, np.c_[SM, EAR], ear_photo)
+        painted = True
     if painted:
         m0 = d["materials"][0]["pbrMetallicRoughness"]
         m0["baseColorTexture"] = dict(m0["baseColorTexture"], index=w_.png(Image.fromarray((TX * 255).round().clip(0, 255).astype("u1"))))
     gone = HU & (DU > 0.012) & (df_ < 1.3 * np.abs(up) + 0.005)
+    gone |= crumb_u
     keep = HU & ~gone
     mvo = -sN[jj] * (np.maximum(up + 0.0008, 0) * sm((kf0[jj] - 0.3) / 0.4) * HU * (dd_ < 0.03) * sm((DU - 0.0005) / 0.005))[:, None]
     mvo[HU] = under_ear(U[HU] + mvo[HU])[0] - U[HU]
@@ -1026,18 +1080,25 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     # old hair triangles that the move stretched into long shards go too (the hair body is behind them)
     ed_ = lambda y, f: np.linalg.norm(y[f] - y[np.roll(f, 1, 1)], axis=2).max(1)
     KF = []
-    nst = 0
+    nst = nsh = 0
     under = (kf[jj] > 0.7) & (dd_ < 0.010)
     for k, ((q, v, f), x, h_, y, r) in enumerate(zip(MS, HR, HV, NP, reg)):
         l1 = ed_(y, f)
         c_ = np.zeros(len(v), bool)
         c_[r] = under[off[k] : off[k + 1]]
         st_ = c_[f].all(1) & h_[f].any(1) & (l1 > 0.004) & (l1 > 2.5 * ed_(v, f))
-        k_ = ~x[f].all(1) & ~st_
+        c_ = np.zeros(len(v), bool)
+        c_[r] = crumb_u[off[k] : off[k + 1]]
+        # what is left of the old hair before the new face only shows as shreds at the rim of the hair body
+        t_ = h_[f].any(1)
+        t_[t_] = hairline.before_face(y[f[t_]].mean(1), face_front, face_out)
+        nsh += int(t_.sum())
+        k_ = ~x[f].all(1) & ~st_ & ~c_[f].any(1) & ~t_
         nst += int((st_ & ~x[f].all(1)).sum())
         KF.append(f[k_])
         q["indices"] = w_.accessor(f[k_].astype("uint32").ravel(), "SCALAR", 34963)
     rep["stretched_old_hair_removed"] = nst
+    rep["old_hair_before_the_face_removed"] = nsh
     tx = w_.png(Image.fromarray((AT * 255).round().clip(0, 255).astype("u1")))
     mt = len(d["materials"])
     d["materials"].append(
