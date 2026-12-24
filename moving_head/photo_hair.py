@@ -685,6 +685,15 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         j_ = cKDTree(face_front).query(sv[crumb_v], workers=8)[1]
         up_ = ((sv[crumb_v] - face_front[j_]) * face_out[j_]).sum(1)
         sv[crumb_v] -= face_out[j_] * np.maximum(up_ + 0.002, 0)[:, None]
+    if len(face_front):
+        # so do small spots of hair that come through the face
+        j_ = cKDTree(face_front).query(sv, workers=8)[1]
+        way = sv - face_front[j_]
+        up_ = (way * face_out[j_]).sum(1)
+        over = (np.linalg.norm(way - up_[:, None] * face_out[j_], axis=1) < 0.003) & (np.abs(up_) < 0.006)
+        chip = hairline.chips(sv, sq, np.where(over, up_, np.inf))
+        sv[chip] -= (face_out[j_] * (up_ + 0.002)[:, None])[chip]
+        rep["hair_spots_pressed_under_the_face"] = int(chip.sum())
     sv, mm_ = under_ear(sv)
     # where that leaves the hair level with the skin it goes under the skin
     d_, j_ = TN.query(sv, workers=8)
@@ -1039,6 +1048,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     keep = HU & ~gone
     mvo = -sN[jj] * (np.maximum(up + 0.0008, 0) * sm((kf0[jj] - 0.3) / 0.4) * HU * (dd_ < 0.03) * sm((DU - 0.0005) / 0.005))[:, None]
     mvo[HU] = under_ear(U[HU] + mvo[HU])[0] - U[HU]
+    beside = hairline.press_beside(up, dd_, kf0[jj]) * (~HU & ~EAR & ~garment & (ow == 0))
+    mvo -= sN[jj] * beside[:, None]
+    rep["skin_pressed_under_the_hairline"] = int((beside > 0).sum())
     # lumps of old hair that are painted as skin now are levelled to the skin around them
     flat = np.zeros(len(U))
     if amount is not None:
@@ -1079,7 +1091,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             q["attributes"]["NORMAL"] = w_.accessor(nn_.astype("float32"), "VEC3", 34962)
     # old hair triangles that the move stretched into long shards go too (the hair body is behind them)
     ed_ = lambda y, f: np.linalg.norm(y[f] - y[np.roll(f, 1, 1)], axis=2).max(1)
-    KF = []
+    KF, hair_ = [], []
     nst = nsh = 0
     under = (kf[jj] > 0.7) & (dd_ < 0.010)
     for k, ((q, v, f), x, h_, y, r) in enumerate(zip(MS, HR, HV, NP, reg)):
@@ -1095,8 +1107,17 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         nsh += int(t_.sum())
         k_ = ~x[f].all(1) & ~st_ & ~c_[f].any(1) & ~t_
         nst += int((st_ & ~x[f].all(1)).sum())
-        KF.append(f[k_])
+        KF.append(k_)
+        hair_.append(h_[f].any(1))
+    # the cut must not leave pieces of the old hair that hang on nothing
+    start = np.cumsum([0] + [len(v) for _, v, _ in MS])
+    all_, hair_ = np.concatenate([f + a for (_, _, f), a in zip(MS, start)]), np.concatenate(hair_)
+    shred = hairline.loose(np.concatenate([v for _, v, _ in MS]), all_, np.concatenate(KF)) & hair_
+    rep["loose_old_hair_removed"] = int(shred.sum())
+    for (q, _, f), k_, t_ in zip(MS, KF, np.split(shred, np.cumsum([len(k_) for k_ in KF])[:-1])):
+        k_ &= ~t_
         q["indices"] = w_.accessor(f[k_].astype("uint32").ravel(), "SCALAR", 34963)
+    KF = [f[k_] for (_, _, f), k_ in zip(MS, KF)]
     rep["stretched_old_hair_removed"] = nst
     rep["old_hair_before_the_face_removed"] = nsh
     tx = w_.png(Image.fromarray((AT * 255).round().clip(0, 255).astype("u1")))

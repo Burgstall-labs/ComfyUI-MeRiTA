@@ -33,6 +33,7 @@ from .mhr_binding.pipeline import bind_generated_mesh
 from .mhr_binding.reconstructed_hand_rig import apply_reconstructed_hand_rig, compute_reconstructed_hand_rig
 from .mhr_binding.rest_arm_fit import fit_rest_arms
 from .mhr_binding.skinning import load_skinned_mesh_frame
+from .mhr_binding.unseen_legs import stand_on_unseen_legs
 from .mhr_binding.validation import validate_bound_glb, validate_texture_preservation
 
 CATEGORY = "MeRiTA/Animate"
@@ -164,7 +165,8 @@ class MeRiTA_TPoseBridge(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MeRiTA_TPoseBridge", display_name="Bridge Rest Pose to Motion",
-            description="Give the motion the character's own bone lengths, start the clip from its own pose and move smoothly into the first video frame.",
+            description="Give the motion the character's own bone lengths, start the clip from its own pose and move smoothly into the first video frame. "
+                        "Legs the video does not show stand as in the rest pose.",
             category=CATEGORY,
             inputs=[SAM3DBodyModel.Input("sam3d_body_model"), MHRPoseData.Input("rest_pose_data"), MHRPoseData.Input("motion_pose_data"),
                     io.Int.Input("hold_frames", default=12, min=1, max=240, tooltip="Video frames the rest pose is held."),
@@ -177,6 +179,9 @@ class MeRiTA_TPoseBridge(io.ComfyNode):
         comfy.model_management.load_model_gpu(sam3d_body_model)
         motion_pose_data = use_rest_proportions(sam3d_body_model.model, motion_pose_data, rest_pose_data, 0)
         rig = Rig.from_pose_data(rest_pose_data, sam3d_body_model)
+        motion_pose_data, unseen = stand_on_unseen_legs(motion_pose_data, rest_pose_data, rig, 0)
+        if any(unseen["frames"].values()):
+            logging.info("MeRiTA: legs outside the picture stand as in the rest pose: %s of %d frames", unseen["frames"], unseen["of"])
         bridged, _ = bridge_t_pose_to_motion(rest_pose_data, motion_pose_data, rig.parents, hold_frames=hold_frames,
                                              bridge_frames=bridge_frames, easing="smootherstep", person_index=0)
         return io.NodeOutput(bridged)

@@ -5,6 +5,7 @@ import pytest
 
 from mhr_binding.grounding import (
     GROUNDING_METADATA_KEY,
+    LEGS_UNSEEN_KEY,
     ROOT_TRANSLATION_KEY,
     prepare_pose_data_for_root_export,
     solve_ground_motion,
@@ -251,3 +252,32 @@ def test_the_feet_stay_on_the_floor_while_the_rest_pose_turns_into_the_motion():
     np.testing.assert_allclose(root[0], 0.0, atol=1e-7)
     assert np.abs(reach + root[:, 1]).max() < 0.002
     assert not root[:21, [0, 2]].any()
+
+
+def test_quick_dance_steps_keep_the_lower_foot_on_the_floor():
+    # each foot is down for two frames only, too short for a contact; the body goes down and up with the beat
+    frames, start = 60, 5
+    beat = np.maximum(np.arange(frames) - start, 0)
+    crouch = 0.06 * np.sin(np.pi * beat / 8) ** 2
+    lift = 0.09 * ((beat // 2)[:, None] % 2 == [0, 1]) * (np.arange(frames) > start)[:, None]
+    soles = lift + crouch[:, None]
+    pose = _standing_pose(soles, camera_heights=-crouch)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted", report["decision"]
+    lowest = _world_soles(grounded, soles).min(axis=1)
+    assert np.abs(lowest[start:] - lowest[0]).max() <= 0.01 * report["body_height_m"]  # the solver's own limit
+
+
+def test_a_moving_camera_is_no_jump_when_the_legs_are_unseen():
+    soles, camera = np.zeros((60, 2)), _bump(60, 15, 45, 0.25)
+    pose = _standing_pose(soles, camera_heights=camera)
+    assert solve_ground_motion(pose, fps=24.0)[1]["airborne_frames"] > 10  # with legs in the picture this is a jump
+    for frame in pose["frames"][5:]:
+        frame[0][LEGS_UNSEEN_KEY] = True
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["airborne_frames"] == 0
+    assert np.abs(_world_soles(grounded, soles)).max() < 0.002

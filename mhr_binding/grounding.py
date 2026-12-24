@@ -7,6 +7,7 @@ from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 BRIDGE_METADATA_KEY = "merita_bridge"
 GROUNDING_METADATA_KEY = "merita_ground_motion"
 ROOT_TRANSLATION_KEY = "merita_root_translation_mhr"
+LEGS_UNSEEN_KEY = "merita_legs_unseen"  # both legs of this frame are outside the picture
 # pred_joint_coords is the MHR skeleton (contact_ik.LEGS): l_foot and r_foot. 13 and 14 are ankles only in the mhr70 keypoints.
 ANKLE_JOINTS = (4, 20)
 
@@ -133,11 +134,12 @@ def _clean_contacts(mask, minimum_length=3, maximum_gap=2):
     return mask
 
 
-def _grounded_frames(sole_tracks, body_height, motion_start, strength, camera, camera_available):
+def _grounded_frames(sole_tracks, body_height, motion_start, strength, camera, camera_available, unseen=False):
     """Motion frames in which the lower sole stands on the floor.
 
     Soles are relative to the pelvis, so a crouch and a jump with tucked legs look the same in them. Only the
-    camera cue tells them apart: in a jump the pelvis and the lower sole both rise in the camera frame."""
+    camera cue tells them apart: in a jump the pelvis and the lower sole both rise in the camera frame. unseen: frames
+    without legs in the picture, where only the camera moves; they stand."""
     if strength == "off":
         return np.zeros(sole_tracks.shape[1], dtype=bool)
     grounded = np.ones(sole_tracks.shape[1], dtype=bool)
@@ -145,7 +147,7 @@ def _grounded_frames(sole_tracks, body_height, motion_start, strength, camera, c
         lift = sole_tracks[:, :, 1].min(axis=0) + camera[:, 1]
         height_ratio = 0.04 if strength == "conservative" else 0.06
         airborne = (camera[:, 1] > 0.0) & (lift > np.percentile(lift[motion_start:], 5) + body_height * height_ratio)
-        grounded = ~_clean_contacts(airborne)
+        grounded = ~_clean_contacts(airborne & ~np.asarray(unseen, dtype=bool))
     grounded[:motion_start] = False
     return grounded
 
@@ -214,7 +216,7 @@ def _camera_track(people, motion_start, cue, sigma):
     return camera, True
 
 
-def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, ground_height, prefix, settings):
+def _least_squares_root(sole_tracks, contacts, held, grounded, camera, camera_available, ground_height, prefix, settings):
     frame_count = sole_tracks.shape[1]
     motion_start = len(prefix) - 1
     contact_weight = 16.0 if settings["contact_lock"] == "conservative" else 28.0
@@ -254,6 +256,13 @@ def _least_squares_root(sole_tracks, contacts, held, camera, camera_available, g
                     rows.append(row)
                     values.append(ground_height - sole_tracks[side, frame, 1])
                     weights.append(contact_weight)
+            # steps too quick for a contact: the lower sole of a grounded frame stands on the floor all the same
+            for frame in np.flatnonzero(grounded & ~contacts.any(axis=0)):
+                row = np.zeros(frame_count)
+                row[frame] = 1.0
+                rows.append(row)
+                values.append(ground_height - sole_tracks[:, frame, 1].min())
+                weights.append(contact_weight)
         else:
             for side in range(2):
                 for frame in np.flatnonzero(held[side]):
@@ -378,6 +387,7 @@ def solve_ground_motion(
         settings["resolved"]["contact_lock"],
         camera,
         camera_available,
+        [bool(person.get(LEGS_UNSEEN_KEY)) for person in people],
     )
     contacts = _contact_masks(
         sole_tracks,
@@ -392,6 +402,7 @@ def solve_ground_motion(
         sole_tracks,
         contacts,
         held,
+        grounded,
         camera,
         camera_available,
         ground_height,

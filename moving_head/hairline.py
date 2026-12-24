@@ -7,6 +7,8 @@ from scipy.spatial import cKDTree
 
 SMALL = 4.0e-4  # m2, a piece of hair on its own that is smaller than this is a crumb of the generated hair
 LIES, STANDS = 1.0e-3, 3.0e-3  # m above the skin
+BESIDE = 4.5e-3  # m, skin this near to the hair goes under its edge
+CHIP = 0.5e-4  # m2
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
 
@@ -48,3 +50,36 @@ def before_face(points, face, normals, near=2.5e-3, far=20e-3, beside=4e-3):
     way = points - face[(j := cKDTree(face).query(points, workers=8)[1])]
     height = (way * normals[j]).sum(1)
     return (height > near) & (height < far) & (np.linalg.norm(way - height[:, None] * normals[j], axis=1) < beside)
+
+
+def loose(points, faces, kept, small=SMALL):
+    """Triangles that hang on nothing after a cut: they are in a small piece now and were in a larger one before. Points at the same place are one point, whatever part they belong to"""
+    same = np.unique((points * 1e5).round().astype("i8"), axis=0, return_inverse=True)[1].ravel()[faces]
+    size = np.linalg.norm(np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2
+
+    def piece_area(use):
+        e = np.r_[same[use][:, :2], same[use][:, 1:]]
+        n, piece = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(same.max() + 1,) * 2), directed=False)
+        of = piece[same[:, 0]]
+        return np.bincount(of[use], weights=size[use], minlength=n)[of]
+
+    return kept & (piece_area(kept) < small) & (piece_area(np.ones(len(faces), bool)) >= small)
+
+
+def press_beside(up, distance, share):
+    """How far the skin beside the hair moves inwards (m). Its large triangles cross the edge of the hair body nearly parallel and would end in a zigzag. up: height over the hair, share: 1 for real hair"""
+    return np.where((distance < BESIDE) & (share > 0.7) & (up < STANDS), np.maximum(up + 0.8e-3, 0), 0)
+
+
+def chips(points, quads, height, small=CHIP):
+    """Points of the hair body that come through the face in a small spot of their own. height: over the face, inf beside it"""
+    out = np.zeros(len(points), bool)
+    q = quads[(height > 0)[quads].any(1)]
+    if not len(q):
+        return out
+    e = np.concatenate([q[:, [k, (k + 1) % 4]] for k in range(4)])
+    n, piece = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(points),) * 2), directed=False)
+    area = np.linalg.norm(np.cross(points[q[:, 2]] - points[q[:, 0]], points[q[:, 3]] - points[q[:, 1]]), axis=1) / 2
+    area = np.bincount(piece[q[:, 0]], weights=area, minlength=n)
+    out[q] = (area[piece[q[:, 0]]] < small)[:, None]
+    return out & (height > 0) & np.isfinite(height)
