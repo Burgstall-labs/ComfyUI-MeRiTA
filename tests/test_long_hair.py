@@ -521,3 +521,10 @@ def test_the_open_edge_of_a_cap_is_joined_to_the_forehead(merita):
     corners, source = part(merita, "neck").up_to_the_head(np.array([[0, 1], [1, 2]]), points, skin, normals)
     assert corners.shape == (4, 3, 3) and np.isclose(corners[..., 2].min(), -0.0015) and set(source.ravel()) == {0, 1}
     assert not len(part(merita, "neck").up_to_the_head(np.zeros((0, 2), int), points, skin, normals)[0])
+
+
+def test_a_black_shirt_on_the_shoulder_is_not_painted_as_the_neck(merita):
+    neck, below = np.ones(5, bool), np.array([1, 1, 1, 1, 0], bool)
+    hair, black = np.array([1, 0, 1, 0, 1], bool), np.array([1, 1, 1, 0, 1], bool)
+    aside = np.array([0.16, 0.16, 0.05, 0.16, 0.16])  # the shirt counted as hair, the rest of it, hair on the neck, a bare shoulder, hair beside the face
+    assert part(merita, "long_hair").on_the_neck(neck, hair, below, np.full(5, 0.01), aside, black).tolist() == [False, False, True, True, True]

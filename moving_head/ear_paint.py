@@ -2,6 +2,7 @@
 
 import cv2
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
@@ -29,6 +30,55 @@ def stretch(model, photo):
         return q + (there - q) * (1 - sm(np.maximum(outside, 0) / FAR))[:, None]
 
     return look
+
+
+def ends(outline):
+    """(N, 2) outline of an ear in pixels -> which points are the tip of the lobe, and which the top"""
+    y = outline[:, 1]
+    return y > y.max() - 0.12 * np.ptp(y), y < y.min() + 0.12 * np.ptp(y)
+
+
+def fits(step, ends_, weight=1.0, extra=0.6):
+    """How well an outline lies on the ear of the mesh. step: how far the mesh drops there from the inside to the outside; weight: how much each point counts.
+    The top and the lobe count extra: a lobe that hangs 8 mm too low cost nearly nothing"""
+    return np.average(step, weights=np.broadcast_to(weight, step.shape)) + extra * sum(step[k].mean() for k in ends_) / 2
+
+
+def ends_with_the_ear(outline, height, px, reach=1.5, most=5.0):
+    """The lower part of an outline (N, 2) that goes on over the neck, below the lobe of the mesh, moves up to that lobe: two lobes, one of them flat on the neck, look like a second ear.
+    An outline whose tip lies on the ear, or up to `most` mm beside it, stays as it is. height: mm towards the viewer, px: pixels per mm"""
+    size = int(round(40 * px)) | 1  # no part of an ear is that wide
+    inside = np.zeros(height.shape, "u1")
+    cv2.fillPoly(inside, [np.round(outline).astype(np.int32)], 1)
+    over = height - cv2.morphologyEx(height.astype("f4"), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    q = np.clip(np.round(outline).astype(int), 0, np.array(height.shape)[::-1] - 1)
+
+    def beside(limit):  # how far each point is from the largest part that stands out more than that, and where that part is; a sloping cheek or neck stands out a few mm as well
+        parts = cv2.connectedComponents(((over > max(1.2, limit)) & (inside > 0)).astype("u1"))[1]
+        if not parts.any():
+            return None
+        off, nearest = distance_transform_edt(parts != 1 + np.bincount(parts[parts > 0])[1:].argmax(), return_indices=True)
+        return off[q[:, 1], q[:, 0]] / px, nearest[::-1, q[:, 1], q[:, 0]].T
+
+    found = beside(0.6 * np.median(over[inside > 0]))
+    if found is None or found[0][ends(outline)[0]].max() <= most:
+        return outline
+    off, nearest = beside(0.6 * np.percentile(over[inside > 0], 90))
+    y = outline[:, 1]
+    away = (y > y.max() - 0.4 * np.ptp(y)) & (off > reach)
+    move = np.where(away[:, None], nearest - outline, 0.0)
+    return outline + np.stack([np.convolve(np.r_[m[-3:], m, m[:3]], np.ones(7) / 7, "valid") for m in move.T], 1)
+
+
+def apart(scores, places, most=12):
+    """The best places to start a search from that lie at least 1 apart from each other; the best ones alone are often one place twelve times"""
+    out = []
+    for k in np.argsort(-scores):
+        if all(np.abs(places[k] - places[i]).max() >= 1.0 for i in out):
+            out.append(k)
+        if len(out) == most:
+            break
+    return out
 
 
 def mirrored(right, left, most=10.0):

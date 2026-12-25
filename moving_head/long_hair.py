@@ -192,9 +192,10 @@ def gaps(cloth, white, colours):
     return smooth((c / np.maximum(c + w, 1e-6) - 0.6) / 0.2)
 
 
-def on_the_neck(neck, hair, below, off_skin):
-    """The neck without the hair below the chin that hangs more than 3 cm off the skin"""
-    return neck & ~(hair & below & (off_skin > 0.03))
+def on_the_neck(neck, hair, below, off_skin, aside=0.0, hair_coloured=False):
+    """The neck without the hair below the chin that hangs more than 3 cm off the skin, and without the shoulders where they are hair or have its colour: a garment in the colour of the
+    hair is not told from it, and it lies as near to the skin as the neck does. aside: m to the side of the middle of the neck"""
+    return neck & ~(hair & below & (off_skin > 0.03)) & ~(below & (aside > 0.10) & (hair | hair_coloured))
 
 
 def loose_strands(picture, hair, scale, skin, wide=8.0, reach=40.0, step=0.07):

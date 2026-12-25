@@ -145,8 +145,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     UN = np.concatenate([accessor(d, b, q["attributes"]["NORMAL"]).astype("f8")[r] for (q, _, _), r in zip(MS, reg)])
     ow = np.concatenate([np.full(r.sum(), k) for k, r in enumerate(reg)])
 
-    def fit_ear(m, zb, px, start=None):
-        """the ear of the model is not exactly where the photographed ear is: slide and scale the outline to the step in depth around the ear of the model (mm)"""
+    def fit_ear(m, zb, px, face, start=None):
+        """the ear of the model is not exactly where the photographed ear is: slide and scale the outline to the step in depth around the ear of the model (mm).
+        face: 1 when the face is on the right of the ear in the picture, else -1"""
         c_ = max(cv2.findContours(m.astype("u1"), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float)
         c_ = np.stack(
             [np.interp(np.linspace(0, len(c_), 160, endpoint=False), np.arange(len(c_) + 1), np.r_[c_[:, k], c_[:1, k]]) for k in (0, 1)], 1
@@ -156,6 +157,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         q = np.clip(np.round(c_ + nr_ * 4).astype(int), 0, 1023)
         nr_ *= 1 - 2 * (m[q[:, 1], q[:, 0]].mean() > 0.5)
         o = c_.mean(0)
+        ends_ = ear_paint.ends(c_)
+        weight = np.where(nr_[:, 0] * face > 0.35, 0.3, 1.0)  # at the front the ear goes over into the cheek nearly without a step
         zf = np.where(zb > -9, zb, np.nan)
         zf = np.where(np.isnan(zf), np.nanmin(zf), zf) * S0 * 1000
         dv = lambda e, w_: (lambda a, b_: np.clip(zf[a[:, 1], a[:, 0]] - zf[b_[:, 1], b_[:, 0]], -1, 4))(
@@ -166,7 +169,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         def score(x, W_=(1.0, 2.0)):
             e = place(x)
             return (
-                sum(dv(e, w_).mean() for w_ in W_) / len(W_) - 0.001 * (x[0] ** 2 + x[1] ** 2) - 5 * (x[2] - 1) ** 2 - (x[3] - 1) ** 2 - 2 * x[4] ** 2
+                sum(ear_paint.fits(dv(e, w_), ends_, weight) for w_ in W_) / len(W_) - 0.001 * (x[0] ** 2 + x[1] ** 2) - 5 * (x[2] - 1) ** 2 - (x[3] - 1) ** 2 - 2 * x[4] ** 2
             )
 
         G = [
@@ -179,7 +182,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         ]
         sc = np.array([score(g_, (2.0, 3.5)) for g_ in G])
         B_ = []
-        for g_ in np.argsort(-sc)[:36:3]:
+        for g_ in ear_paint.apart(sc, np.array(G) / [4, 4, 0.12, 0.12, 0.12]):
             x = G[g_]
             st = [2.0, 2.0, 0.07, 0.07, 0.07]
             for _ in range(7):
@@ -188,7 +191,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                 st = [s * 0.65 for s in st]
             B_.append((score(x), x))
         x = max(B_)[1]
-        e = place(x)
+        e = ear_paint.ends_with_the_ear(place(x), zf, px)
         tt = np.arange(-5, 5.1, 0.5)
         # then every point of the outline moves to the step in depth next to it, neighbours together
         g_ = np.stack([dv(e + q * px * nr_, 1.2) for q in tt], 1) - 0.02 * tt**2
@@ -232,11 +235,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             zb[k] = np.maximum(zb[k], (zz[f[fd[k]]] * fb[k]).sum(1))
         ZB[n] = zb
         if n in ("right", "left") and EM[n].any():
-            EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
+            EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n], 1 if n == "right" else -1)
     astray = ear_paint.mirrored(rep["ear_shift_mm_scale_right"], rep["ear_shift_mm_scale_left"]) if len(EL) == 2 else None
     if astray:
         n, start = astray
-        EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], ZB[n], PX[n], start)
+        EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], ZB[n], PX[n], 1 if n == "right" else -1, start)
         rep["ear_looked_for_again"] = n
     for n in I:
         zb = ZB[n]
@@ -1192,7 +1195,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     region = ~EAR & ~face_ & ~garment & (HU & (U[:, 1] > chin_y - 0.14) | (off_skin < 0.03) & (U[:, 1] > chin_y - 0.10) & (U[:, 1] < gv[z["ears"]][:, 1].max()))
     below = (U[:, 1] < chin_y - 0.03) | (U[:, 1] < chin_y + 0.05) & (off_skin > 0.03)  # raised arms bring the shoulders to the height of the chin
     if length is not None:
-        region = on_the_neck(region, HU, below, off_skin)
+        sure_ = HU & (pr > 0.8)
+        near_to = lambda m: distance(LU[np.random.default_rng(0).choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)], LU)
+        dark_ = near_to(sure_) < near_to(face_) if min(sure_.sum(), face_.sum()) > 12 else False
+        region = on_the_neck(region, HU, below, off_skin, np.abs(U[:, 0] - np.median(gv[sk][:, 0])), dark_)
     # direction of the surface over a few millimetres, from the neighbours that face the same way: the inner wall lies just behind it
     j_ = cKDTree(U).query(U, k=32, workers=8)[1]
     SM = unit((UN[j_] * ((UN[j_] * UN[:, None]).sum(-1) > 0.3)[..., None]).sum(1))

@@ -247,3 +247,32 @@ def test_a_piece_of_the_photographed_ear_on_the_cheek_becomes_skin(merita):
     canal, points = np.array([0.2, 0.1, 0.06]), np.tile([0.01, 0.01, 0.0], (3, 1))
     out = part(merita).without_glare(points, np.tile(canal, (3, 1)), np.array([12.0, -4.0, 12.0]), skin, np.tile(tone, (len(skin), 1)), np.array([1.0, 1.0, 0.0]))
     assert np.allclose(out[0], 1.1 * tone) and np.allclose(out[1:], canal)  # the ear itself keeps its canal, and hair on the cheek is not touched
+
+
+def test_an_outline_whose_lobe_hangs_too_low_lies_worse_than_one_that_ends_with_the_ear(merita):
+    ear = part(merita)
+    a = np.linspace(0, 2 * np.pi, 160, endpoint=False)
+    ends = ear.ends(np.c_[20 * np.cos(a), 35 * np.sin(a)])
+    assert all(10 < k.sum() < 50 for k in ends) and not (ends[0] & ends[1]).any()
+    good = np.where(np.cos(a) > 0.5, 0.0, 2.4)  # no step at the front of the ear
+    low = np.where(ends[0], 0.0, np.where(np.cos(a) > 0.6, 0.0, 3.6))  # a little better all around, but the lobe lies on the neck
+    assert good.mean() < low.mean() and ear.fits(good, ends) > ear.fits(low, ends)
+
+
+def test_the_search_starts_from_places_that_differ(merita):
+    places = np.c_[np.r_[np.linspace(0, 0.5, 20), 3.0, 6.0]]
+    assert part(merita).apart(np.r_[np.linspace(10, 9, 20), 5.0, 4.0], places) == [0, 20, 21]
+
+
+def test_an_outline_that_goes_on_below_the_lobe_ends_with_it(merita):
+    ear, px = part(merita), 3.0
+    y, x = np.mgrid[:400, :400] / px
+    height = 0.06 * y + 12.0 * (((x - 65) / 16) ** 2 + ((y - 60) / 30) ** 2 < 1)  # an ear that ends 90 mm down, on a neck that slopes
+    a = np.linspace(0, 2 * np.pi, 160, endpoint=False)
+    outline = lambda low: np.c_[65 + 16 * np.cos(a), 60 + np.where(np.sin(a) > 0, 30 + low, 30) * np.sin(a)] * px
+    right, long = outline(0.0), outline(9.0)
+    assert np.allclose(ear.ends_with_the_ear(right, height, px), right)
+    assert np.allclose(ear.ends_with_the_ear(outline(3.0), height, px), outline(3.0))  # what the search for the edge does better
+    out = ear.ends_with_the_ear(long, height, px) / px
+    assert abs(out[:, 1].max() - 90) < 1.0 and np.allclose(out[a > np.pi + 0.2], long[a > np.pi + 0.2] / px)
+    assert np.allclose(ear.ends_with_the_ear(right, np.zeros((400, 400)), px), right)
