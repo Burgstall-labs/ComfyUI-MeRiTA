@@ -32,6 +32,11 @@ def stretch(model, photo):
     return look
 
 
+def whole(outline, px, least=40.0):
+    """Whether an outline (N, 2) in pixels is that of a whole ear. Where hair covers a part of it, the outline ends at the hair: there is no top, no step in depth, and curls stand out as far"""
+    return bool(np.ptp(outline[:, 1]) > least * px)
+
+
 def ends(outline):
     """(N, 2) outline of an ear in pixels -> which points are the tip of the lobe, and which the top"""
     y = outline[:, 1]

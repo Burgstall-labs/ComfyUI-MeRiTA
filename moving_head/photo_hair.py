@@ -157,8 +157,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         q = np.clip(np.round(c_ + nr_ * 4).astype(int), 0, 1023)
         nr_ *= 1 - 2 * (m[q[:, 1], q[:, 0]].mean() > 0.5)
         o = c_.mean(0)
-        ends_ = ear_paint.ends(c_)
-        weight = np.where(nr_[:, 0] * face > 0.35, 0.3, 1.0)  # at the front the ear goes over into the cheek nearly without a step
+        whole = ear_paint.whole(c_, px)
+        ends_ = ear_paint.ends(c_) if whole else ()
+        weight = np.where(whole & (nr_[:, 0] * face > 0.35), 0.3, 1.0)  # at the front the ear goes over into the cheek nearly without a step
         zf = np.where(zb > -9, zb, np.nan)
         zf = np.where(np.isnan(zf), np.nanmin(zf), zf) * S0 * 1000
         dv = lambda e, w_: (lambda a, b_: np.clip(zf[a[:, 1], a[:, 0]] - zf[b_[:, 1], b_[:, 0]], -1, 4))(
@@ -182,7 +183,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         ]
         sc = np.array([score(g_, (2.0, 3.5)) for g_ in G])
         B_ = []
-        for g_ in ear_paint.apart(sc, np.array(G) / [4, 4, 0.12, 0.12, 0.12]):
+        for g_ in ear_paint.apart(sc, np.array(G) / [4, 4, 0.12, 0.12, 0.12]) if whole else np.argsort(-sc)[:36:3]:
             x = G[g_]
             st = [2.0, 2.0, 0.07, 0.07, 0.07]
             for _ in range(7):
@@ -191,7 +192,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                 st = [s * 0.65 for s in st]
             B_.append((score(x), x))
         x = max(B_)[1]
-        e = ear_paint.ends_with_the_ear(place(x), zf, px)
+        e = ear_paint.ends_with_the_ear(place(x), zf, px) if whole else place(x)
         tt = np.arange(-5, 5.1, 0.5)
         # then every point of the outline moves to the step in depth next to it, neighbours together
         g_ = np.stack([dv(e + q * px * nr_, 1.2) for q in tt], 1) - 0.02 * tt**2

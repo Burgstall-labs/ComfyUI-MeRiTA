@@ -276,3 +276,11 @@ def test_an_outline_that_goes_on_below_the_lobe_ends_with_it(merita):
     out = ear.ends_with_the_ear(long, height, px) / px
     assert abs(out[:, 1].max() - 90) < 1.0 and np.allclose(out[a > np.pi + 0.2], long[a > np.pi + 0.2] / px)
     assert np.allclose(ear.ends_with_the_ear(right, np.zeros((400, 400)), px), right)
+
+
+def test_an_ear_that_hair_covers_is_no_whole_ear(merita):
+    ear = part(merita)
+    a = np.linspace(0, 2 * np.pi, 160, endpoint=False)
+    outline = lambda high: np.c_[30 * np.cos(a), high / 2 * np.sin(a)] * 3.0
+    assert ear.whole(outline(58.0), 3.0) and not ear.whole(outline(27.0), 3.0)
+    assert ear.fits(np.array([1.0, 3.0]), ()) == 2.0  # without ends all points count the same
