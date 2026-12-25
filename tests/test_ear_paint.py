@@ -222,7 +222,7 @@ def test_a_glint_on_the_skin_before_the_ear_takes_the_colour_of_that_skin(merita
     glint = np.array([0.85, 0.88, 0.85])
     points = np.tile([0.01, 0.01, 0.0], (4, 1))
     out = ear_paint.without_glare(points, np.array([glint, glint, glint, tone]), np.array([5.0, -2.0, 16.0, 5.0]), skin, np.tile(tone, (len(skin), 1)))
-    assert np.allclose(out[0], tone) and np.allclose(out[3], tone)
+    assert np.allclose(out[0], 1.1 * tone) and np.allclose(out[3], tone)  # as light as the skin that faces the lamp, and no lighter
     assert np.allclose(out[1], glint) and np.allclose(out[2], glint)  # the ear itself may shine, and further off it may be a white beard
 
 

@@ -71,7 +71,7 @@ def settle(points, photo, skin, cheek=None):
 
 
 def without_glare(points, colour, outside, skin, skin_colour):
-    """The lamp glints on the skin right before the ear. In the tone of the finished skin around it that would be a pale, greenish patch: there it takes the colour of that skin.
+    """The lamp glints on the skin right before the ear. In the tone of the finished skin around it that would be a pale, greenish patch: there it takes the colour of that skin, a tenth lighter: the cheekbone before the ear faces the lamp.
     outside: mm outside the outline of the ear; further off than a few millimetres it may be a white beard. skin, skin_colour: points of the finished skin"""
     if len(skin) < 100:
         return colour
@@ -79,7 +79,7 @@ def without_glare(points, colour, outside, skin, skin_colour):
     w = 1 / (d + 0.004) ** 2
     base = (skin_colour[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
     glare = sm(((colour @ LIGHT) / np.maximum(base @ LIGHT, 0.02) - 1.05) / 0.2) * sm(outside / 3.0) * (1 - sm((outside - 11.0) / 4.0))
-    return colour * (1 - glare[:, None]) + base * glare[:, None]
+    return colour * (1 - glare[:, None]) + np.minimum(1.1 * base, 1) * glare[:, None]
 
 
 def beside(points, old, seen, colour, before=None):
