@@ -211,9 +211,10 @@ def stays(points, hair, below, neck, garment, painted, height, near=0.012):
     return out
 
 
-def even_skin(points, colours, neck, painted, skin, garment, least=500):
+def even_skin(points, colours, neck, painted, skin, garment, least=500, cloth=None):
     """Long hair hides parts of the neck from every picture, and the generator left spots of hair there. (which points may change, colour of the painted neck around them).
-    painted: how much a point was painted from the pictures; skin, garment: colours of both"""
+    painted: how much a point was painted from the pictures; skin, garment: colours of both; cloth: points of the garment beyond the neck, when they are known: a dark spot that does not
+    hang together with them is hair, however much it looks like the garment"""
     much, new = np.zeros(len(points)), colours.copy()
     good, rest = neck & (painted > 0.9), np.flatnonzero(neck & (painted < 0.9))
     if min(good.sum(), len(rest), len(skin), len(garment)) < 1 or good.sum() < least:
@@ -223,10 +224,25 @@ def even_skin(points, colours, neck, painted, skin, garment, least=500):
     new[rest] = (colours[good][j] * w[..., None]).sum(1) / w.sum(1)[:, None]
     look = code(colours[rest])
     worn = distance(code(garment), look) < distance(code(skin), look)
+    if cloth is not None and worn.any():
+        worn = hangs_on(points[rest], worn, cloth)
     if worn.any():  # and what lies right beside the garment may be its seam
         worn |= cKDTree(points[rest][worn]).query(points[rest], workers=8)[0] < 0.004
     much[rest] = ~worn * smooth((0.03 - d[:, 0]) / 0.015) * (1 - painted[rest])
     return much, new
+
+
+def hangs_on(points, which, cloth, near=0.004):
+    """Those of the marked points that hang together with the points of the cloth over steps of a few millimetres"""
+    out = np.zeros(len(points), bool)
+    i = np.flatnonzero(which)
+    if not len(i) or not len(cloth):
+        return out
+    pairs = cKDTree(points[i]).query_pairs(near, output_type="ndarray")
+    piece = connected_components(coo_matrix((np.ones(len(pairs)), pairs.T), (len(i), len(i))), directed=False)[1]
+    touches = np.isin(piece, piece[cKDTree(cloth).query(points[i], workers=8)[0] < near])
+    out[i[touches]] = True
+    return out
 
 
 def spots(old, new):
@@ -362,3 +378,12 @@ def calm_edge(points, quads, where, rounds=30, reach=10):
     for _ in range(reach):
         step[rest] = 0.9 * (sheet[rest] @ step) / many[rest]
     return points + step
+
+
+def whole_neck(old, new, clean, blur):
+    """Long hair hides most of the neck from the side pictures: they show strips of it, and each strip ends with a step. The generated neck is whole. It keeps its own picture and takes only
+    the tone of the strips, changing over centimetres. old, new: colours of the points now and as the pictures want them; clean: 1 where the old colour is skin; blur: mean over a few
+    centimetres. -> change of tone per point: the colour becomes (old + 0.02) * exp(change) - 0.02"""
+    step = np.log(np.maximum(new, 0) + 0.02) - np.log(np.maximum(old, 0) + 0.02)
+    weight = np.maximum(blur(clean * 1.0), 1e-6)
+    return np.stack([blur(clean * step[:, k]) / weight for k in range(3)], 1)

@@ -41,6 +41,26 @@ def disc(r):
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(max(r, 1)) + 1,) * 2)
 
 
+def headwear(top, skin, hair, least=500, share=0.3):
+    """Colours (see code) of the points above the brow that no picture shows as hair, of skin and of the pictured hair. -> which(colours) tells what belongs to a cap or a scarf, or None
+    when the head wears nothing: then there is only forehead, and hair that hangs beside the pictured one"""
+    if min(len(top), len(skin), len(hair)) < 24:
+        return None
+    of_skin, of_hair = distance(skin, top), distance(hair, top)
+    wide = lambda x: 3 * np.median(distance(x, x))  # how far colours of one thing lie apart
+    odd = (of_skin > max(wide(skin), 0.05)) & (of_hair > max(wide(hair), 0.05))
+    if odd.sum() < max(least, share * len(top)):
+        return None
+    worn = top[odd]
+    worn = worn[:: max(len(worn) // 4000, 1)]
+
+    def which(colours):
+        d = distance(worn, colours)
+        return (d < 0.6 * distance(hair, colours)) & (d < distance(skin, colours))
+
+    return which
+
+
 def garment_in_picture(picture, free, skin, cloth, px):
     """where a portrait shows the garment: free pixels (no hair, ear or background) nearer to the colours of the garment than to those of the skin"""
     small = cv2.GaussianBlur(picture, (0, 0), 0.4 * px)[1::2, 1::2]

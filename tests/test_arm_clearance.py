@@ -6,6 +6,7 @@ from mhr_binding.arm_clearance import ARMS, _Body, apply_arm_clearance
 from mhr_binding.export import _write_glb
 from mhr_binding.glb import read_accessor, read_glb, read_glb_bytes
 from mhr_binding.glb_scene import evaluate_glb_scene
+from mhr_binding.hand_touch import FAR_MM
 from rig_fixture import _Writer
 
 TORSO, RADIUS, FRAMES = 1, .16, 24
@@ -138,13 +139,13 @@ def _wrist_gap(data, side="left"):
 def test_a_hand_that_lay_on_the_body_of_the_estimator_lies_on_the_character(tmp_path):
     """the character is thinner there than the body the motion was fitted with: the hand on the hip hovered in front of it"""
     wrist = ARMS["left"]["wrist"]
-    seen = [[0] if 8 <= f < 16 else [60] for f in range(FRAMES)]  # mm from the wrist joint to the estimator's body
+    seen = [[0] if 8 <= f < 16 else [FAR_MM] for f in range(FRAMES)]  # mm from the wrist joint to the estimator's body
     _write(tmp_path / "in.glb", 85, touch={"left": {"joints": [wrist], "mm": seen}})
     source = (tmp_path / "in.glb").read_bytes()
     data, report = apply_arm_clearance(source)
     before, after = _wrist_gap(source), _wrist_gap(data)
     assert before[8:16].min() > .05  # the wrist hovers in the air
-    assert after[8:16].max() < .035 + .015 and after[8:16].min() > .035 - .01  # now its skin (3.5 cm from the joint) lies on the torso
+    assert after[9:15].max() < .035 + .015 and after[8:16].max() < .035 + .02 and after[8:16].min() > .035 - .01  # now its skin (3.5 cm from the joint) lies on the torso
     assert np.abs(after[[0, -1]] - before[[0, -1]]).max() < .01  # where nothing was touched the arm stays
     assert report["left"]["hand_touch"]["frames"] == 8 and report["left"]["hand_touch"]["miss_mm"]["after"] < 10 < report["left"]["hand_touch"]["miss_mm"]["before"]
     old, new = read_glb_bytes(source), read_glb_bytes(data)
@@ -171,13 +172,13 @@ def _hand_gaps(data):
 def test_the_wrist_turns_the_hand_and_one_touching_joint_places_all_of_it(tmp_path):
     """the fingers of the hand on the hip stood off like a shelf: shoulder and elbow cannot turn the hand"""
     joints = [ARMS["left"]["wrist"], 43]
-    seen = [[70, 0] if 8 <= f < 16 else [60, 60] for f in range(FRAMES)]  # fingers on the body, the wrist clear of it
-    _write(tmp_path / "in.glb", 80, touch={"left": {"joints": joints, "mm": seen}}, cock=60)
+    seen = [[FAR_MM, 0] if 8 <= f < 16 else [FAR_MM] * 2 for f in range(FRAMES)]  # fingers on the body, the wrist clear of it
+    _write(tmp_path / "in.glb", 80, touch={"left": {"joints": joints, "mm": seen}}, cock=45)
     source = (tmp_path / "in.glb").read_bytes()
     data, report = apply_arm_clearance(source)
     before, after = _hand_gaps(source)[9:15], _hand_gaps(data)[9:15]
     assert before[:, 1].min() > .2
-    assert np.abs(after[:, 0] - .07).max() < .015 and after[:, 1].max() < .06  # the wrist about as far out as noted, the knuckle (skin 3.5 cm from it) by the torso
+    assert np.abs(after[:, 0] - .065).max() < .02 and after[:, 1].max() < .07  # the wrist about as far out as noted, the knuckle (skin 3.5 cm from it) by the torso
     assert report["left"]["max_wrist_turn_deg"] > 10
 
 
@@ -220,3 +221,14 @@ def test_the_motion_gets_the_bone_lengths_of_the_character(merita):
         np.testing.assert_array_equal(np.delete(after["body_pose_params"], range(124, 130)), np.delete(before["body_pose_params"], range(124, 130)))
         np.testing.assert_allclose(level_pose._ankle(after), level_pose._ankle(before), atol=1e-6)  # the feet stay where the camera saw them
     assert motion["frames"][0][0]["body_pose_params"][124] == np.float32(.2) and result["frames"][2] == []
+
+
+def test_a_joint_farther_away_than_was_measured_is_not_pulled_to_the_body(tmp_path):
+    """hands beside the head, the thumbs on it: "60 mm or more" of the other joints was read as 60 mm, and both hands came before the mouth"""
+    wrist, gaps = ARMS["left"]["wrist"], {}
+    for name, joints, mm in (("alone", [43], [0]), ("with the wrist", [wrist, 43], [FAR_MM, 0])):
+        seen = [mm if 8 <= f < 16 else [FAR_MM] * len(mm) for f in range(FRAMES)]
+        _write(tmp_path / "in.glb", 70, touch={"left": {"joints": joints, "mm": seen}}, cock=-60)
+        gaps[name] = _hand_gaps(apply_arm_clearance((tmp_path / "in.glb").read_bytes())[0])[9:15]
+    assert gaps["alone"][:, 0].min() > .08  # the wrist stands well off the body when only the knuckle is known
+    assert np.abs(gaps["with the wrist"] - gaps["alone"]).max() < .01

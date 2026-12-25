@@ -423,3 +423,60 @@ def test_the_new_hair_covers_the_generated_ends_that_hang_lower_than_in_the_pict
     points = np.array([[0, 1.3, 0], [0, 1.3, 0.01], [0, 1.6, 0], [0, 1.3, 0]])
     shown, distance = np.array([0.0, 0.0, 0.0, 0.9]), np.array([0.001, 0.01, 0.001, 0.01])
     assert part(merita, "long_hair").covers(points, shown, distance, 1.5).tolist() == [1, 0, 0, 0.9]
+
+
+def test_the_generated_neck_keeps_its_picture_and_takes_only_the_tone_of_the_strips(merita):
+    """what the side pictures show of a neck behind long hair ends with a step; the neck must not"""
+    x = np.linspace(0, 0.10, 2001)
+    ripple = 0.02 * np.sin(x / 0.10 * 2 * np.pi * 20)[:, None]
+    old = np.array([0.80, 0.60, 0.50]) + ripple
+    new = old * np.where((x > 0.03) & (x < 0.06), 0.80, 0.90)[:, None]  # a darker strip with hard edges
+    clean = np.ones(len(x))
+    clean[(x > 0.08) & (x < 0.083)] = 0
+    new[clean == 0] = (0.1, 0.05, 0.02)  # a spot of hair tells nothing about the tone of the skin
+
+    def blur(v):
+        w = np.exp(-0.5 * np.square(np.arange(-900, 901) / 300))
+        return np.convolve(v, w, "same") / np.convolve(np.ones(len(v)), w, "same")
+
+    tone = part(merita, "long_hair").whole_neck(old, new, clean, blur)
+    out = (old + 0.02) * np.exp(tone) - 0.02
+    assert np.abs(np.diff(out - old * (out.mean() / old.mean()), axis=0)).max() < 0.002  # no step
+    assert np.abs(out[clean > 0].mean() / new[clean > 0].mean() - 1) < 0.02  # the same tone on the whole
+    assert np.corrcoef(np.diff(out[:, 0]), np.diff(old[:, 0]))[0, 1] > 0.95  # its own picture
+
+
+def test_a_cap_is_neither_hair_nor_skin(merita):
+    rng = np.random.default_rng(0)
+    code = part(merita, "neck").code
+    of = lambda c, n: code(np.clip(np.array(c) + rng.normal(0, 0.02, (n, 3)), 0, 1))
+    skin, hair, cap = of((0.78, 0.56, 0.46), 3000), of((0.60, 0.56, 0.54), 3000), of((0.66, 0.60, 0.44), 3000)
+    worn = part(merita, "neck").headwear(np.concatenate((cap, of((0.78, 0.56, 0.46), 500))), skin, hair)
+    assert worn is not None
+    assert worn(cap).mean() > 0.95 and worn(hair).mean() < 0.02 and worn(skin).mean() < 0.02
+
+
+def test_a_forehead_and_hair_beside_the_pictured_hair_are_no_headwear(merita):
+    rng = np.random.default_rng(0)
+    code = part(merita, "neck").code
+    of = lambda c, n: code(np.clip(np.array(c) + rng.normal(0, 0.02, (n, 3)), 0, 1))
+    skin, hair = of((0.78, 0.56, 0.46), 3000), of((0.60, 0.56, 0.54), 3000)
+    headwear = part(merita, "neck").headwear
+    assert headwear(of((0.80, 0.58, 0.48), 3000), skin, hair) is None
+    assert headwear(np.concatenate((of((0.78, 0.56, 0.46), 2500), of((0.57, 0.53, 0.51), 900))), skin, hair) is None
+    assert headwear(of((0.66, 0.60, 0.44), 100), skin, hair) is None  # too little to tell
+
+
+def test_a_dark_spot_of_hair_above_a_dark_shirt_is_not_taken_for_the_shirt(merita):
+    module, rng = part(merita, "long_hair"), np.random.default_rng(3)
+    points = np.c_[rng.uniform(-0.04, 0.04, (12000, 2)), np.zeros(12000)]
+    skin, black = np.array([0.75, 0.58, 0.46]), np.array([0.05, 0.05, 0.06])
+    colours = np.tile(skin, (12000, 1))
+    spot, worn = np.linalg.norm(points[:, :2], axis=1) < 0.006, points[:, 1] < -0.03
+    colours[spot | worn] = black
+    painted = np.where(spot | worn, 0.0, 1.0)
+    shirt = np.c_[rng.uniform(-0.04, 0.04, 3000), rng.uniform(-0.05, -0.04, 3000), np.zeros(3000)]
+    samples = np.tile(skin, (500, 1)), np.tile(black, (500, 1))
+    may, new = module.even_skin(points, colours, np.ones(12000, bool), painted, *samples, cloth=shirt)
+    assert may[spot].min() > 0.9 and np.abs(new[spot] - skin).max() < 0.02
+    assert may[worn].max() < 0.01

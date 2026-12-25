@@ -33,7 +33,7 @@ from .arm_weight_blend import _subtree
 from .contact_ik import _tracks
 from .glb import read_accessor, read_glb_bytes
 from .hand_fit import HAND_NODE_KEY
-from .hand_touch import TOUCH_KEY
+from .hand_touch import FAR_MM, TOUCH_KEY
 from .neck_weight_blend import _rows
 
 # MHR skin indices. Skin indices from 127 on are the finger joints fitted to the character's own hands.
@@ -237,9 +237,8 @@ def _frame_terms(arm, x, body, frame):
         every = np.ones(len(joints), bool)
         q, joint_jacobian = arm.place(x, joints, every, every)
         joint_d, joint_normal = _distance(body, *frame, q)
-        miss = np.array([lay @ np.abs(wanted - joint_d), lay.sum()])
-        if not x.any():
-            arm.touch, arm.normal, arm.from_d = float(ease.max()), joint_normal[ease.argmax()], joint_d
+        short = np.where(arm.open, np.maximum(arm.aim - joint_d, 0), arm.aim - joint_d)
+        miss = np.array([lay @ np.abs(np.where(arm.open, np.maximum(wanted - joint_d, 0), wanted - joint_d)), lay.sum()])
     elif arm.seen is None and not x.any():
         arm.remember_touch(d, normal)
     H, g, cost = np.zeros((7, 7)), np.zeros(7), 0.
@@ -260,9 +259,28 @@ def _frame_terms(arm, x, body, frame):
         if arm.seen is None:
             add(np.einsum("ni,nik->nk", normal[arm.hand], jacobian[arm.hand]) * CM, (arm.gap - d[arm.hand]) * CM, TOUCH * arm.touch / arm.hand.sum())
         else:
-            root, aim = np.sqrt(ease), arm.from_d + ease * (wanted - arm.from_d)  # from where the motion has it to its place, step by step
-            add(np.einsum("ni,nik->nk", joint_normal, joint_jacobian) * CM * root[:, None], (aim - joint_d) * CM * root, TOUCH / len(ease))
+            root = np.sqrt(ease)
+            add(np.einsum("ni,nik->nk", joint_normal, joint_jacobian) * CM * root[:, None], short * CM * root, TOUCH / len(ease))
     return cost, H, g, max(0., -float(d.min())), miss
+
+
+def _lead(arms, body, frames):
+    """Where the joints of the hand are led in every frame: to their place while the hand lies on the body, and before and after that step by step from where the motion has them.
+    Distances were noted up to FAR_MM: of such a joint it is only known that it is no nearer (open), and it follows the others"""
+    led = [f for f, arm in enumerate(arms) if arm.seen is not None and arm.seen[3].any()]
+    on = np.array([f for f in led if arms[f].seen[2].any()], int)
+    for f in led:
+        arm = arms[f]
+        arm.from_d, normal = _distance(body, *frames[f], arm.seen[0])
+        arm.touch, arm.normal = float(arm.seen[3].max()), normal[arm.seen[3].argmax()]
+        arm.open = arm.seen[1] >= FAR_MM / 1000
+        arm.way = arm.seen[1] - arm.from_d
+    for f in led:
+        arm = arms[f]
+        if len(on) and not arm.seen[2].any():  # on the way: the notes tell of the place it goes to or comes from
+            there = arms[on[np.abs(on - f).argmin()]]
+            arm.open, arm.way = there.open, there.way
+        arm.aim = np.where(arm.open, np.minimum(arm.from_d, FAR_MM / 1000), arm.from_d + arm.seen[3] * arm.way)
 
 
 def _solve(arms, body, frames, fps, check):
@@ -276,6 +294,7 @@ def _solve(arms, body, frames, fps, check):
     low[:, 3], high[:, 3] = np.array([a.bend_range for a in arms]).T
     low[:, 4:][[a.seen is None for a in arms]] = high[:, 4:][[a.seen is None for a in arms]] = 0
     x, best, damping, deepest, miss = np.zeros((n, size)), None, 1., None, None
+    _lead(arms, body, frames)
     for _ in range(MAX_ITERATIONS):
         check()
         terms = [_frame_terms(arm, x[f], body, frames[f]) for f, arm in enumerate(arms)]

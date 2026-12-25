@@ -62,3 +62,13 @@ def test_a_dark_blot_in_the_generated_skin_goes_and_the_grain_stays(merita):
     around = asked & ~blot
     assert np.abs(new[blot].mean(0) - new[around].mean(0)).max() < 0.07
     assert (new[around] - new[around].mean(0)).std() > 0.7 * grain.std()
+
+
+def test_a_strand_of_dark_hair_before_the_neck_is_not_painted_on_the_skin(merita):
+    photo_extend = importlib.import_module(f"{merita.__name__}.moving_head.photo_extend")
+    skin = np.array([0.76, 0.58, 0.47])
+    gen = np.tile(skin, (4, 1))
+    pho = np.stack((skin * 0.95, skin * 0.85, skin * 0.55, np.array([0.12, 0.10, 0.10])))  # skin, its soft shadow, hair mixed with skin, hair
+    s = photo_extend.strand(gen, pho, np.ones(4))
+    assert s[0] == 0 and s[1] < 0.05 and s[2] > 0.95 and s[3] == 1
+    assert (photo_extend.strand(gen, pho, np.zeros(4)) == 0).all()  # on hair the photo may be as dark as it likes

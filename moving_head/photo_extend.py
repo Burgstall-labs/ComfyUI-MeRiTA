@@ -69,6 +69,12 @@ def under_chin(off, border, below):
     return (1 - sm((off - 0.14) / 0.08)) * (1 - sm((border - 0.012) / 0.010)) * sm((below + 0.02) / 0.01)
 
 
+def strand(gen, pho, skinlike):
+    """0 to 1: where the photo shows a strand of dark hair, or its shadow, in front of what is skin on the surface. gen, pho: colours of both, averaged over a few millimetres.
+    The hue of such a mixture is still near that of skin; it is the light that is missing"""
+    return skinlike * sm((0.80 - (pho.sum(1) + 0.06) / (gen.sum(1) + 0.06)) / 0.12)
+
+
 def background(img):
     """soft mask of the white studio background: near-white areas that reach the picture edge, a few pixels grown"""
     m = (img.min(2) > 0.88).astype("u1")
@@ -200,7 +206,10 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
     le = (e[s7][jj] * al).sum(1) / np.maximum(al.sum(1), 1)
     e = np.maximum(e, (sm((le[j] - 0.45) / 0.25) * sm(Wt / 0.35) * (kind < 0.30)))
     worn = 0.0 if garment is None else (garment[q] * w[..., 0]).sum(1)
-    e = e * (1 - worn)
+    hides = strand(gen, pho, skinlike)
+    if (hides[::3] > 0.3).any():  # and a few millimetres around it, where the photo is half hair
+        hides = np.maximum(hides, skinlike * sm((0.007 - cKDTree(Q[::3][hides[::3] > 0.3]).query(Q, workers=6)[0]) / 0.004))
+    e = e * (1 - worn) * (1 - hides)
     # fade out before the photo runs into cloth on the neck, instead of stopping at an edge
     stop = (Wt > 0.35) & (kind > 0.26) & (skinlike > 0.5) & (Q[:, 1] < chin) & (dq > 0.012)
     tl = cKDTree(Q[stop][::5]) if stop.sum() > 50 else None
