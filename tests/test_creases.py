@@ -98,3 +98,33 @@ def test_a_lining_lies_behind_the_surface_with_whole_normals(merita):
     assert ((where - points[source])[:, 2] < 0).all() and (normal[:, 2] < 0).all()
     a, b, c = where[:3]
     assert np.cross(b - a, c - a)[2] < 0
+
+
+def test_lumpy_skin_becomes_even(merita):
+    points, faces = sheet(41, 1.2e-3)
+    middle = points[20 * 41 + 20]
+    far = np.linalg.norm(points - middle, axis=1)
+    lumps = points.copy()
+    lumps[:, 2] += 0.0015 * np.sin(points[:, 0] * 1500) * np.sin(points[:, 1] * 1300) * (far < 0.010)
+    out, moved = part(merita).even_out(lumps, faces, far < 0.018)
+    before, after = (np.abs(p[:, 2] - points[:, 2])[far < 0.010] for p in (lumps, out))
+    assert before.max() > 1.2e-3 and after.max() < 0.4e-3 and after.mean() < 0.25 * before.mean()
+    assert (out[far >= 0.018] == lumps[far >= 0.018]).all() and not moved[far >= 0.018].any()
+
+
+def test_even_skin_is_left_alone(merita):
+    """also where it is curved like a cheek and cut into triangles of uneven size"""
+    points, faces = sheet(41, 1.2e-3)
+    points[:, :2] += np.random.default_rng(0).uniform(-3e-4, 3e-4, (len(points), 2))
+    points[:, 2] = 0.07 - np.sqrt(0.07**2 - ((points[:, :2] - points[:, :2].mean(0)) ** 2).sum(1))
+    out, moved = part(merita).even_out(points, faces, np.ones(len(points), bool))
+    assert not moved.any() and (out == points).all()
+
+
+def test_even_skin_keeps_a_texture_seam_closed(merita):
+    points, faces = sheet(41, 1.2e-3)
+    points[:, 2] += 0.0015 * np.sin(points[:, 0] * 1500) * np.sin(points[:, 1] * 1300)
+    left = faces[:, 0] % 41 < 20
+    out, moved = part(merita).even_out(np.r_[points, points], np.r_[faces[left], faces[~left] + len(points)], np.ones(2 * len(points), bool))
+    used = np.intersect1d(np.unique(faces[left]), np.unique(faces[~left]))
+    assert moved.any() and np.allclose(out[used], out[used + len(points)], atol=1e-9)

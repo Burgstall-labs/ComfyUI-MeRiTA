@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 NEAR, FAR = 10.0, 18.0  # mm outside the outline: up to NEAR the skin takes the photograph fully, at FAR not any more
 NARROW, DEEP = 5.0, 1.5  # mm: pits up to this width and deeper than this are closed
 LARGE = 30.0  # mm2: from here on it is the ear canal, which stays open
+SLOPE = 2.0  # how steeply thick hair comes down to an ear
 LIGHT = np.array([0.3, 0.59, 0.11])
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
@@ -173,6 +174,13 @@ def unseen(points, old, outside, ear, skin):
 def join(face, outside):
     """How much of the paint a place takes next to the new face, whose colours the skin there already continues. face: mm to it; outside: mm outside the outline of the ear"""
     return np.maximum(sm((face - 2.0) / 7.0), 1 - sm(outside / 4.0))
+
+
+def pressed(above, outside):
+    """How far down (mm) hair goes that stands `above` over an ear, `outside` its outline: all the way next to it. Thick hair slopes down to it, a wall would show as smeared streaks"""
+    t = np.clip((outside - 4) / 4, 0, 1)
+    above = np.maximum(above, 0)
+    return np.maximum(above * (1 - t * t * (3 - 2 * t)), above - SLOPE * np.maximum(outside - 4, 0))
 
 
 def clear_of_hair(mm):

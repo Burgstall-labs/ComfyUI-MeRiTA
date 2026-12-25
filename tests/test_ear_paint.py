@@ -284,3 +284,20 @@ def test_an_ear_that_hair_covers_is_no_whole_ear(merita):
     outline = lambda high: np.c_[30 * np.cos(a), high / 2 * np.sin(a)] * 3.0
     assert ear.whole(outline(58.0), 3.0) and not ear.whole(outline(27.0), 3.0)
     assert ear.fits(np.array([1.0, 3.0]), ()) == 2.0  # without ends all points count the same
+
+
+def test_thick_hair_beside_an_ear_slopes_down_and_is_no_wall(merita):
+    ear_paint = part(merita)
+    outside = np.arange(-3, 40, 0.5)
+    down = ear_paint.pressed(np.full(len(outside), 30.0), outside)
+    left = 30 - down  # what still stands over the ear
+    assert (left[outside <= 4] < 0.01).all() and (left[outside > 25] == 30).all()
+    assert np.diff(left).max() / 0.5 < 2.6 and (np.diff(left) >= -1e-9).all()
+
+
+def test_thin_hair_beside_an_ear_keeps_its_short_slope(merita):
+    ear_paint = part(merita)
+    outside = np.arange(-3, 40, 0.5)
+    t = np.clip((outside - 4) / 4, 0, 1)
+    assert np.allclose(ear_paint.pressed(np.full(len(outside), 3.0), outside), 3 * (1 - t * t * (3 - 2 * t)))
+    assert (ear_paint.pressed(np.full(len(outside), -2.0), outside) == 0).all()

@@ -1,4 +1,6 @@
-"""Smooths out the crumpled spots of the generated surface: small triangles that lie the wrong way round show as black slivers."""
+"""Smooths out the crumpled spots of the generated surface: small triangles that lie the wrong way round show as black slivers.
+
+Beside the new face the generated skin may also be lumpy, with no triangle the wrong way round: even_out."""
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -6,6 +8,10 @@ from scipy.sparse import coo_matrix
 COHERENT = 0.6  # how much the triangles around one must agree on a direction before it can be called wrong
 ROUNDS = 40
 LEAN = np.cos(np.radians(30))  # next to the new face a triangle that leans this much is a dent
+
+REACH = 0.006  # metres: lumps narrower than about twice this are evened out
+LUMP = 0.00015  # skin that stays closer than this to its even shape is left alone
+MOST = 0.004
 
 
 def weld(points):
@@ -27,15 +33,49 @@ def flipped(points, faces, soft=None):
     return (length > COHERENT * total) & ((n * around).sum(1) < limit * size * length)
 
 
-def smooth_out(points, faces, soft=None):
-    """-> points with the crumpled spots spread out between their neighbours, which points moved"""
+def _links(points, faces):
+    """-> index of the first point at the same place, triangles of those points, which points are neighbours, how many each has"""
     same = weld(points)
     f = same[faces]
     f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
     e = np.concatenate([f[:, [k, (k + 1) % 3]] for k in range(3)])
     links = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(points),) * 2).tocsr()
     links.data[:] = 1
-    count = np.maximum(np.asarray(links.sum(1)).ravel(), 1)
+    return same, f, links, np.maximum(np.asarray(links.sum(1)).ravel(), 1)
+
+
+def even_out(points, faces, where):
+    """-> points with the lumps and pits of skin that should be smooth evened out, which points moved. Only points of `where` move, and even skin stays as it is"""
+    same, f, links, count = _links(points, faces)
+    k = np.flatnonzero((np.bincount(same, weights=where, minlength=len(points)) > 0) & (np.bincount(f.ravel(), minlength=len(points)) > 0))
+    if not len(k):
+        return points.copy(), np.zeros(len(points), bool)
+    near = links[k]
+    edge = np.median(np.linalg.norm(points[np.repeat(k, np.diff(near.indptr))] - points[near.indices], axis=1))
+    rounds = int(np.clip(2 * (REACH / edge) ** 2, 10, 400))
+
+    def spread(x, times):
+        x = x.copy()
+        for _ in range(times):
+            x[k] = (x[k] + (near @ x) / count[k].reshape((-1,) + (1,) * (x.ndim - 1))) / 2
+        return x
+
+    even = spread(points, rounds)
+    even += spread(points - even, rounds)  # gives the roundness of the cheek back
+    move = even - points
+    # how lumpy the skin is around each point: what leaves the surface counts, not what slides along it
+    height = np.zeros(len(points))
+    height[k] = np.abs((move * normals(even, f, np.zeros_like(points)))[k].sum(1))
+    height = spread(height, max(rounds // 4, 3))
+    much = np.clip(height / LUMP - 1, 0, 1)
+    much = much * much * (3 - 2 * much)
+    move *= (much * np.minimum(1, MOST / np.maximum(np.linalg.norm(move, axis=1), 1e-12)))[:, None]
+    return (points + move)[same] if much.any() else points.copy(), (much > 0)[same]
+
+
+def smooth_out(points, faces, soft=None):
+    """-> points with the crumpled spots spread out between their neighbours, which points moved"""
+    same, f, links, count = _links(points, faces)
     if soft is not None:
         soft = np.bincount(same, weights=soft, minlength=len(points)) > 0
     out = points.copy()

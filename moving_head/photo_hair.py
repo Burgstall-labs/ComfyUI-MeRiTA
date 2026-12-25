@@ -529,7 +529,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             q = np.clip(np.round(xy).astype(int), 0, 1023)
             o_ = OE[n][q[:, 1], q[:, 0]]
             L_ = ZE[n][q[:, 1], q[:, 0]] + (-1.0 + 1.2 * np.maximum(o_ + over, 0)) / 1000 / S0
-            ex = np.maximum(zz - L_, 0) * S0 * (1 - sm((o_ - 4) / 4))
+            ex = ear_paint.pressed((zz - L_) * S0 * 1000, o_) / 1000
             X -= ex[:, None] * AX[n][:, 2]
             mm = np.maximum(mm, ex)
         return X, mm
@@ -1544,12 +1544,16 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     KF = [f[k_] for (_, _, f), k_ in zip(MS, KF)]
     # crumpled spots of the generated surface show as black slivers
     all_ = np.concatenate([f + a for f, a in zip(KF, start)])
-    by_face = np.zeros(len(all_v := np.concatenate(NP)), bool)
+    by_face, bare = np.zeros((2, len(all_v := np.concatenate(NP))), bool)
     if len(face_front):
-        beside_ = (cKDTree(face_front).query(U, workers=8)[0] < 0.025) & (U[:, 1] < gv[z["eyes"]][:, 1].mean()) & ~HU & ~EAR & ~garment
+        way_ = cKDTree(face_front).query(U, workers=8)[0]
+        skin_ = (way_ < 0.040) & (U[:, 1] < gv[z["eyes"]][:, 1].mean()) & ~HU & ~EAR & ~garment
         for a, r, k in zip(start, reg, range(len(MS))):
-            by_face[a : a + len(r)][r] = beside_[off[k] : off[k + 1]]
+            by_face[a : a + len(r)][r] = (skin_ & (way_ < 0.025))[off[k] : off[k + 1]]
+            bare[a : a + len(r)][r] = skin_[off[k] : off[k + 1]]
     y, moved = creases.smooth_out(all_v, all_, by_face)
+    y, evened = creases.even_out(y, all_, bare)
+    moved |= evened
     touched = np.zeros(len(y), bool)
     touched[all_[moved[all_].any(1)]] = True
     old_ = np.concatenate(turned)
@@ -1562,6 +1566,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         for (q, _, _), u_ in zip(MS, uvs):
             q["attributes"]["TEXCOORD_0"] = w_.accessor(u_.astype("float32"), "VEC2", 34962)
     rep["crumpled_points_smoothed"] = int(moved.sum())
+    rep["lumpy_skin_evened"] = int(evened.sum())
     rep["stretched_old_hair_removed"] = nst
     rep["old_hair_before_the_face_removed"] = nsh
     tx = w_.png(Image.fromarray((AT * 255).round().clip(0, 255).astype("u1")))
