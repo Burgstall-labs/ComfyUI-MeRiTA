@@ -25,6 +25,41 @@ def tone(t, avg, skin_rgb):
     return t * s + (t @ np.array([0.3, 0.59, 0.11]))[:, None] * (1 - s)
 
 
+def carry(points, colour, known, asked, more=None, step=0.002, fine=0.004, near=0.025, far=0.055):
+    """Skin that no portrait shows, between skin that they show: under the chin it would be a block of the generated colour. It takes the photographed colour around it, evened out
+    the more the further away that is, and keeps its own grain. known: how much of each point is photographed; asked: how much each point wants (0 to 1);
+    more: (points, colours) of photographed skin on another surface, so that two surfaces that meet take the same colour. Fades out from `near` to `far` m"""
+    good = np.flatnonzero(known > 0.6)
+    want = np.flatnonzero(asked > 0.01)
+    sources = [(points[good], colour[good])] + ([more] if more is not None else [])
+    if sum(len(x) for x, _ in sources) < 200 or not len(want):
+        return colour
+
+    def cells(x, c, size):
+        i = np.unique(np.floor(x / size).astype(int), axis=0, return_inverse=True)[1].ravel()
+        n = np.bincount(i)
+        mean = lambda a: np.stack([np.bincount(i, a[:, k]) / n for k in range(3)], 1)
+        return mean(x), mean(c)
+
+    gp, gc = cells(*(np.concatenate(a) for a in zip(*sources)), 2 * step)
+    wp, wc = cells(points[want], colour[want], step)
+    d, j = cKDTree(gp).query(wp, k=min(48, len(gp)), workers=6)
+    s = np.maximum(fine, 0.7 * d[:, :1])
+    w = np.exp(-0.5 * (d / s) ** 2)
+    goal = (gc[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    e, i = cKDTree(wp).query(wp, k=min(24, len(wp)), workers=6)
+    w = np.exp(-0.5 * (e / fine) ** 2)
+    own = (wc[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    shift = (goal - own) * (1 - sm((d[:, :1] - near) / (far - near)))
+    # from the cells back to the points, without steps
+    e, i = cKDTree(wp).query(points[want], k=min(6, len(wp)), workers=6)
+    w = 1 / np.maximum(e, 2e-4)
+    shift = (shift[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    out = colour.copy()
+    out[want] = np.clip(colour[want] + shift * asked[want][:, None], 0, 1)
+    return out
+
+
 def background(img):
     """soft mask of the white studio background: near-white areas that reach the picture edge, a few pixels grown"""
     m = (img.min(2) > 0.88).astype("u1")
@@ -55,8 +90,8 @@ def smooth_normals(v, n, f, r=0.010):
     return o
 
 
-def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin, garment=None):
-    """garment: vertices of cv that keep their texture. Returns new texture, per-texel weight map, and positions/weights of the changed texels"""
+def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin, garment=None, more=None):
+    """garment: vertices of cv that keep their texture. more: photographed points and colours of the face. Returns new texture, per-texel weight map, and positions/weights of the changed texels"""
     H, W = IM.shape[:2]
     fs = faces[(bd[faces] < 0.10).all(1)]
     sN = smooth_normals(cv, cN, fs)
@@ -193,6 +228,10 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         t2[pt] = np.maximum(t2[pt], a[:, 0])
         mm[k] = t2
         m = mm
+    asked = (1 - sm(e / 0.6)) * skinlike * (1 - worn) * (1 - sm((dq - 0.06) / 0.035))
+    new = carry(Q, new, e * (1 - worn), asked, more)
+    shown = e * (1 - worn) > 0.6
+    m[k] = np.maximum(m[k], asked)
     out[k] = new
     # carry the new colours over the island borders
     sheet = Texels(all_uv * [W, H], np.zeros(len(all_uv), bool), W, H)
@@ -217,5 +256,6 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         out,
         Q,
         e,
+        (Q[shown], new[shown]),
         dict(extended_texels=int((e > 0.5).sum()), neck_hue_gain_p95=round(hue, 3), kind_median=round(float(np.median(kind[Wt > 0.35])), 3)),
     )

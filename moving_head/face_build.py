@@ -872,7 +872,9 @@ def build_face(
         eb_ = np.flatnonzero((np.abs(bt) < 0.002) & (np.arange(len(bt)) % 3 == 0))
         ears_ = np.zeros(nv, bool)
         [np.logical_or(ears_, G[k_], out=ears_) for k_ in G if k_ == "ears"]
-        IM2, Qe, ee, re_ = photo_extend.extend(
+        ext_ = (G["skin_exterior"].astype(float)[q] * bb[k]).sum(1) * (1 - worn_)
+        clear_ = (Wt > 0.6) & (ext_ > 0.5)
+        IM2, Qe, ee, shown_, re_ = photo_extend.extend(
             IM,
             cv2_,
             cN2,
@@ -894,6 +896,7 @@ def build_face(
             accessor(d, b, prim["attributes"]["TEXCOORD_0"])[accessor(d, b, prim["indices"]).reshape(-1, 3).astype(int)],
             float(gw[G["chin_region"]][:, 1].min()),
             garment_,
+            (P[clear_], C_[clear_]),
         )
         rep.update(re_)
         Image.fromarray((np.clip(IM2, 0, 1) * 255 + 0.5).astype("u1")).save(folder + "/base_albedo.png")
@@ -917,7 +920,10 @@ def build_face(
         )
         pw = np.maximum(pw, np.clip(an_[k] * 1.6, 0, 1) * sm(Wt / 0.35)) * (1 - worn_)
         rep["border_tone_shift_p95"] = round(float(np.percentile(np.abs(lr[k][np.abs(bt) < 0.006]), 95)), 3)
-        col = col * (1 - pw)[:, None] + C_ * pw[:, None]
+        # the face fades into what the body really shows (IM2); outer skin that no portrait shows takes the photographed colour around it, on the face as on the body
+        gen_ = tex(IM2, cuv[tr[:, 0]] * (1 - b1 - b2)[:, None] + cuv[tr[:, 1]] * b1[:, None] + cuv[tr[:, 2]] * b2[:, None])
+        col = gen_ * (1 - pw)[:, None] + C_ * pw[:, None]
+        col = photo_extend.carry(P, col, pw * (ext_ > 0.5), (1 - sm(pw / 0.6)) * ext_, shown_)
         B[k] = col
         rep["photo_texel_share"] = round(float((pw > 0.5)[(G["skin_exterior"][q]).all(1)].mean()), 3)
         kv = np.unique(cf[ki])
