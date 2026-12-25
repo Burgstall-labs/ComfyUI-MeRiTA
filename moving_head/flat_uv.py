@@ -1,16 +1,22 @@
 """Triangles without room in the texture. When a surface is unfolded, a few small triangles from all over it end up pressed to a line on
 one and the same spot on the border of the picture, and show as light or dark glints. They take their colour from a neighbour instead."""
 
+import cv2
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from .creases import weld
 from .glb_edit import Writer, accessor
+from .raster import raster
+from .texels import Texels
 
 ROOM = 1.0  # texels, a triangle with less, and with less than SHARE of what its size asks for, has no picture of its own
 SHARE = 0.3
 OFF = 0.1  # colour difference (0 ... 1) from which it can be seen
+CELLS = (4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128)  # sides of the places for new patches, texels
+MARGIN = 2  # texels left free around a patch
 
 
 def pressed_ones(uv, points, faces, size):
@@ -64,17 +70,104 @@ def separate_file(d, b, primitives, size):
     return new
 
 
+def room(uv, points, faces, texture, wanted):
+    """Pressed triangles of `wanted` that have points of their own get a patch in an unused part of the picture, as large as their size asks
+    for and in the colour around them. -> uv, texture, how many triangles. What finds no place is left as it is."""
+    h, w = texture.shape[:2]
+    pressed = pressed_ones(uv, points, faces, texture.shape)
+    mine = _apart(len(uv), faces, pressed & wanted)
+    if not mine.any():
+        return uv, texture, 0
+    # what the other triangles read is taken, with the neighbours a renderer mixes in
+    used = raster(uv[faces[~pressed]] * [w, h] - 0.5, np.zeros((int((~pressed).sum()), 3)), w, h)[0] >= 0
+    free = cv2.dilate(used.astype("u1"), np.ones((9, 9), "u1")) == 0
+    # texels per length, and the colour at every place of the surface that is painted
+    good = faces[~pressed]
+    a, b, c = (points[good[:, k]] for k in range(3))
+    t = uv[good] * [w, h]
+    e, f = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+    scale = np.sqrt(np.median((np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) / 2)[area > 0] / area[area > 0]))
+    same = weld(points)
+    total, count = np.zeros((len(points), 3)), np.zeros(len(points))
+    x, y = ((0.8 * t + 0.2 * t.mean(1, keepdims=True)).reshape(-1, 2)).astype(int).T
+    np.add.at(total, same[good.ravel()], texture[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)])
+    np.add.at(count, same[good.ravel()], 1)
+    pieces = []
+    q = faces[mine]
+    label = connected_components(coo_matrix((np.ones(2 * len(q)), (q[:, [0, 0]].ravel(), q[:, [1, 2]].ravel())), shape=(len(uv),) * 2))[1]
+    for k in np.unique(label[q[:, 0]]):
+        which = np.flatnonzero(mine)[label[q[:, 0]] == k]
+        ids, local = np.unique(faces[which], return_inverse=True)
+        local = local.reshape(-1, 3)
+        flat = (points[ids] - points[ids].mean(0)) @ np.linalg.svd(points[ids] - points[ids].mean(0))[2][:2].T * scale
+        flat -= flat.min(0)
+        e, f = flat[local[:, 1]] - flat[local[:, 0]], flat[local[:, 2]] - flat[local[:, 0]]
+        turn = e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
+        need = int(np.ceil(flat.max())) + 2 * MARGIN
+        known = count[same[ids]] > 0
+        if (turn.min() < 0 < turn.max()) or need > CELLS[-1] or not known.any():
+            continue  # folded over itself, too large, or nothing to take the colour from
+        colour = np.zeros((len(ids), 3))
+        colour[known] = total[same[ids[known]]] / count[same[ids[known]], None]
+        colour[~known] = colour[known].mean(0)
+        _smooth(colour, local, known)
+        pieces.append((need, which, ids, local, flat, colour))
+    out, painted, done, places = uv.copy(), texture.copy(), 0, {}
+    for need, which, ids, local, flat, colour in sorted(pieces, key=lambda p: -p[0]):
+        for side in (s for s in CELLS if s >= need):
+            if side not in places:
+                ys, xs = h // side, w // side
+                whole = free[: ys * side, : xs * side].reshape(ys, side, xs, side).all((1, 3))
+                places[side] = [(j * side, i * side) for j, i in zip(*np.nonzero(whole))]
+            while places[side] and not free[places[side][-1][0] :, places[side][-1][1] :][:side, :side].all():
+                places[side].pop()
+            if places[side]:
+                break
+        else:
+            continue
+        y0, x0 = places[side].pop()
+        free[y0 : y0 + side, x0 : x0 + side] = False
+        at = flat + (side - flat.max(0)) / 2
+        cell = Texels(at[local], np.zeros(len(local), bool), side, side)
+        on = cell.face >= 0
+        patch = np.zeros((side * side, 3))
+        patch[on] = (colour[local[cell.face[on]]] * cell.share[on, :, None]).sum(1)
+        patch = patch.reshape(side, side, 3)
+        near = distance_transform_edt(~on.reshape(side, side), return_distances=False, return_indices=True)
+        painted[y0 : y0 + side, x0 : x0 + side] = patch[near[0], near[1]]
+        out[ids] = (at + [x0, y0]) / [w, h]
+        done += len(which)
+    if not done:
+        return uv, texture, 0
+    return out, painted, done
+
+
+def _apart(count, faces, chosen):
+    """those of the chosen triangles that share no point with a triangle that is not"""
+    while True:  # one that shares a point with one that stays has to stay too, or the one that stays is stretched across the picture
+        own = np.ones(count, bool)
+        own[faces[~chosen]] = False
+        left = chosen & own[faces].all(1)
+        if (left == chosen).all():
+            return left
+        chosen = left
+
+
+def _smooth(colour, faces, known):
+    """gives the points without a known colour that of their neighbours, in place"""
+    i, j = faces[:, [0, 1, 2, 1, 2, 0]].ravel(), faces[:, [1, 2, 0, 0, 1, 2]].ravel()
+    near = coo_matrix((np.ones(len(i)), (i, j)), shape=(len(colour),) * 2).tocsr()
+    ways = np.asarray(near.sum(1))
+    for _ in range(100):
+        colour[~known] = (near @ colour / np.maximum(ways, 1))[~known]
+
+
 def move(uv, points, faces, texture):
     """-> uv with the pressed triangles that show moved onto the picture of a neighbour, how many. uv: v runs down the picture (height, width, 3; 0 ... 1)"""
     h, w = texture.shape[:2]
     pressed = pressed_ones(uv, points, faces, texture.shape)
-    while True:  # a triangle that shares a point with one that stays has to stay too, or the one that stays is stretched across the picture
-        own = np.ones(len(uv), bool)
-        own[faces[~pressed]] = False
-        free = pressed & own[faces].all(1)
-        if (free == pressed).all():
-            break
-        pressed = free
+    pressed = _apart(len(uv), faces, pressed)
     if not pressed.any():
         return uv, 0
     m = (uv[faces] * [w, h]).mean(1).astype(int)

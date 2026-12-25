@@ -18,7 +18,7 @@ from .hair_labels import label_hair
 from .neck import distance, neck_paint
 from .raster import raster
 from .texels import Texels
-from .long_hair import ARMS, below_the_chin, calm_edge, closed, deep_inside, ends, even_skin, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, without_cloth
+from .long_hair import ARMS, below_the_chin, calm_edge, closed, covers, deep_inside, ends, even_skin, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, without_cloth
 from .under_hair import border, buried, calm, cover, four_bones, moving_skin, raise_hair, reach
 
 
@@ -281,7 +281,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     uvs = [accessor(d, b, q["attributes"]["TEXCOORD_0"]).astype("f8") for q, _, _ in MS]
     first_ = np.cumsum([0] + [len(v) for _, v, _ in MS])
     all_f, all_v = np.concatenate([f + a for (_, _, f), a in zip(MS, first_)]), np.concatenate([v for _, v, _ in MS])
-    # triangles without room in the texture share their pixels with others from anywhere on the body: they are never painted
+    # those of the head get a patch of their own in the unused part of the picture, so that they can be painted like the rest
+    uv_, TX, roomed = flat_uv.room(np.concatenate(uvs), all_v, all_f, TX, np.concatenate(reg)[all_f].all(1))
+    uvs = np.split(uv_, first_[1:-1])
+    rep["triangles_given_room"] = roomed
+    painted = painted or roomed > 0
+    # what is still without room shares its pixels with others from anywhere on the body: it is never painted
     flat_ = np.split(flat_uv.pressed_ones(np.concatenate(uvs), all_v, all_f, TX.shape), np.cumsum([len(f) for _, _, f in MS])[:-1])
     uv_, glints = flat_uv.move(np.concatenate(uvs), all_v, all_f, TX)
     uvs = np.split(uv_, first_[1:-1])
@@ -653,13 +658,16 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     pm = np.where(b_ > 0.05, a_ / np.maximum(b_, 1e-6), 1.0)
     if low.any():
         pm = np.maximum(pm, 1 - sm((cKDTree(U[low]).query(sv, workers=8)[0] - 0.002) / 0.004))
+    shown_ = pm
+    if length is not None:
+        pm = covers(sv, pm, dh, chin_y)
     ds = TN.query(sv, workers=8)[0]
     if garment.any():
         clear = sm(0.5 + (cKDTree(U[garment]).query(sv, workers=8)[0] - dh) / 0.006)
     fr_ = ds / (ds + dh + 1e-9)
     far_ = sm((np.minimum(dh, ds) - 0.002) / 0.004)
     kf = kf * (1 - far_) + sm((fr_ - 0.4) / 0.2) * far_
-    kf = np.maximum(kf * sm((pm - 0.15) / 0.4), sm((pm - 0.7) / 0.2) * sm((b_ - 0.15) / 0.25))
+    kf = np.maximum(kf * sm((pm - 0.15) / 0.4), sm((shown_ - 0.7) / 0.2) * sm((b_ - 0.15) / 0.25))
     if garment.any():
         kf *= clear
     kv = (dh < 0.008) | ((dh < 0.025) & (ds > 1.5 * dh)) | ((dh < 0.025) & (pm > 0.3) & (b_ > 0.15))
@@ -1410,7 +1418,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     for (q, _, _), y, n_ in zip(MS, NP, np.split(nn_, start[1:-1])):
         q["attributes"]["POSITION"] = w_.accessor(y.astype("float32"), "VEC3", 34962, True)
         q["attributes"]["NORMAL"] = w_.accessor(n_.astype("float32"), "VEC3", 34962)
-    if glints:
+    if glints or roomed:
         for (q, _, _), u_ in zip(MS, uvs):
             q["attributes"]["TEXCOORD_0"] = w_.accessor(u_.astype("float32"), "VEC2", 34962)
     rep["crumpled_points_smoothed"] = int(moved.sum())

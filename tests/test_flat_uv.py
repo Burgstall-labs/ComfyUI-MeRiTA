@@ -124,3 +124,62 @@ def test_the_new_points_of_a_file_carry_everything_the_old_ones_had(merita, tmp_
     f = glb.accessor(d, b, q["indices"]).reshape(-1, 3)
     for number, old in ((q["attributes"]["POSITION"], points.astype("f4")), (q["attributes"]["JOINTS_0"], joints), (q["targets"][0]["POSITION"], bend)):
         assert (glb.accessor(d, b, number)[f] == old[faces]).all()
+
+
+def wide(pressed=(), together=False):
+    """the same sheet in a picture twice as wide: its right half is unused; together: the pressed triangles are the two halves of one square and share points"""
+    points, uv, faces, picture = sheet(() if together else pressed)
+    if together:
+        a, n = faces[pressed[0]], len(points)
+        corners = np.r_[a, faces[pressed[1]][2]]
+        points, uv = np.r_[points, points[corners]], np.r_[uv, EDGE, [[0.9999, 0.6]]]
+        faces[list(pressed)] = [[n, n + 1, n + 2], [n, n + 2, n + 3]]
+    return points, uv * [0.5, 1], faces, np.concatenate((picture, np.ones_like(picture)), 1)
+
+
+def inside(picture, uv, face):
+    """colours in the middle and near the corners of a triangle"""
+    share = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / [[3], [6], [6], [6]]
+    x, y = ((share @ uv[face]) * picture.shape[1::-1]).astype(int).T
+    return picture[y, x]
+
+
+def test_pressed_triangles_get_room_of_their_own_where_the_picture_is_unused(merita):
+    """one from the red half and one from the blue half: each gets a patch in the unused part, as large as its size asks for and in the colour around it"""
+    flat = part(merita)
+    points, uv, faces, picture = wide((57, 62))
+    out, painted, n = flat.room(uv, points, faces, picture, np.ones(len(faces), bool))
+    assert n == 2 and not flat.pressed_ones(out, points, faces, painted.shape).any()
+    others = np.setdiff1d(np.arange(len(uv)), faces[[57, 62]])
+    assert (out[others] == uv[others]).all() and (painted[:, :120] == picture[:, :120]).all()
+    assert np.allclose(inside(painted, out, faces[57]), (0.7, 0.1, 0.1), atol=0.01) and np.allclose(inside(painted, out, faces[62]), (0.1, 0.1, 0.7), atol=0.01)
+    texels = out[faces] * [256, 128]
+    for i in (57, 62):
+        sides = np.linalg.norm(texels[i] - np.roll(texels[i], 1, 0), axis=1) / np.linalg.norm(points[faces[i]] - np.roll(points[faces[i]], 1, 0), axis=1)
+        usual = np.linalg.norm(texels[0, 1] - texels[0, 0]) / np.linalg.norm(points[faces[0, 1]] - points[faces[0, 0]])
+        assert np.allclose(sides, usual, rtol=0.1), "its shape and size are those of the surface"
+        assert texels[i, :, 0].min() >= 128 + 2 and (texels[i].min(0) >= 2).all() and (texels[i].max(0) <= [254, 126]).all()
+    apart = np.maximum(texels[57].min(0) - texels[62].max(0), texels[62].min(0) - texels[57].max(0)).max()
+    assert apart >= 2, "a renderer that mixes neighbouring texels must not mix the two"
+
+
+def test_pressed_triangles_that_share_points_stay_together_in_their_new_room(merita):
+    flat = part(merita)
+    points, uv, faces, picture = wide((57, 57 + 64), together=True)
+    out, painted, n = flat.room(uv, points, faces, picture, np.ones(len(faces), bool))
+    assert n == 2 and not flat.pressed_ones(out, points, faces, painted.shape).any()
+    assert np.allclose(inside(painted, out, faces[57]), (0.7, 0.1, 0.1), atol=0.01) and np.allclose(inside(painted, out, faces[57 + 64]), (0.7, 0.1, 0.1), atol=0.01)
+
+
+def test_only_the_wanted_pressed_triangles_get_room(merita):
+    points, uv, faces, picture = wide((57, 62))
+    wanted = np.zeros(len(faces), bool)
+    wanted[57] = True
+    out, painted, n = part(merita).room(uv, points, faces, picture, wanted)
+    assert n == 1 and (out[faces[62]] == uv[faces[62]]).all() and not (out[faces[57]] == uv[faces[57]]).all()
+
+
+def test_without_unused_room_in_the_picture_everything_stays(merita):
+    points, uv, faces, picture = sheet((57, 62))
+    out, painted, n = part(merita).room(uv, points, faces, picture, np.ones(len(faces), bool))
+    assert n == 0 and out is uv and painted is picture

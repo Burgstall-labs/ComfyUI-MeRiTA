@@ -417,3 +417,9 @@ def test_spots_on_the_neck_that_no_picture_shows_follow_the_skin_around_them(mer
     # a spot in the texture between the points counts as well
     between = np.flatnonzero(shadow & (points[:, 1] > -0.02) & (points[:, 0] < 0.035))
     assert (may[between] > 0.9).all() and module.spots(np.array([[0.51, 0.45, 0.38]]), new[between[:1]])[0] == 1
+
+
+def test_the_new_hair_covers_the_generated_ends_that_hang_lower_than_in_the_pictures(merita):
+    points = np.array([[0, 1.3, 0], [0, 1.3, 0.01], [0, 1.6, 0], [0, 1.3, 0]])
+    shown, distance = np.array([0.0, 0.0, 0.0, 0.9]), np.array([0.001, 0.01, 0.001, 0.01])
+    assert part(merita, "long_hair").covers(points, shown, distance, 1.5).tolist() == [1, 0, 0, 0.9]

@@ -126,6 +126,12 @@ def below_the_chin(points, shown, seen, colour, field, chin, hair):
     return hair
 
 
+def covers(points, shown, distance, chin):
+    """How much hair every point of the new hair body carries by what the pictures show there (shown, 0 to 1). Below the chin the generated hair ends elsewhere than the
+    photographed one, and what stuck out from under the new hair had a torn edge of its own: there the new hair covers all of it. distance: of each point from the generated hair"""
+    return np.where(points[:, 1] < chin, np.maximum(shown, 1 - smooth((distance - 0.002) / 0.004)), shown)
+
+
 ENDS = 0.055  # m: how far beyond the hair the garment still carries painted hair
 ARMS = [*range(39, 74), *range(75, 110)]  # joints of the skeleton from the shoulder to the fingers
 STRANDS = 0.015  # m: how far beyond the hair body single strands may lie on the garment
