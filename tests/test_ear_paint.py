@@ -232,3 +232,18 @@ def test_a_closed_opening_is_shaded_like_the_ear_around_it(merita):
     normals = np.where(np.arange(300)[:, None] % 3 == 0, -front, front)  # the inner wall of the shell faces the other way
     assert np.allclose(part(merita).facing_like(np.zeros((1, 3)), side, ear, normals)[0], front, atol=0.05)
     assert part(merita).facing_like(np.zeros((1, 3)), side, ear[:0], normals[:0]) is side
+
+
+def test_an_ear_found_on_the_wrong_side_is_looked_for_where_the_other_one_was(merita):
+    mirrored = part(merita).mirrored
+    assert mirrored([-14.0, -2.0, 1.1, 1.0, 0.1, 0.0, 3.0], [10.6, 1.5, 1.1, 1.0, 0.1, 0.0, 3.2]) is None
+    assert mirrored([15.5, -6.8, 1.1, 1.0, -0.3, 0.0, 1.9], [16.5, 2.6, 1.1, 0.9, -0.2, 0.4, 2.6]) == ("right", (-16.5, 2.6))
+    assert mirrored([-14.0, -2.0, 1.1, 1.0, 0.1, 0.0, 3.0], [-9.0, 1.5, 1.1, 1.0, 0.1, 0.0, 1.2]) == ("left", (14.0, -2.0))
+
+
+def test_a_piece_of_the_photographed_ear_on_the_cheek_becomes_skin(merita):
+    y, x = np.mgrid[0:0.03:0.002, 0:0.03:0.002]
+    skin, tone = np.c_[x.ravel(), y.ravel(), 0 * x.ravel()], np.array([0.72, 0.55, 0.45])
+    canal, points = np.array([0.2, 0.1, 0.06]), np.tile([0.01, 0.01, 0.0], (3, 1))
+    out = part(merita).without_glare(points, np.tile(canal, (3, 1)), np.array([12.0, -4.0, 12.0]), skin, np.tile(tone, (len(skin), 1)), np.array([1.0, 1.0, 0.0]))
+    assert np.allclose(out[0], 1.1 * tone) and np.allclose(out[1:], canal)  # the ear itself keeps its canal, and hair on the cheek is not touched

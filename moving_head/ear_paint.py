@@ -31,6 +31,15 @@ def stretch(model, photo):
     return look
 
 
+def mirrored(right, left, most=10.0):
+    """The ears of a head sit in the same place on both sides, also when the mesh has them further back than the portraits. right, left: how far (mm) each photographed ear moved to
+    the ear of the mesh (first across, then down) and, last, how well it lies there. -> the side that went astray and where to look for it, or None"""
+    if abs(right[0] + left[0]) <= most:
+        return None
+    side, good = ("right", left) if right[-1] < left[-1] else ("left", right)
+    return side, (-good[0], good[1])
+
+
 def share(outside, facing, shows):
     """How much of the photograph a place takes. outside: mm outside the outline of the ear; facing: 1 towards the camera, 0 sideways; shows: whether the camera sees it"""
     return (1 - sm((outside - NEAR) / (FAR - NEAR))) * sm((facing - 0.05) / 0.3) * shows
@@ -70,15 +79,18 @@ def settle(points, photo, skin, cheek=None):
     return tone
 
 
-def without_glare(points, colour, outside, skin, skin_colour):
+def without_glare(points, colour, outside, skin, skin_colour, in_ear=0.0):
     """The lamp glints on the skin right before the ear. In the tone of the finished skin around it that would be a pale, greenish patch: there it takes the colour of that skin, a tenth lighter: the cheekbone before the ear faces the lamp.
-    outside: mm outside the outline of the ear; further off than a few millimetres it may be a white beard. skin, skin_colour: points of the finished skin"""
+    The same for skin that got a piece of the photographed ear, where the ear of the mesh lies further back.
+    outside: mm outside the outline of the ear; further off than a few millimetres it may be a white beard. skin, skin_colour: points of the finished skin; in_ear: 0..1, the
+    photograph shows the ear here"""
     if len(skin) < 100:
         return colour
     d, j = cKDTree(skin).query(points, k=min(40, len(skin)), workers=8)
     w = 1 / (d + 0.004) ** 2
     base = (skin_colour[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
     glare = sm(((colour @ LIGHT) / np.maximum(base @ LIGHT, 0.02) - 1.05) / 0.2) * sm(outside / 3.0) * (1 - sm((outside - 11.0) / 4.0))
+    glare = np.maximum(glare, in_ear * sm((outside - 1.0) / 2.0))
     return colour * (1 - glare[:, None]) + np.minimum(1.1 * base, 1) * glare[:, None]
 
 

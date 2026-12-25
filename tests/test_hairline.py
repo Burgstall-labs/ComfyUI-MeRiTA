@@ -351,3 +351,31 @@ def test_a_fringe_between_the_forehead_and_the_background_is_not_grey_hair(merit
     light[100:106, 110:116] = 0.5  # a grey strand at the temple, far from the wall
     found = part(merita, "hairline").shines_through(light, hair, ground, 4.0)
     assert found[302, 355] and not found[102, 112]
+
+
+def test_below_the_chin_gaps_next_to_gaps_are_background_too_but_a_highlight_deep_in_the_hair_is_not(merita):
+    hairline, px = part(merita, "hairline"), 2.0
+    rng = np.random.default_rng(3)
+    light = 0.06 + 0.02 * rng.random((400, 400)).astype("f4")
+    hair, ground = np.zeros((400, 400), bool), np.zeros((400, 400), bool)
+    hair[:, 60:] = True
+    ground[:, :60] = True
+    light[:, :60] = 0.98
+    gaps = [70, 82, 94, 106, 118, 128]  # between single locks, 5 mm apart: the last one 34 mm from the outline
+    for x in gaps:
+        light[220:320, x : x + 5] = 0.5
+    light[220:320, 300:305] = 0.5  # a highlight, 120 mm further in
+    light[40:140, 118:133] = 0.5  # grey hair at the temple, above the chin
+    found = hairline.shines_through(light, hair, ground, px, chin=200)
+    assert all(found[225:315, x : x + 5].mean() > 0.95 for x in gaps)
+    assert not found[:, 290:].any() and not found[40:140, 118:133].any()
+
+
+def test_a_closed_gap_as_white_as_the_background_is_no_skin(merita):
+    light = np.full((60, 60), 0.6, "f4")
+    ground = np.zeros((60, 60), bool)
+    ground[:, :10], light[:, :10] = True, 0.98
+    light[20:40, 30:50] = 0.97
+    white = part(merita, "hairline").as_white_as(light, ground)
+    assert white[20:40, 30:50].all() and not white[:15, 12:].any()
+    assert not part(merita, "hairline").as_white_as(light, np.zeros((60, 60), bool)).any()

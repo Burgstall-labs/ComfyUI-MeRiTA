@@ -145,7 +145,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     UN = np.concatenate([accessor(d, b, q["attributes"]["NORMAL"]).astype("f8")[r] for (q, _, _), r in zip(MS, reg)])
     ow = np.concatenate([np.full(r.sum(), k) for k, r in enumerate(reg)])
 
-    def fit_ear(m, zb, px):
+    def fit_ear(m, zb, px, start=None):
         """the ear of the model is not exactly where the photographed ear is: slide and scale the outline to the step in depth around the ear of the model (mm)"""
         c_ = max(cv2.findContours(m.astype("u1"), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float)
         c_ = np.stack(
@@ -171,8 +171,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
         G = [
             (a, b_, s, u, k)
-            for a in range(-12, 13, 3)
-            for b_ in range(-12, 13, 3)
+            for a in (range(-12, 13, 3) if start is None else start[0] + np.arange(-4, 5, 2))
+            for b_ in (range(-12, 13, 3) if start is None else start[1] + np.arange(-6, 7, 3))
             for s in (0.9, 1.05, 1.2)
             for u in (0.9, 1.05, 1.2, 1.35)
             for k in (-0.15, 0, 0.15)
@@ -231,6 +231,15 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             k = fd >= 0
             zb[k] = np.maximum(zb[k], (zz[f[fd[k]]] * fb[k]).sum(1))
         ZB[n] = zb
+        if n in ("right", "left") and EM[n].any():
+            EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
+    astray = ear_paint.mirrored(rep["ear_shift_mm_scale_right"], rep["ear_shift_mm_scale_left"]) if len(EL) == 2 else None
+    if astray:
+        n, start = astray
+        EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], ZB[n], PX[n], start)
+        rep["ear_looked_for_again"] = n
+    for n in I:
+        zb = ZB[n]
         xy, zz = pview(n, U)
         q = np.clip(np.round(xy).astype(int), 0, 1023)
         s = zz > zb[q[:, 1], q[:, 0]] - 0.004 / S0
@@ -242,7 +251,6 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         vs += a * h_
         vw += a
         if n in ("right", "left") and EM[n].any():
-            EL[n], EF[n], rep["ear_shift_mm_scale_" + n] = fit_ear(EM[n], zb, PX[n])
             i_ = EF[n][q[:, 1], q[:, 0]]
             bk = (UN @ AX[n][:, 2] < -0.1) & (zz > zb[q[:, 1], q[:, 0]] - 0.012 / S0) & ~s
             ve |= i_ & (s | bk)
@@ -861,7 +869,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         sure_ = SURE[n] = m & NO_SKIN[n]
         thin_ = hairline.thin(I[n], HM[n], BG[n], PX[n])
         rep.setdefault("skin_in_the_hair_mask_mm2", {})[n] = round(float((m & ~sure_).sum() / PX[n] ** 2), 1)
-        nr = (edt(~HM[n]) < PX[n] * 5) & ~cv2.dilate((BG[n] | EM[n]).astype("u1"), np.ones((9, 9))).astype(bool)
+        white_ = BG[n] | EM[n] | hairline.as_white_as(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), BG[n])
+        nr = (edt(~HM[n]) < PX[n] * 5) & ~HZ[n] & ~cv2.dilate(white_.astype("u1"), np.ones((9, 9))).astype(bool)
         far = edt(~BG[n]) < np.clip(1.2 * fuzz * PX[n], 3, 9)
         for D_, m in ((FILL, sure_ & ~far), (OPEN, (m & ~far) | nr), (LOCK, sure_ & ~far & ~thin_)):
             j = edt(~m, return_distances=False, return_indices=True)
@@ -1331,6 +1340,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     # the ears and the skin next to them, which the other steps leave alone, take the side pictures
     to_hair = {n: (edt(~HM[n]) / PX[n]).astype("f4") for n in ZE}
     soft = {n: cv2.GaussianBlur(I[n], (0, 0), PX[n]) for n in ZE}
+    in_ear_ = {n: np.clip(1.5 - edt(~EM[n]) / PX[n] / 2, 0, 1).astype("f4") for n in ZE}  # 1 on the photographed ear and 1 mm around it, 0 from 3 mm
     at_face = cKDTree(face_front)
     # the generated ear carries spots of hair on its back; the hair body does not cover them
     ear_hair = np.zeros(len(U), bool)
@@ -1362,7 +1372,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             o_ = bil(OE[n].astype("f4"), xy)
             s_ = ear_paint.share(o_, unit(A[:, :3]) @ AX[n][:, 2], zz > near(ZB[n], xy) - 0.003 / S0)[:, None]
             there = look(xy, o_)
-            c_ = ear_paint.without_glare(P, np.clip(bil(I[n], there) * settle(P, o_), 0, 1), o_, *around_)
+            c_ = ear_paint.without_glare(P, np.clip(bil(I[n], there) * settle(P, o_), 0, 1), o_, *around_, np.clip(bil(in_ear_[n], there), 0, 1))
             e_ = A[:, 3:4]
             s_ = s_ * np.where(e_ > 0.5, ear_paint.clear_of_hair(bil(to_hair[n], there))[:, None], 1)
             e_ = e_ * ear_paint.known(o_, A[:, 4])[:, None]

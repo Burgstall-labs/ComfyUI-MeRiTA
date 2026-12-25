@@ -226,10 +226,15 @@ def thin(picture, hair, ground, px, reach=15.0, apart=0.07):
     return hair & (to_skin < reach) & ((hue - other) @ way < 0.5 * long_)
 
 
+def as_white_as(light, ground):
+    """Where a picture is as light as its background, also in a gap that the hair closes all around"""
+    return light > 0.93 * np.median(light[ground]) if ground.any() else np.zeros(light.shape, bool)
+
+
 def shines_through(light, hair, ground, px, deep=25.0, chin=None):
     """Where the white background shines through the hair: within `deep` mm of the outline, lighter than nearly all hair further in. Light hair that is nearer to the skin than to the
     outline is grey hair at the forehead or the temple, unless it is nearly as light as the background or within 10 mm of it: a fringe seen from the side has the background right behind it. light: brightness of the picture; chin: its row. Below it no hair grows
-    out of the skin: what is light there, between the neck and the hair that hangs before it, is background"""
+    out of the skin: what is light there, between the neck and the hair that hangs before it, is background, and so are the gaps between the locks next to it, further in"""
     far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px if x.any() else np.full(x.shape, 1e3, "f4")
     out = far(ground)
     inner = hair & (out > deep)
@@ -247,11 +252,17 @@ def shines_through(light, hair, ground, px, deep=25.0, chin=None):
     if chin is not None:
         chin = max(int(chin), 0)
         grey[chin:] = False
+        # from one gap to the next, up to 8 mm between them; a highlight in the middle of the hair has no gap beside it
+        light_ = hair & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
+        light_[:chin] = False
+        reach = 2 * int(round(4.0 * px)) + 1
+        parts = cv2.connectedComponents(cv2.dilate((light_ | (bright & ~grey)).astype("u1"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (reach, reach))))[1]
+        bright = bright | (light_ & (out < 2 * deep) & np.isin(parts, np.unique(parts[bright & ~grey])))
         # and it fades into the single hairs around it
         size = 2 * int(round(HAZE * px)) + 1
         around_ = cv2.dilate(bright.astype("u1"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) > 0
         around_[:chin] = False
-        bright = bright | (around_ & hair & (out < deep))
+        bright = bright | (around_ & hair & (out < 2 * deep))
     return cv2.dilate((bright & ~grey).astype("u1"), np.ones((5, 5))) > 0
 
 
