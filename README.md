@@ -7,7 +7,7 @@
 | `01_MeRiTA_Generate` | character sheet | a reusable character folder |
 | `02_MeRiTA_Animate` | character folder + motion video | animated GLB |
 | `03_MeRiTA_Full` | character sheet + motion video | both, in one Run |
-| `04_MeRiTA_Animate_Head` | character folder + its character sheet + motion video | animated GLB with a moving face and photographed hair (optional, experimental) |
+| `04_MeRiTA_Animate_Head` | character folder + its character sheet + motion video | animated GLB with a moving face and hair from AI-made portraits (optional, experimental) |
 
 Create a character once. After that only Animate runs: no new geometry, no new texture, and it needs none of the generation models or node packs.
 
@@ -36,7 +36,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 **A moving face and better hair (optional, workflow 04)**
 - The face of the video moves the face of the character: jaw, lips, tongue, lids, brows and gaze, with teeth, a tongue and eyeballs that the generated mesh does not have.
 - The head keeps its shape, ears and neck. Only the front of the face is replaced, and its colours come from portraits made from your own character sheet.
-- The lumpy generated hair becomes a smooth body that carries the photographed hair, with fine strands on top.
+- The lumpy generated hair becomes a smooth body that carries the hair of the AI-made portraits, with fine strands on top.
 - The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
 - The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator and rendered in Blender; other programs are untested. The colour of the wrinkles uses the optional extension `KHR_animation_pointer`: a program without it shows them a little fainter.
 
