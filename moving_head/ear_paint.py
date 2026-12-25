@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 NEAR, FAR = 10.0, 18.0  # mm outside the outline: up to NEAR the skin takes the photograph fully, at FAR not any more
 NARROW, DEEP = 5.0, 1.5  # mm: pits up to this width and deeper than this are closed
 LARGE = 30.0  # mm2: from here on it is the ear canal, which stays open
+CLIMB = 3.0  # mm: a cell of the floor of an opening that rises more goes up a curl of hair before the ear
 SLOPE = 2.0  # how steeply thick hair comes down to an ear
 LIGHT = np.array([0.3, 0.59, 0.11])
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
@@ -212,6 +213,7 @@ def floor(height, outside, px, mm):
     corner = wide[np.ix_(rows, columns)]
     cell = np.argwhere(corner[:-1, :-1] & corner[1:, :-1] & corner[1:, 1:] & corner[:-1, 1:])
     quads = np.stack([(cell[:, 0] + a) * len(columns) + cell[:, 1] + b for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))], 1)
+    quads = quads[np.ptp(level[np.ix_(rows, columns)].ravel()[quads], axis=1) * mm <= CLIMB]
     used, quads = np.unique(quads, return_inverse=True)
     y, x = rows[used // len(columns)], columns[used % len(columns)]
     return np.stack((x, y), 1).astype("f8"), level[y, x], quads.reshape(-1, 4)

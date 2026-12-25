@@ -110,11 +110,21 @@ def like_hair(hair, cloth, skin):
     return smooth((other / np.maximum(hair + other, 1e-6) - 0.42) / 0.2), smooth((cloth / np.maximum(hair + cloth, 1e-6) - 0.3) / 0.12)
 
 
+def alike(points, shown, seen, colour, chin):
+    """whether the garment has the colour of the hair: most of what the pictures show without hair below the chin looks like hair"""
+    bare = (points[:, 1] < chin) & (seen > 0.5) & (shown < 0.05)
+    return bool(bare.sum() > 500 and (colour[bare] > 0.5).mean() > 0.5)
+
+
 def below_the_chin(points, shown, seen, colour, field, chin, hair):
     """Which points are hair. Above the chin that is known (hair); below it long hair lies on the shoulders, seen from no side, and the generated one ends elsewhere than
     the photographed one: there what the portraits show (shown, by how well they see it) and what has the colour of hair (colour, 0 to 1) count together, evened out over 8 mm.
-    Only what hangs together with the hair further up counts: a shadow on the sleeve can have its colour too"""
-    p = field(np.maximum(shown * np.clip(seen / 0.4, 0, 1), colour), 8.0)
+    Only what hangs together with the hair further up counts: a shadow on the sleeve can have its colour too. A garment in the colour of the hair is known by the pictures alone"""
+    sees = np.clip(seen / 0.4, 0, 1)
+    if alike(points, shown, seen, colour, chin):
+        p = field(shown * sees, 8.0) / np.maximum(field(sees, 8.0), 0.1)
+    else:
+        p = field(np.maximum(shown * sees, colour), 8.0)
     hair = np.where(points[:, 1] < chin, p > 0.5, hair)
     if hair.any():
         cell = np.round((points - points.min(0)) / 0.004).astype(int) + 1
@@ -192,10 +202,10 @@ def gaps(cloth, white, colours):
     return smooth((c / np.maximum(c + w, 1e-6) - 0.6) / 0.2)
 
 
-def on_the_neck(neck, hair, below, off_skin, aside=0.0, hair_coloured=False):
+def on_the_neck(neck, hair, below, off_skin, aside=0.0, hair_coloured=False, alike=False):
     """The neck without the hair below the chin that hangs more than 3 cm off the skin, and without the shoulders where they are hair or have its colour: a garment in the colour of the
-    hair is not told from it, and it lies as near to the skin as the neck does. aside: m to the side of the middle of the neck"""
-    return neck & ~(hair & below & (off_skin > 0.03)) & ~(below & (aside > 0.10) & (hair | hair_coloured))
+    hair is not told from it, and it lies as near to the skin as the neck does. aside: m to the side of the middle of the neck; alike: whether the garment has the colour of the hair, then what has it is no neck before the chest either"""
+    return neck & ~(hair & below & (off_skin > 0.03)) & ~(below & ((aside > 0.10) | alike) & (hair | hair_coloured))
 
 
 def loose_strands(picture, hair, scale, skin, wide=8.0, reach=40.0, step=0.07):
@@ -367,6 +377,12 @@ def small_holes(quads, points, keep, size=0.07):
     out = np.zeros(len(quads), bool)
     out[gone[small[part]]] = True
     return out
+
+
+def up_to_the_eyes(height, eyes, over=0.01, fade=0.03):
+    """How much of the paint of the neck long hair takes at this height (m). Higher up the front picture shows the hair and its parting; the pictures from the sides, which the neck
+    is painted from, have skin there"""
+    return 1 - smooth((height - eyes - over) / fade)
 
 
 def calm_edge(points, quads, where, rounds=30, reach=10):

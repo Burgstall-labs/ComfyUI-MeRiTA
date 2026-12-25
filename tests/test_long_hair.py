@@ -127,6 +127,39 @@ def test_below_the_chin_colour_and_portraits_decide_together(merita):
     assert not module.below_the_chin(points, shown, np.ones(len(y)), np.where(sleeve, 1, colour), field, 1.5, shown > 0.5)[y < 1.13].any()
 
 
+def test_a_shirt_in_the_colour_of_the_hair_is_told_from_it_by_the_portraits(merita):
+    """black hair on a black shirt: the colour says hair everywhere, the pictures know better, and what no picture sees goes with what is around it"""
+    module = part(merita, "long_hair")
+    y = np.repeat(np.linspace(1.6, 1.0, 201), 67)
+    points = np.c_[np.tile(np.linspace(-0.1, 0.1, 67), 201), y, np.zeros(len(y))]
+    shown = (y > 1.35).astype(float)
+    seen = np.ones(len(y))
+    hidden = np.linalg.norm(points[:, :2] - [0.03, 1.42], axis=1) < 0.012
+    seen[hidden] = shown[hidden] = 0
+    field = lambda v, mm: np.array([v[np.linalg.norm(points - p, axis=1) < mm * 2.5e-3].mean() for p in points])
+    hair = module.below_the_chin(points, shown, seen, np.ones(len(y)), field, 1.5, shown > 0.5)
+    assert hair[y > 1.36].all() and not hair[y < 1.34].any()
+
+
+def test_a_shirt_in_the_colour_of_the_hair_is_no_neck_below_the_collar_either(merita):
+    on_the_neck = part(merita, "long_hair").on_the_neck
+    yes, no = np.ones(4, bool), np.zeros(4, bool)
+    below, dark = np.array([1, 1, 0, 1], bool), np.array([1, 0, 1, 1], bool)
+    aside = np.array([0.0, 0.0, 0.0, 0.2])
+    assert on_the_neck(yes, no, below, np.zeros(4), aside, dark).tolist() == [True, True, True, False]
+    assert on_the_neck(yes, no, below, np.zeros(4), aside, dark, alike=True).tolist() == [False, True, True, False]
+
+
+def test_a_garment_counts_as_alike_only_when_most_of_it_has_the_colour_of_the_hair(merita):
+    alike = part(merita, "long_hair").alike
+    y = np.linspace(1.6, 1.0, 6001)
+    points, seen = np.c_[0 * y, y, 0 * y], np.ones(len(y))
+    shown = (y > 1.35).astype(float)
+    assert alike(points, shown, seen, np.ones(len(y)), 1.5)
+    assert not alike(points, shown, seen, (y > 1.30).astype(float), 1.5)  # only where the generated hair hangs lower
+    assert not alike(points, shown, 0 * seen, np.ones(len(y)), 1.5)  # no picture shows it
+
+
 def test_a_hole_in_the_hair_does_not_open_what_is_under_it(merita):
     module = part(merita, "under_hair")
     n = 60
@@ -199,6 +232,12 @@ def test_small_holes_in_the_sheet_of_hair_are_found(merita):
     outside = middle[:, 0] < 0.02
     found = module.small_holes(quads, np.c_[at, 0 * at[:, :1]], ~(hole | opening | outside))
     assert found[hole].all() and not found[~hole].any()
+
+
+def test_the_paint_of_the_neck_ends_above_the_eyes(merita):
+    """the side pictures show skin where the front picture has the parting, and the neck was painted there as well"""
+    share = part(merita, "long_hair").up_to_the_eyes(np.array([1.40, 1.60, 1.625, 1.70]), 1.60)
+    assert np.allclose(share[[0, 1, 3]], [1, 1, 0]) and 0 < share[2] < 1
 
 
 def test_what_no_picture_shows_takes_hair_near_the_hair_and_cloth_further_away(merita):

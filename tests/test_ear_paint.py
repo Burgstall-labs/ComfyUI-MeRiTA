@@ -115,6 +115,18 @@ def test_a_narrow_opening_in_the_ear_is_closed_level_with_its_edge_and_the_bowl_
     assert np.all(np.interp(np.hypot(at[:, 0] - 30, at[:, 1] - 30), [0, 28], [-28, 0]) < -1.0)  # not at the rim of the ear
 
 
+def test_the_floor_of_an_opening_does_not_climb_what_stands_beside_it(merita):
+    """a curl that hangs 20 mm before the ear, next to an opening: the floor would show as a streak of skin across the hair"""
+    px, mm = 4.0, 100.0
+    y, x = np.mgrid[:240, :240] / px
+    outside = np.hypot(x - 30, y - 30) - 28.0
+    height = np.where(outside < 0, 0.05, -9.0).astype("f4")
+    height[(outside < 0) & (x > 31)] = 0.25
+    height[np.hypot(x - 30, y - 30) < 1.5] = -9.0
+    xy, z, quads = part(merita).floor(height, outside, px, mm)
+    assert len(quads) and np.ptp(z[quads], axis=1).max() * mm <= 3.0
+
+
 def test_an_ear_without_openings_gets_no_floor(merita):
     y, x = np.mgrid[:240, :240] / 4.0
     outside = np.hypot(x - 30, y - 30) - 28.0

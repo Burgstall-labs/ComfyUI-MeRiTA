@@ -18,7 +18,7 @@ from .hair_labels import label_hair
 from .neck import code, distance, headwear, neck_paint, up_to_the_head
 from .raster import raster
 from .texels import Texels
-from .long_hair import ARMS, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, whole_neck, without_cloth
+from .long_hair import ARMS, alike, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, up_to_the_eyes, whole_neck, without_cloth
 from .under_hair import border, buried, calm, cover, four_bones, hairline_holds, moving_skin, raise_hair, reach
 
 
@@ -359,6 +359,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         colour_[oks], stain_[oks] = (x_[jx[1][oks]] for x_ in like_hair(vD["hair"], vD["cloth"], vD["skin"]))
         stain_ = np.minimum(1, 1.5 * fld(stain_, 4.0))
         HU = below_the_chin(U, pr, vw, colour_, fld, chin_y - 0.03, HU) & ~EAR
+        rep["garment_in_the_colour_of_the_hair"] = alike(U, pr, vw, colour_, chin_y - 0.03)
         rep["long_hair_below_the_chin"] = int((HU & (U[:, 1] < chin_y - 0.03)).sum())
     gs_ = np.flatnonzero(sk)
     tri_ = gnm.shape(models).triangles
@@ -373,6 +374,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     if length is not None:
         low |= beside_the_face(U, off_skin, to_hair_, chin_y) & ~HU & ~EAR
     low = (fld(low * 1.0, 4.0) > 0.35) & (old | low) & ~EAR & ~HU & (off_skin > 0.003) & (U[:, 1] > chin_y - 0.14)
+    if rep.get("garment_in_the_colour_of_the_hair"):
+        low &= U[:, 1] > chin_y - 0.03
     # what the surface looks like: hair, skin or garment (known by the shoulders)
     shoulders = (ow == 0) & ~HU & ~low & (np.abs(U[:, 0] - np.median(gv[sk][:, 0])) > 0.10) & (U[:, 1] < chin_y - 0.02)
     bare = (ow == 0) & ~HU & ~low & ~EAR & (cKDTree(gv[z["hockey_mask"]]).query(U, workers=8)[0] < 0.004)
@@ -1200,7 +1203,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         sure_ = HU & (pr > 0.8)
         near_to = lambda m: distance(LU[np.random.default_rng(0).choice(np.flatnonzero(m), min(int(m.sum()), 4000), replace=False)], LU)
         dark_ = near_to(sure_) < near_to(face_) if min(sure_.sum(), face_.sum()) > 12 else False
-        region = on_the_neck(region, HU, below, off_skin, np.abs(U[:, 0] - np.median(gv[sk][:, 0])), dark_)
+        region = on_the_neck(region, HU, below, off_skin, np.abs(U[:, 0] - np.median(gv[sk][:, 0])), dark_, rep["garment_in_the_colour_of_the_hair"])
     # direction of the surface over a few millimetres, from the neighbours that face the same way: the inner wall lies just behind it
     j_ = cKDTree(U).query(U, k=32, workers=8)[1]
     SM = unit((UN[j_] * ((UN[j_] * UN[:, None]).sum(-1) > 0.3)[..., None]).sum(1))
@@ -1250,6 +1253,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     say("neck repainted", rep["neck"])
     if amount is not None and lump.any():  # hair around a pressed lump has its colours already, and the paint of the neck would end there in a step
         fade = np.where(U[:, 1] > eyes_y, sm((to_lump - 0.006) / 0.008), 1.0)
+        amount, tone = amount * fade, tone * fade[:, None]
+    if amount is not None and length is not None:
+        fade = up_to_the_eyes(U[:, 1], eyes_y)
         amount, tone = amount * fade, tone * fade[:, None]
     if amount is not None:
         retone = lambda P, w, old: ((old + 0.02) * np.exp(w) - 0.02, np.ones(len(P)))
