@@ -864,13 +864,14 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     SURE = {}
     # the white background shines through the curls near the outline: there nothing may be lighter than the hair further in
     HZ = {}
+    chin_row = {n: pview(n, gv[gv[:, 1] == chin_y][:1])[0][0, 1] for n in I}
     for n in I:
-        HZ[n] = hairline.shines_through(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), HM[n], BG[n], PX[n], chin=pview(n, gv[gv[:, 1] == chin_y][:1])[0][0, 1])
+        HZ[n] = hairline.shines_through(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), HM[n], BG[n], PX[n], chin=chin_row[n])
     rep["background_in_the_hair"] = {n: round(float(HZ[n].sum() / max(HM[n].sum(), 1)), 3) for n in I}
     for n in I:
         m = (cv2.erode(HM[n].astype("u1"), np.ones((3, 3))) > 0) & ~HZ[n]
         sure_ = SURE[n] = m & NO_SKIN[n]
-        thin_ = hairline.thin(I[n], HM[n], BG[n], PX[n])
+        thin_ = hairline.thin(I[n], HM[n], BG[n], PX[n], chin=chin_row[n] if length is not None else None)
         rep.setdefault("skin_in_the_hair_mask_mm2", {})[n] = round(float((m & ~sure_).sum() / PX[n] ** 2), 1)
         white_ = BG[n] | EM[n] | hairline.as_white_as(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), BG[n])
         nr = (edt(~HM[n]) < PX[n] * 5) & ~HZ[n] & ~cv2.dilate(white_.astype("u1"), np.ones((9, 9))).astype(bool)

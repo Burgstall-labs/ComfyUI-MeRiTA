@@ -206,15 +206,20 @@ def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
     return hair & ~((to_skin < reach) & known & seen & (nearer(even, inside, beside, apart) | nearer(hue(even), hue(inside), hue(beside), 0.06)))
 
 
-def thin(picture, hair, ground, px, reach=15.0, apart=0.07):
+def thin(picture, hair, ground, px, reach=15.0, apart=0.07, chin=None):
     """Hair so thin that the skin under it colours it, within `reach` mm of the skin: rightly so in the photograph, but on a lock that stands off the skin it would be a red patch.
-    Told by the hue against that of all the hair and of the skin beside it; hair with nearly the hue of the skin has no such places"""
+    Told by the hue against that of all the hair and of the skin beside it; hair with nearly the hue of the skin has no such places.
+    chin: row of the chin, for long hair: below it most of what lies beside the hair is the garment"""
     skin = bare(hair, ground, px)
     far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px
     if not (hair.any() and skin.any()):
         return np.zeros_like(hair)
     to_skin = far(skin)
     deep, beside = hair & (to_skin > reach), skin & (far(hair) < reach)
+    if chin is not None:
+        beside[int(max(chin, 0)) :] = False
+        if not beside.any():
+            return np.zeros_like(hair)
     deep = deep if deep.sum() > 0.1 * hair.sum() else hair
     even = cv2.GaussianBlur(picture.astype("f4"), (0, 0), max(0.2 * px, 0.6)) + 0.02
     hue = even / even.sum(-1, keepdims=True)

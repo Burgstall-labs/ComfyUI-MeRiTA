@@ -379,3 +379,18 @@ def test_a_closed_gap_as_white_as_the_background_is_no_skin(merita):
     white = part(merita, "hairline").as_white_as(light, ground)
     assert white[20:40, 30:50].all() and not white[:15, 12:].any()
     assert not part(merita, "hairline").as_white_as(light, np.zeros((60, 60), bool)).any()
+
+
+def test_skin_between_long_hair_is_found_beside_a_black_shirt_too(merita):
+    thin = part(merita, "hairline").thin
+    picture = np.full((400, 400, 3), 1.0, "f4")
+    ground = np.ones((400, 400), bool)
+    picture[60:150, 200:260], picture[150:, 40:330] = [0.85, 0.65, 0.52], [0.08, 0.08, 0.08]  # a face, and a shirt that is much larger
+    picture[60:300, 80:200] = [0.06, 0.065, 0.075]
+    picture[90:140, 184:190] = [0.40, 0.30, 0.24]  # skin behind a lock that hangs before the cheek, 10 mm inside the mask
+    ground[60:150, 80:260], ground[150:, 40:330] = False, False
+    hair = np.zeros((400, 400), bool)
+    hair[60:300, 80:200] = True
+    assert not thin(picture, hair, ground, 1.2).any()  # the shirt has the hue of the hair
+    found = thin(picture, hair, ground, 1.2, chin=150)
+    assert found[95:135, 185:189].all() and not found[:, 80:180].any()
