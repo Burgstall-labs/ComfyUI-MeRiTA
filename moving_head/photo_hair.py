@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair, relief
+from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair, relief, stains
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import code, distance, headwear, neck_paint, up_to_the_head
@@ -34,7 +34,8 @@ def vertex_colours(d, b, q):
 
 def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair_masks, ear_masks, out, density=0.45, length=None, zoom=1.0):
     """src: GLB with the new face; bent: the head bent to the portraits, warp: its GNM head (npz); first: work folder of the first fit.
-    portraits, hair_masks, ear_masks: view name (front, right, left, back) -> 1024x1024 picture or mask; crops: view name -> (x, y, side) of the crop in the sheet view.
+    portraits, hair_masks, ear_masks: view name (front, right, left, back) -> 1024x1024 picture or mask; crops: view name -> (x, y, side) of the crop in the sheet view, and under
+    "figures" these sheet views themselves.
     For long hair the pictures hold all of the hair: length is how far down it reaches (share of the height), zoom the scale of these pictures against those of the head.
     """
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
@@ -248,7 +249,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         q = np.clip(np.round(xy).astype(int), 0, 1023)
         s = zz > zb[q[:, 1], q[:, 0]] - 0.004 / S0
         SEEN[n] = s
-        a = s * (sm((UN @ AX[n][:, 2] + 0.1) / 0.6) + 0.02)
+        a = s * (sm((UN @ AX[n][:, 2] + 0.1) / 0.6) + 0.02) * portrait_hair.in_picture(xy, 1024)
         h_ = cv2.GaussianBlur(np.where(BG[n], np.nan_to_num(HM[n] * 1.0), HM[n] * 1.0).astype("f4"), (0, 0), 2)[q[:, 1], q[:, 0]]
         out_ = BG[n][q[:, 1], q[:, 0]]
         a = a * np.where(out_, 0.02, 1)
@@ -347,6 +348,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     BW /= np.maximum(BW.sum(1, keepdims=True), 1e-9)
     hw = BW[:, hj]
     HU = (pr > 0.5) & ~EAR
+    if length is None and HU.any():  # long hair has its own rule below
+        low_ = U[:, 1] < gv[z["chin_region"]][:, 1].min() - 0.03
+        chest_ = low_ & (UN @ AX["front"][:, 2] > 0.5) & (np.abs(U[:, 0] - np.median(gv[sk][:, 0])) < 0.16)
+        cloth_ = stains.surely_garment(U, cU, kn, HU, low_, cU[kn & HU & ~low_], cU[chest_ & (U[:, 1] < np.median(U[chest_][:, 1]))])
+        rep["garment_beside_the_hair_not_hair"] = int(cloth_.sum())
+        pr[cloth_], HU = 0.0, HU & ~cloth_
     if HU.sum() < 500:
         raise portrait_hair.NoHair("The head of the character has no hair where the portraits show it.")
     # generated hair often hangs a little lower than in the portraits: what looks like hair and stands off the skin is hair, also where they show skin
@@ -1284,6 +1291,25 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             a_, c_ = even_skin(U, c_, bare_neck, clean_, cU[some(face_)], cU[some(shoulders)], cloth=U[below & ~region & ~HU & ~EAR & ~face_ & (distance(LU[some(shoulders)], LU) < distance(face_skin, LU))])
             rep["neck"]["evened"] = int((a_ > 0.5).sum())
             repaint(bare_neck, a_, c_, lambda P, w, old: (w, spots(old, w)))
+    # hair that hangs before the shoulder on one picture of the sheet and behind it on another is only painted on the garment
+    if length is None and crops.get("figures"):
+        all_n = np.concatenate([accessor(d, b, q["attributes"]["NORMAL"]).astype("f8") for q, _, _ in MS])
+        uv_ = np.concatenate(uvs)
+        all_c = TX[np.clip((uv_[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uv_[:, 0] * tw_).astype(int), 0, tw_ - 1)].astype("f8")
+        own = np.concatenate([np.full(len(v), k == 0) for k, (_, v, _) in enumerate(MS)])
+        some = lambda x: x[rng.choice(len(x), min(len(x), 3000), replace=False)]
+        # the generated hair can have another hue than the photographed one
+        hair_ = np.concatenate([some(cU[HU & (U[:, 1] > chin_y)])] + [some(I[n][m]) for n in I if (m := deep_inside(HM[n], PX[n])).any()])
+        amount_, fill_, share_, tone_, rep["hair_painted_on_the_garment"] = stains.on_the_garment(
+            all_v, all_n, all_c, own & (all_v[:, 1] < chin_y - 0.02) & (all_v[:, 1] > chin_y - 0.5), U[HU & (U[:, 1] > chin_y - 0.03)], hair_, some(cU[face_]),
+            {n: (crops["figures"][n], crops[n], I[n], HM[n], PX[n] * 1000, lambda X, n=n: pview(n, X)[0], all_n @ AX[n][:, 2]) for n in I}, chin_y, np.median(gv[sk][:, 0]), all_v @ AX["front"][:, 2], floor_)
+        here = np.maximum(amount_, share_)[all_f].max(1) > 0.02
+        for y, x, fd, wb in sheet.places(here):
+            al, sh_ = ((k_[all_f[fd]] * wb).sum(1)[:, None] for k_ in (amount_, share_))
+            c_ = np.clip((TX[y, x] + 0.02) * np.exp(sh_ * tone_) - 0.02, 0, 1)
+            TX[y, x] = c_ * (1 - al) + (fill_[all_f[fd]] * wb[..., None]).sum(1) * al
+        painted |= bool(here.any())
+        say("hair painted on the garment", rep["hair_painted_on_the_garment"])
     old_ends = np.zeros(len(U), bool)
     if length is not None:
         cloth_ = ~EAR & ~face_ & (ow == 0) & below & ~region

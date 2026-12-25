@@ -117,6 +117,7 @@ class MeRiTA_HeadCrops(io.ComfyNode):
         faces, crops = [tensor(found[name][0]) for name in FACE_VIEWS], {name: crop for name, (_, crop) in found.items()}
         length = long_hair(views)
         if length is None:
+            crops["figures"] = views  # they show the garment further down than the portraits do
             return io.NodeOutput(faces, tensor(found["back"][0]), crops)
         # long hair gets pictures of its own that hold all of it: the same three views again and a larger one from behind
         found = {name: head_crop(view, (length + 0.02) / (1 - HEAD_TOP)) for name, view in views.items()}

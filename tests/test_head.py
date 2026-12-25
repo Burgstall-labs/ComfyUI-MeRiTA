@@ -84,7 +84,8 @@ def test_crop_node_gives_three_face_views_and_the_back(merita):
     images = [torch.from_numpy(figure()[0].astype(np.float32) / 255)[None] for _ in range(4)]
     views, back, crops = module.MeRiTA_HeadCrops.execute(*images).args
     assert len(views) == 3 and all(v.shape == (1, 1024, 1024, 3) for v in [*views, back])
-    assert set(crops) == {"front", "right", "left", "back"}
+    assert set(crops) == {"front", "right", "left", "back", "figures"}
+    assert set(crops["figures"]) == {"front", "right", "left", "back"} and np.array_equal(crops["figures"]["back"], figure()[0])  # the hair step looks at the garment in them
 
 
 def test_blinks_are_bridged(merita):

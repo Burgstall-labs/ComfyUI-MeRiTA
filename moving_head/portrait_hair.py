@@ -41,6 +41,12 @@ def hairy_views(masks, least=2000):
     return found
 
 
+def in_picture(xy, size):
+    """Which of these pixels a square picture has. What lies outside it is not shown, whatever its border has there"""
+    q = np.round(xy)
+    return ((q >= 0) & (q < size)).all(1)
+
+
 def plain_background(picture, white=0.86, near=0.07):
     """(H, W) what looks like the border of the picture and is connected to it. picture: (H, W, 3) of 0 ... 1; the figure may reach the lower border"""
     h = len(picture)
