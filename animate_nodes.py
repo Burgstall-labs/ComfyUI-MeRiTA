@@ -22,6 +22,7 @@ from .mhr_binding.conform import conform_glb
 from .mhr_binding.contact_ik import apply_contact_ik
 from .mhr_binding.correspondence import align_generated_mesh_to_mhr
 from .mhr_binding.export import _write_glb, build_animated_glb
+from .mhr_binding.floor import stand_on_floor
 from .mhr_binding.hand_touch import TOUCH_KEY, hand_touch
 from .mhr_binding.eyelid_rims import relax_eyelids
 from .mhr_binding.glb import read_glb
@@ -297,7 +298,7 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
             description="Plant the feet, smooth the neck and shirt hem weights, keep the arms out of the body, relax eyelid rims, then save the animated GLB and a report.",
             category=CATEGORY,
             inputs=[io.File3DGLB.Input("animated_glb"),
-                    io.Boolean.Input("contact_ik", default=True, tooltip="Plant the feet on the floor."),
+                    io.Boolean.Input("contact_ik", default=True, tooltip="Plant the feet, and stand the character on y = 0."),
                     io.Boolean.Input("neck_blend", default=True, tooltip="Smooth the weight seam between spine and head."),
                     io.Boolean.Input("hem_fix", default=True, tooltip="Keep an untucked shirt hem from following a raised thigh."),
                     io.Boolean.Input("arm_clearance", default=True, tooltip="Turn the arms out where they would sink into the character's body."),
@@ -339,6 +340,9 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
                         metrics["eyelid_relax"] = {"status": "skipped", "reason": f"the eyes were not found: {error}"}
                 if metrics["eyelid_relax"]["status"] != "accepted":
                     logging.warning("MeRiTA: eyelid relaxation not applied: %s", metrics["eyelid_relax"]["reason"])
+            if contact_ik:
+                metrics["floor"] = stand_on_floor(current, Path(directory, "floor.glb"))
+                current = Path(directory, "floor.glb")
             data, metrics["glb_repairs"] = conform_glb(current.read_bytes())
         folder, name, counter, _, _ = folder_paths.get_save_image_path(filename_prefix, folder_paths.get_output_directory())
         path = Path(folder, f"{name}_{counter:05}_.glb")
