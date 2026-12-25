@@ -126,6 +126,18 @@ def below_the_chin(points, shown, seen, colour, field, chin, hair):
     return hair
 
 
+def falls(height):
+    """How much the edge of long hair is the end of a lock (1) and not a hairline (0). height: m above the eyes. Long hair grows at the top of the forehead and falls over the temples;
+    there nothing of the skin shows through it"""
+    return 1 - smooth((height - 0.030) / 0.020)
+
+
+def beside_the_face(points, off_skin, to_hair, chin_y):
+    """which points are strands of long hair beside the face, whatever their colour: they stand clear of the head, above the chin and next to hair. The generator colours the skin and
+    the thin strands before it alike, and an ear that the hair covers in the portraits is a lump under the hair"""
+    return (off_skin > 6e-3) & (to_hair < 0.03) & (points[:, 1] > chin_y)
+
+
 def covers(points, shown, distance, chin):
     """How much hair every point of the new hair body carries by what the pictures show there (shown, 0 to 1). Below the chin the generated hair ends elsewhere than the
     photographed one, and what stuck out from under the new hair had a torn edge of its own: there the new hair covers all of it. distance: of each point from the generated hair"""

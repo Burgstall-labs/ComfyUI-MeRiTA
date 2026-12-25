@@ -10,6 +10,7 @@ SMALL = 4.0e-4  # m2, a piece of hair on its own that is smaller than this is a 
 LIES, STANDS = 1.0e-3, 3.0e-3  # m above the skin
 BESIDE = 4.5e-3  # m, skin this near to the hair goes under its edge
 CHIP = 0.5e-4  # m2
+HAZE = 4.0  # mm, of half white hair around the background that shows between locks
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
 
@@ -37,6 +38,29 @@ def around(points, crumb, rest, reach=6e-3):
 def skin_shines_through(height):
     """1 for hair that lies on the skin: past its photographed edge it shows the photographed skin. 0 for a lock that stands off: that stays hair to its end"""
     return 1 - sm((height - LIES) / (STANDS - LIES))
+
+
+def stands_clear(height, to_lump):
+    """1 for hair that takes the colour of thick hair: a lock that stands off the skin, and a generated lump that hangs past the photographed edge. Of the hair at that edge the
+    portraits show the skin through it; on the lump that would be a light band with dark hair on both sides. height: m above the skin; to_lump: m to the nearest such lump"""
+    return np.maximum(sm((height - 0.004) / 0.006), 1 - sm((to_lump - 0.004) / 0.008))
+
+
+def forehead_lumps(points, low, off_skin, hair_share, eyes_y, high=0.013, around=0.008):
+    """which of the points that hang past the photographed hairline (low) are a flat lump on the forehead or the temple: no more than `high` m off the skin, also all around, and no
+    portrait shows hair there. It is pressed onto the head and painted as skin, or the hairline would end in a dark roll on a bare forehead"""
+    lump = low & (points[:, 1] > eyes_y + 0.015) & (hair_share < 0.5)
+    if not lump.any():
+        return lump
+    i, all_ = np.flatnonzero(lump), np.flatnonzero(low)
+    tallest = [off_skin[all_[j]].max() for j in cKDTree(points[all_]).query_ball_point(points[i], around, workers=8)]
+    lump[i] = np.array(tallest) < high
+    return lump
+
+
+def slope(to_lump, off_skin, rise=0.4):
+    """How far (m) flat hair next to a pressed lump goes down: it rises from the skin at the hairline instead of ending there in a step. to_lump: m to the nearest pressed point"""
+    return np.maximum(off_skin - 0.0005 - rise * to_lump, 0) * (1 - sm((to_lump - 0.015) / 0.012))
 
 
 def photo_share(mm):
@@ -221,7 +245,13 @@ def shines_through(light, hair, ground, px, deep=25.0, chin=None):
     bright = hair & (out < deep) & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
     grey = (far(bare(hair, ground, px)) < out) & (cv2.GaussianBlur(light, (0, 0), 1.0) < 0.8 * (np.median(light[ground]) if ground.any() else 1.0))
     if chin is not None:
-        grey[max(int(chin), 0) :] = False
+        chin = max(int(chin), 0)
+        grey[chin:] = False
+        # and it fades into the single hairs around it
+        size = 2 * int(round(HAZE * px)) + 1
+        around_ = cv2.dilate(bright.astype("u1"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) > 0
+        around_[:chin] = False
+        bright = bright | (around_ & hair & (out < deep))
     return cv2.dilate((bright & ~grey).astype("u1"), np.ones((5, 5))) > 0
 
 

@@ -213,3 +213,22 @@ def test_hair_that_the_generator_painted_on_the_ear_is_no_shade(merita):
     old = np.array([[0.25, 0.22, 0.2], [0.21, 0.19, 0.17], [0.05, 0.05, 0.05]])  # as dark as what was beside it, a little shade, a black spot
     out = part(merita).beside(np.array([[0.01, 0.004, 0]] * 3), old, seen, skin, hair)
     assert np.allclose(out.mean(1) / skin[0].mean(), [1, 0.85, 0.75], atol=0.01)
+
+
+def test_a_glint_on_the_skin_before_the_ear_takes_the_colour_of_that_skin(merita):
+    ear_paint = part(merita)
+    y, x = np.mgrid[0:0.03:0.002, 0:0.03:0.002]
+    skin, tone = np.c_[x.ravel(), y.ravel(), 0 * x.ravel()], np.array([0.72, 0.55, 0.45])
+    glint = np.array([0.85, 0.88, 0.85])
+    points = np.tile([0.01, 0.01, 0.0], (4, 1))
+    out = ear_paint.without_glare(points, np.array([glint, glint, glint, tone]), np.array([5.0, -2.0, 16.0, 5.0]), skin, np.tile(tone, (len(skin), 1)))
+    assert np.allclose(out[0], tone) and np.allclose(out[3], tone)
+    assert np.allclose(out[1], glint) and np.allclose(out[2], glint)  # the ear itself may shine, and further off it may be a white beard
+
+
+def test_a_closed_opening_is_shaded_like_the_ear_around_it(merita):
+    ear = np.random.default_rng(0).uniform(-0.01, 0.01, (300, 3))
+    front, side = np.array([0.0, 0.6, 0.8]), np.array([[0.0, 1.0, 0.0]])
+    normals = np.where(np.arange(300)[:, None] % 3 == 0, -front, front)  # the inner wall of the shell faces the other way
+    assert np.allclose(part(merita).facing_like(np.zeros((1, 3)), side, ear, normals)[0], front, atol=0.05)
+    assert part(merita).facing_like(np.zeros((1, 3)), side, ear[:0], normals[:0]) is side

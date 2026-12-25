@@ -15,11 +15,11 @@ from . import say
 from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair, relief
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
-from .neck import code, distance, headwear, neck_paint
+from .neck import code, distance, headwear, neck_paint, up_to_the_head
 from .raster import raster
 from .texels import Texels
-from .long_hair import ARMS, below_the_chin, calm_edge, closed, covers, deep_inside, ends, even_skin, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, whole_neck, without_cloth
-from .under_hair import border, buried, calm, cover, four_bones, moving_skin, raise_hair, reach
+from .long_hair import ARMS, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, whole_neck, without_cloth
+from .under_hair import border, buried, calm, cover, four_bones, hairline_holds, moving_skin, raise_hair, reach
 
 
 def vertex_colours(d, b, q):
@@ -356,7 +356,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         np.add.at(gn_, tri_[:, k], c_)
     j_ = cKDTree(gv[gs_]).query(U, workers=8)[1]
     off_skin = ((U - gv[gs_[j_]]) * unit(gn_[gs_[j_]])).sum(1)
-    low = old & ~HU & ~EAR & (off_skin > 0.005) & (cKDTree(U[HU]).query(U, workers=8)[0] < 0.03)
+    to_hair_ = cKDTree(U[HU]).query(U, workers=8)[0]
+    low = old & ~HU & ~EAR & (off_skin > 0.005) & (to_hair_ < 0.03)
+    if length is not None:
+        low |= beside_the_face(U, off_skin, to_hair_, chin_y) & ~HU & ~EAR
     low = (fld(low * 1.0, 4.0) > 0.35) & (old | low) & ~EAR & ~HU & (off_skin > 0.003) & (U[:, 1] > chin_y - 0.14)
     # what the surface looks like: hair, skin or garment (known by the shoulders)
     shoulders = (ow == 0) & ~HU & ~low & (np.abs(U[:, 0] - np.median(gv[sk][:, 0])) > 0.10) & (U[:, 1] < chin_y - 0.02)
@@ -368,10 +371,13 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     seen_hair = np.concatenate([I[n][m] for n in I if (m := deep_inside(HM[n], PX[n])).any()] or [np.zeros((0, 3))])
     draw = lambda x: x[np.random.default_rng(0).choice(len(x), min(len(x), 4000), replace=False)] if len(x) else x
     worn_ = headwear(LU[high & (pr < 0.2)], draw(LU[bare & (U[:, 1] < gv[z["eyes"]][:, 1].min())]), draw(code(seen_hair)))
+    cap = np.zeros(len(U), bool)
     if worn_ is not None:
         cap = ~EAR & (U[:, 1] > gv[z["eyes"]][:, 1].mean()) & worn_(LU)
         seed_ = cap & (pr < 0.2)
         cap &= (cKDTree(U[seed_]).query(U, workers=8)[0] < 0.015) & (fld(cap * 1.0, 4.0) > 0.4)
+        # next to it the hair lies flat on the head: the picture on the surface does, a body of hair would stand out under the rim
+        cap |= ~EAR & (HU | low | (U[:, 1] > gv[z["eyes"]][:, 1].mean() + 0.02)) & (cKDTree(U[cap]).query(U, workers=8)[0] < 0.012)
         rep["headwear_not_hair"] = int((cap & (HU | low)).sum())
         garment |= cap
         sure &= ~cap
@@ -392,10 +398,31 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             collar_ = cloth & (cKDTree(U[base]).query(U, workers=8)[0] < 0.015) & (fld(cloth * 1.0, 4.0) > 0.4)
             rep["garment_not_hair"] = int((collar_ & (HU | low)).sum())
             garment |= collar_
+    # a flat lump of hair on the forehead goes down onto the head
+    lump = hairline.forehead_lumps(U, low & ~garment, off_skin, pr, gv[z["eyes"]][:, 1].mean()) if length is None else np.zeros(len(U), bool)
+    rep["lumps_on_the_forehead_pressed"] = int(lump.sum())
+    if lump.any():
+        low &= ~lump
+        push = np.maximum(off_skin - 0.0003, 0) * sm((fld(lump * 1.0, 3.0) - 0.15) / 0.35) * ~HU * ~EAR
+        push = np.where(HU & ~EAR & ~garment, hairline.slope(cKDTree(U[lump]).query(U, workers=8)[0], off_skin), push)
+        out_ = unit(gn_[gs_[j_]])
+        U = U - out_ * push[:, None]
+        UN = np.where(push[:, None] > 0.0005, out_, UN)
+        off_skin = off_skin - push
+        parts_ = np.split(U, np.cumsum([int(r.sum()) for r in reg])[:-1])
+        for k, r in enumerate(reg):
+            v = MS[k][1].copy()
+            v[r] = parts_[k]
+            MS[k] = (MS[k][0], v, MS[k][2])
+        all_v = np.concatenate([v for _, v, _ in MS])
     HU &= ~garment
     low &= ~garment
     HU |= low
     rep["hair_below_the_photographed_edge"] = int(low.sum())
+    # a lone spot of hair in the middle of bare skin is skin: it would be left out when the skin is painted
+    lone = HU & ~low & (fld(HU * 1.0, 8.0) < 0.25)
+    rep["lone_spots_of_hair_on_the_skin"] = int(lone.sum())
+    HU &= ~lone
     # a small spot in the middle of the hair is hair too
     isl = ~HU & ~EAR & ~garment & (fld(HU * 1.0, 8.0) > 0.8)
     HU |= isl
@@ -793,6 +820,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         xs_, ns_ = get("POSITION"), get("NORMAL")
         parts = np.cumsum([len(x) for x in xs_])[:-1]
         hidden = cover(np.concatenate(xs_), sv[kf > 0.6])
+        hidden = 1 - (1 - hidden) * (1 - hairline_holds(np.concatenate(xs_), sv[kf > 0.6], gv[z["eyes"]][:, 1].mean()))
         out_ = np.concatenate(
             [reach(moving[1], np.stack([accessor(d, b, t["POSITION"]) for t in q["targets"]]), n) for q, n in zip(moving[0], ns_)]
         )
@@ -858,6 +886,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         floor_n.append(np.broadcast_to(AX[n][:, 2], (len(xy), 3)))
         rep["ear_openings_closed_mm2_" + n] = round(float(len(quads) * (max(int(round(0.5 * PX[n])), 1) / PX[n]) ** 2), 1)
     floor_p, floor_q, floor_n = np.concatenate(floor_p), np.concatenate(floor_q), np.concatenate(floor_n)
+    floor_n = ear_paint.facing_like(floor_p, floor_n, U[EAR], UN[EAR])
 
     def bil(im, xy):
         return (
@@ -903,9 +932,13 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     j_ = TN.query(sv, workers=8)[1]
     up_ = ((sv - lift - np_[j_]) * NU[j_]).sum(1)  # hair that was only raised to make room for a laugh still lies on the skin
     op_ = (1 - sm((ds - 0.002) / 0.004)) * hairline.skin_shines_through(up_)
-    off_ = sm((up_ - 0.004) / 0.006)[sq]
-    if low.any():  # hair below the photographed edge: the portraits show skin there
-        op_ *= sm((cKDTree(U[low]).query(sv, workers=8)[0] - 0.002) / 0.004)
+    to_low = cKDTree(U[low]).query(sv, workers=8)[0] if low.any() else np.full(len(sv), 1.0)
+    off_ = hairline.stands_clear(up_, to_low)[sq]
+    op_ *= sm((to_low - 0.002) / 0.004)  # hair below the photographed edge: the portraits show skin there
+    eyes_y = gv[z["eyes"]][:, 1].mean()
+    if length is not None:
+        op_ *= 1 - falls(sv[:, 1] - eyes_y)
+        off_ = np.maximum(off_, falls(sv[:, 1] - eyes_y)[sq])
     op_ = op_[sq]
     C = colour(P, N, (op_[:, None] * bw[None]).sum(2).reshape(-1, 1), (off_[:, None] * bw[None]).sum(2).reshape(-1, 1)).reshape(nq, K, K, 3)
     if ZE:
@@ -1161,14 +1194,35 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         w = weights(P, unit(A[:, :3])) ** 3
         w /= w.sum(1, keepdims=True)
         s_ = sum(bil(near_hair[n], pview(n, P)[0]) * w[:, k] for k, n in enumerate(I))
-        c_ = colour(P, unit(A[:, :3]), 1 - A[:, 3:])
-        c_ = np.where(A[:, 3:] > 0.5, c_, hairline.face_goes_on(P, c_, face_front, face_colour))
-        return c_, np.maximum(s_.clip(0, 1), sm(A[:, 3]))
+        c_ = colour(P, unit(A[:, :3]), 1 - A[:, 3:4])
+        lump_share = (sm(A[:, 4]) * (1 - s_.clip(0, 1)))[:, None]
+        if lump_share.any():  # as it is in the pictures: the colours above go on with hair where the portraits show none
+            bare_ = sum(np.clip(bil(I[n], pview(n, P)[0]), 0, 1) * w[:, k : k + 1] for k, n in enumerate(I))
+            c_ = c_ * (1 - lump_share) + np.clip(bare_ * skin_tone, 0, 1) * lump_share
+        c_ = np.where(A[:, 3:4] > 0.5, c_, hairline.face_goes_on(P, c_, face_front, face_colour))
+        return c_, np.maximum(s_.clip(0, 1), np.maximum(sm(A[:, 3]), sm(A[:, 4] / 0.5)))
 
-    rim_ = HU | ((cKDTree(U[HU]).query(U, workers=8)[0] < 0.008) & ~EAR & ~garment)
+    # the pressed lumps get skin from the portraits, in the tone of the finished forehead
+    skin_tone, lump_ = np.ones(3), np.zeros(len(U))
+    if lump.any():
+        lump_ = np.maximum(lump, sm((fld(lump * 1.0, 3.0) - 0.15) / 0.35)) * ~EAR * ~garment
+        k_ = []
+        if len(face_front) and "front" in I:  # bare forehead near them, clear of the hair in the picture
+            k_ = np.flatnonzero((face_front[:, 1] > eyes_y + 0.02) & (cKDTree(U[lump]).query(face_front, workers=8)[0] < 0.05) & (near(edt(~HM["front"]) / PX["front"], pview("front", face_front)[0]) > 6))
+        if len(k_) > 50:
+            shown = np.clip(bil(I["front"], pview("front", face_front[k_])[0]), 0, 1)
+            skin_tone = np.exp(np.clip(np.median(np.log(face_colour[k_] + 0.02) - np.log(shown + 0.02), 0), -0.3, 0.3))
+        rep["skin_tone_of_the_pressed_lumps"] = np.round(skin_tone, 3).tolist()
+
+    rim_ = HU | ((cKDTree(U[HU]).query(U, workers=8)[0] < 0.008) & ~EAR & ~garment) | (lump_ > 0)
     bare_neck = region & ~HU if length is not None else np.zeros(len(U), bool)
     rim_ &= ~(bare_neck & (U[:, 1] < chin_y))  # long hair hangs before the neck and does not grow there: that is no hairline
-    repaint(rim_, rim_ * 1.0, np.c_[SM, low], rim_photo)
+    stands_ = np.maximum(low, HU * (1 - hairline.skin_shines_through(off_skin)))  # a lock before the cheek does not take the colour of the cheek
+    if length is not None:
+        stands_ = np.maximum(stands_, HU * falls(U[:, 1] - eyes_y))
+    to_lump = cKDTree(U[lump]).query(U, workers=8)[0] if lump.any() else np.full(len(U), 1.0)
+    stands_ = stands_ * sm((to_lump - 0.001) / 0.006)  # hair next to a pressed lump turns into skin over a few millimetres
+    repaint(rim_, rim_ * 1.0, np.c_[SM, stands_, lump_ * (1 - stands_)], rim_photo)
     painted = True
     skin_in = lambda n: near(I[n], pview(n, U[face_ & SEEN[n]])[0])
     views = [
@@ -1177,6 +1231,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     ]
     amount, share, photo, tone, rep["neck"] = neck_paint(U, cU, region, HU, face_, shoulders, HU & (pr > 0.8), photo_face, views, rng, length is not None)
     say("neck repainted", rep["neck"])
+    if amount is not None and lump.any():  # hair around a pressed lump has its colours already, and the paint of the neck would end there in a step
+        fade = np.where(U[:, 1] > eyes_y, sm((to_lump - 0.006) / 0.008), 1.0)
+        amount, tone = amount * fade, tone * fade[:, None]
     if amount is not None:
         retone = lambda P, w, old: ((old + 0.02) * np.exp(w) - 0.02, np.ones(len(P)))
         repaint(region & ~bare_neck, np.abs(tone).max(1) > 1e-3, tone, retone)
@@ -1305,7 +1362,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             o_ = bil(OE[n].astype("f4"), xy)
             s_ = ear_paint.share(o_, unit(A[:, :3]) @ AX[n][:, 2], zz > near(ZB[n], xy) - 0.003 / S0)[:, None]
             there = look(xy, o_)
-            c_ = np.clip(bil(I[n], there) * settle(P, o_), 0, 1)
+            c_ = ear_paint.without_glare(P, np.clip(bil(I[n], there) * settle(P, o_), 0, 1), o_, *around_)
             e_ = A[:, 3:4]
             s_ = s_ * np.where(e_ > 0.5, ear_paint.clear_of_hair(bil(to_hair[n], there))[:, None], 1)
             e_ = e_ * ear_paint.known(o_, A[:, 4])[:, None]
@@ -1569,7 +1626,14 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     rep["small_skin_holes_closed"] = len(LP)
     ln_ = KF[0][cKDTree(U[EAR]).query(NP[0][KF[0]].mean(1), workers=8)[0] < 0.012] if EAR.any() else KF[0][:0]
     rep["ear_lining_triangles"] = len(ln_)
-    if LP or len(ln_):
+    cap_ = np.zeros(len(VC), bool)
+    for k, r in enumerate(reg):
+        cap_[of_[k] : of_[k + 1]][r] = cap[off[k] : off[k + 1]]
+    rims = e_[op]
+    rims = rims[cap_[rims].any(1) & (VC[rims][:, :, 1] > gv[z["eyes"]][:, 1].mean()).all(1)]
+    strips, strips_ = up_to_the_head(rims, VC, photo_face, face_normals)
+    rep["cap_joined_to_the_head"] = len(strips) // 4
+    if LP or len(ln_) or len(strips):
         cat = lambda k: np.concatenate([accessor(d, b, q["attributes"][k]).astype("f8") for q, _, _ in MS])
         uvc, nc = cat("TEXCOORD_0"), cat("NORMAL")
         ks_ = [k for k in MS[0][0]["attributes"] if k[:6] in ("JOINTS", "WEIGHT")]
@@ -1601,6 +1665,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             uu.extend(uvc[r_].reshape(-1, 3, 2))
             for k in ks_:
                 at[k].append(sk_c[k][r_])
+        if len(strips):
+            pp.extend(strips)
+            nn_.extend(nc[strips_])  # shaded like the peak they continue
+            uu.extend(uvc[strips_])
+            for k in ks_:
+                at[k].append(sk_c[k][strips_.ravel()])
         pp = np.concatenate(pp)
         A_ = {
             "POSITION": w_.accessor(pp.astype("float32"), "VEC3", 34962, True),

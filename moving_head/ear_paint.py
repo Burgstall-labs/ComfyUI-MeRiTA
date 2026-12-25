@@ -70,6 +70,18 @@ def settle(points, photo, skin, cheek=None):
     return tone
 
 
+def without_glare(points, colour, outside, skin, skin_colour):
+    """The lamp glints on the skin right before the ear. In the tone of the finished skin around it that would be a pale, greenish patch: there it takes the colour of that skin.
+    outside: mm outside the outline of the ear; further off than a few millimetres it may be a white beard. skin, skin_colour: points of the finished skin"""
+    if len(skin) < 100:
+        return colour
+    d, j = cKDTree(skin).query(points, k=min(40, len(skin)), workers=8)
+    w = 1 / (d + 0.004) ** 2
+    base = (skin_colour[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    glare = sm(((colour @ LIGHT) / np.maximum(base @ LIGHT, 0.02) - 1.05) / 0.2) * sm(outside / 3.0) * (1 - sm((outside - 11.0) / 4.0))
+    return colour * (1 - glare[:, None]) + base * glare[:, None]
+
+
 def beside(points, old, seen, colour, before=None):
     """The parts that the camera does not see: the colour of the photographed skin next to them with the old light and shade. seen, colour: points that carry the photograph;
     before: their old colours. The generator may have painted hair on the ear: the shade is what is darker than the old colour next to it, and never as dark as hair"""
@@ -128,6 +140,15 @@ def floor(height, outside, px, mm):
     used, quads = np.unique(quads, return_inverse=True)
     y, x = rows[used // len(columns)], columns[used % len(columns)]
     return np.stack((x, y), 1).astype("f8"), level[y, x], quads.reshape(-1, 4)
+
+
+def facing_like(points, towards, ear, ear_normals):
+    """Normals for the closed openings: they are shaded like the ear around them and not like a plate that faces the camera. towards: where that camera is"""
+    if not len(points) or not len(ear):
+        return towards
+    near = ear_normals[cKDTree(ear).query(points, k=min(24, len(ear)), workers=8)[1]]
+    n = (near * np.maximum((near * towards[:, None]).sum(-1), 0)[..., None]).sum(1) + 0.1 * towards
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
 def across(height, open_):

@@ -75,6 +75,13 @@ def strand(gen, pho, skinlike):
     return skinlike * sm((0.80 - (pho.sum(1) + 0.06) / (gen.sum(1) + 0.06)) / 0.12)
 
 
+def stands_off(points, head, head_normals, above):
+    """0 to 1: what stands off the head above the height `above` (the eyes), like the peak of a cap. No skin of the photo goes on it, although the photo shows the forehead there"""
+    d, j = cKDTree(head).query(points, workers=6)
+    height = ((points - head[j]) * head_normals[j]).sum(1)
+    return sm((height - 0.005) / 0.004) * sm((points[:, 1] - above) / 0.01)
+
+
 def background(img):
     """soft mask of the white studio background: near-white areas that reach the picture edge, a few pixels grown"""
     m = (img.min(2) > 0.88).astype("u1")
@@ -105,8 +112,8 @@ def smooth_normals(v, n, f, r=0.010):
     return o
 
 
-def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin, garment=None, more=None):
-    """garment: vertices of cv that keep their texture. more: photographed points and colours of the face. Returns new texture, per-texel weight map, and positions/weights of the changed texels"""
+def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gains, gl, skin_rgb, border_P, border_lr, all_uv, chin, garment=None, more=None, head=None):
+    """garment: vertices of cv that keep their texture. more: photographed points and colours of the face. head: (points, normals, height of the eyes) of the skin of the head. Returns new texture, per-texel weight map, and positions/weights of the changed texels"""
     H, W = IM.shape[:2]
     fs = faces[(bd[faces] < 0.10).all(1)]
     sN = smooth_normals(cv, cN, fs)
@@ -209,6 +216,10 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
     hides = strand(gen, pho, skinlike)
     if (hides[::3] > 0.3).any():  # and a few millimetres around it, where the photo is half hair
         hides = np.maximum(hides, skinlike * sm((0.007 - cKDTree(Q[::3][hides[::3] > 0.3]).query(Q, workers=6)[0]) / 0.004))
+    peak = 0.0 if head is None else stands_off(Q, *head)
+    if head is not None:
+        shows_skin = np.linalg.norm(chroma(pho) - chroma(skin_rgb), axis=1) + 0.10 * np.abs(np.log((pho.sum(1) + 0.06) / (skin_rgb.sum() + 0.06)))
+        e = e * (1 - peak * (1 - sm((shows_skin - 0.07) / 0.06)))
     e = e * (1 - worn) * (1 - hides)
     # fade out before the photo runs into cloth on the neck, instead of stopping at an edge
     stop = (Wt > 0.35) & (kind > 0.26) & (skinlike > 0.5) & (Q[:, 1] < chin) & (dq > 0.012)
@@ -245,7 +256,7 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         t2[pt] = np.maximum(t2[pt], a[:, 0])
         mm[k] = t2
         m = mm
-    asked = (1 - sm(e / 0.6)) * np.maximum(skinlike, under_chin(off, dq, chin - Q[:, 1])) * (1 - worn) * (1 - sm((dq - 0.06) / 0.035))
+    asked = (1 - sm(e / 0.6)) * np.maximum(skinlike, under_chin(off, dq, chin - Q[:, 1])) * (1 - worn) * (1 - peak) * (1 - sm((dq - 0.06) / 0.035))
     new = carry(Q, new, e * (1 - worn), asked, more)
     shown = e * (1 - worn) > 0.6
     m[k] = np.maximum(m[k], asked)

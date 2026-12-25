@@ -72,3 +72,15 @@ def test_a_strand_of_dark_hair_before_the_neck_is_not_painted_on_the_skin(merita
     s = photo_extend.strand(gen, pho, np.ones(4))
     assert s[0] == 0 and s[1] < 0.05 and s[2] > 0.95 and s[3] == 1
     assert (photo_extend.strand(gen, pho, np.zeros(4)) == 0).all()  # on hair the photo may be as dark as it likes
+
+
+def test_what_stands_off_the_head_above_the_eyes_is_no_skin(merita):
+    extend = importlib.import_module(f"{merita.__name__}.moving_head.photo_extend")
+    y, x = np.mgrid[-0.05:0.05:0.002, -0.04:0.04:0.002]
+    head = np.c_[x.ravel(), y.ravel(), np.zeros(x.size)]
+    normals = np.tile([0.0, 0.0, 1.0], (len(head), 1))
+    up = np.array([0, 0, 1.0])
+    peak = extend.stands_off(head + 0.015 * up, head, normals, 0.0)
+    assert peak[head[:, 1] > 0.012].min() > 0.99  # the peak of a cap
+    assert peak[head[:, 1] < -0.001].max() < 0.01  # a loose surface at the jaw or the neck
+    assert extend.stands_off(head + 0.004 * up, head, normals, 0.0).max() < 0.01  # skin that does not fit exactly

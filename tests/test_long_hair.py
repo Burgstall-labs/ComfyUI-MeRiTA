@@ -465,6 +465,16 @@ def test_a_forehead_and_hair_beside_the_pictured_hair_are_no_headwear(merita):
     assert headwear(of((0.80, 0.58, 0.48), 3000), skin, hair) is None
     assert headwear(np.concatenate((of((0.78, 0.56, 0.46), 2500), of((0.57, 0.53, 0.51), 900))), skin, hair) is None
     assert headwear(of((0.66, 0.60, 0.44), 100), skin, hair) is None  # too little to tell
+    shadow = np.concatenate((of((0.78, 0.56, 0.46), 640), of((0.55, 0.38, 0.33), 400)))
+    assert headwear(shadow, skin, of((0.10, 0.08, 0.07), 3000)) is None
+
+
+def test_a_cap_of_nearly_the_colour_of_the_skin_is_found_by_its_size(merita):
+    rng = np.random.default_rng(0)
+    code = part(merita, "neck").code
+    of = lambda c, n: code(np.clip(np.array(c) + rng.normal(0, 0.012, (n, 3)), 0, 1))
+    skin, hair, khaki = of((0.72, 0.56, 0.44), 3000), of((0.60, 0.56, 0.54), 3000), (0.67, 0.59, 0.42)
+    assert part(merita, "neck").headwear(np.concatenate((of(khaki, 5000), of((0.72, 0.56, 0.44), 4000))), skin, hair) is not None
 
 
 def test_a_dark_spot_of_hair_above_a_dark_shirt_is_not_taken_for_the_shirt(merita):
@@ -480,3 +490,34 @@ def test_a_dark_spot_of_hair_above_a_dark_shirt_is_not_taken_for_the_shirt(merit
     may, new = module.even_skin(points, colours, np.ones(12000, bool), painted, *samples, cloth=shirt)
     assert may[spot].min() > 0.9 and np.abs(new[spot] - skin).max() < 0.02
     assert may[worn].max() < 0.01
+
+
+def test_the_hairline_holds_the_skin_of_the_forehead_but_not_the_brows_and_cheeks(merita):
+    module = part(merita, "under_hair")
+    x = np.linspace(0, 0.03, 31)
+    line = lambda y: np.stack((x, np.full(31, y), 0 * x), 1)
+    hair = np.array([[0, y, 0] for y in np.linspace(-0.05, 0.08, 131)])
+    forehead, brow, cheek = (module.hairline_holds(line(y), hair, 0.0) for y in (0.06, 0.018, -0.03))
+    assert forehead[0] == 1 and (np.diff(forehead) <= 0).all() and forehead[19:].max() == 0
+    assert np.abs(np.diff(forehead)).max() < 0.1  # no crease
+    assert brow.max() == 0 and cheek.max() == 0
+
+
+def test_what_stands_clear_of_the_cheek_beside_long_hair_is_a_strand_of_it(merita):
+    points = np.array([[0, 0.05, 0], [0, 0.05, 0], [0, 0.05, 0], [0, -0.01, 0]], float)
+    off, to_hair = np.array([0.010, 0.002, 0.010, 0.010]), np.array([0.004, 0.004, 0.05, 0.004])
+    assert part(merita, "long_hair").beside_the_face(points, off, to_hair, 0.0).tolist() == [True, False, False, False]
+
+
+def test_long_hair_over_the_temple_is_hair_to_its_edge(merita):
+    falls = part(merita, "long_hair").falls
+    assert falls(np.array([-0.05, 0.02])).tolist() == [1, 1] and falls(np.array([0.06]))[0] == 0
+
+
+def test_the_open_edge_of_a_cap_is_joined_to_the_forehead(merita):
+    x, y = (a.ravel() for a in np.meshgrid(np.arange(-20, 21) * 0.002, np.arange(-10, 11) * 0.002))
+    skin, normals = np.c_[x, y, 0 * x], np.tile([0.0, 0, 1], (len(x), 1))
+    points = np.array([[0, 0, 0.005], [0.002, 0, 0.005], [0, 0.002, 0.05]])
+    corners, source = part(merita, "neck").up_to_the_head(np.array([[0, 1], [1, 2]]), points, skin, normals)
+    assert corners.shape == (4, 3, 3) and np.isclose(corners[..., 2].min(), -0.0015) and set(source.ravel()) == {0, 1}
+    assert not len(part(merita, "neck").up_to_the_head(np.zeros((0, 2), int), points, skin, normals)[0])

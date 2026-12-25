@@ -196,8 +196,9 @@ def test_the_background_between_the_neck_and_the_hair_before_it_is_no_grey_hair(
     hair[:150, 120:] = True
     light = np.where(ground, 1.0, 0.1).astype("f4")
     light[200:, 85:120] = 0.6
+    light[200:, 75:85] = 0.25  # half hair, half background
     found = hairline.shines_through(light, hair, ground, 4.0, chin=190)
-    assert found[205:, 90:115].mean() > 0.95 and not found[:180, 60:].any()
+    assert found[205:, 78:115].mean() > 0.95 and not found[:180, 60:].any()
     assert not hairline.shines_through(light, hair, ground, 4.0, chin=400)[205:, 85:].any()
 
 
@@ -316,3 +317,25 @@ def test_beside_the_new_face_its_colour_goes_on(merita):
     out = hairline.face_goes_on(points, np.tile(hair, (3, 1)), face, np.tile(skin, (len(face), 1)))
     assert np.allclose(out[0], skin) and (out[1] > hair).all() and (out[1] < skin).all() and np.allclose(out[2], hair)
     assert hairline.face_goes_on(points, np.tile(hair, (3, 1)), face[:0], np.zeros((0, 3))).shape == (3, 3)
+
+
+def test_a_lump_that_hangs_past_the_photographed_edge_has_the_colour_of_thick_hair(merita):
+    clear = part(merita, "hairline").stands_clear
+    assert clear(np.array([0.001]), np.array([0.002]))[0] == 1 and clear(np.array([0.012]), np.array([1.0]))[0] == 1
+    assert clear(np.array([0.001]), np.array([0.015]))[0] == 0  # hair on the skin at an ordinary hairline shows the skin through it
+
+
+def test_a_flat_lump_on_the_forehead_past_the_photographed_hairline_is_pressed_and_a_fringe_is_not(merita):
+    lumps = part(merita, "hairline").forehead_lumps
+    x, y = (a.ravel() for a in np.meshgrid(np.arange(20) * 0.002, 0.05 + np.arange(10) * 0.002))
+    points, low = np.c_[x, y, 0 * x], np.ones(200, bool)
+    assert lumps(points, low, np.full(200, 0.009), np.zeros(200), 0.0).all()
+    assert not lumps(points, low, np.full(200, 0.009), np.ones(200), 0.0).any()  # the portraits show hair there
+    assert not lumps(points, low, np.full(200, 0.009), np.zeros(200), 0.06).any()  # not above the eyes
+    fringe = lumps(points, low, 0.002 + 0.8 * x, np.zeros(200), 0.0)
+    assert fringe[x < 0.004].all() and not fringe[x > 0.012].any()
+
+
+def test_flat_hair_beside_a_pressed_lump_rises_from_the_skin(merita):
+    down = part(merita, "hairline").slope(np.array([0.0, 0.010, 0.030]), np.array([0.008, 0.008, 0.008]))
+    assert np.isclose(down[0], 0.0075) and np.isclose(down[1], 0.0035) and down[2] == 0

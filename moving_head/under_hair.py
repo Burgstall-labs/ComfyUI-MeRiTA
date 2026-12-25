@@ -1,7 +1,8 @@
 """Keeps a lively face from coming through the hair that lies on it.
 
 Hair rests about a millimetre above the forehead and the temples, but a laugh or a squint moves the skin there by several millimetres.
-Skin that hair covers cannot be seen, so there the expressions fade out; at the rim, where they cannot, the hair is lifted by what is left."""
+Skin that hair covers cannot be seen, so there the expressions fade out, and on the forehead they do so towards the hairline, where hair and skin hold each other.
+At the rest of the rim the hair is lifted by what is left."""
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -9,6 +10,7 @@ from scipy.spatial import cKDTree
 from .glb_edit import accessor
 
 FADE = 6.0e-3  # m, the expressions fade out over this distance under the hair
+HOLDS = 18e-3  # m, on the forehead the expressions fade out over this distance towards the hairline
 GAP = 0.6e-3  # m, between the hair and the furthest position of the skin below it
 INSIDE = ("teeth_gums", "tongue")
 sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
@@ -49,6 +51,11 @@ def cover(points, hair, near=2.5e-3):
     if open_.all() or not open_.any():
         return np.full(len(points), 0.0 if open_.all() else 1.0)
     return sm(cKDTree(points[open_]).query(points, workers=8)[0] / FADE)
+
+
+def hairline_holds(points, hair, eyes):
+    """0 to 1: how much the hair that grows there keeps the skin beside it still. eyes: their height. The brows move freely, and so does the skin beside hair that only hangs before it"""
+    return sm((HOLDS - cKDTree(hair).query(points, workers=8)[0]) / HOLDS) * sm((points[:, 1] - eyes - 0.022) / 0.018)
 
 
 def raise_hair(points, share, spread, skin, normals, out, reach_of=4e-3):

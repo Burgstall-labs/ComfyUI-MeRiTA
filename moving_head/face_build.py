@@ -907,6 +907,7 @@ def build_face(
             float(gw[G["chin_region"]][:, 1].min()),
             garment_,
             (P[clear_], C_[clear_]),
+            (gw[G["skin_exterior"]], gn[G["skin_exterior"]], float(gw[G["eyes"]][:, 1].mean())),
         )
         rep.update(re_)
         Image.fromarray((np.clip(IM2, 0, 1) * 255 + 0.5).astype("u1")).save(folder + "/base_albedo.png")

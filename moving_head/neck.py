@@ -41,14 +41,14 @@ def disc(r):
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(max(r, 1)) + 1,) * 2)
 
 
-def headwear(top, skin, hair, least=500, share=0.3):
+def headwear(top, skin, hair, least=2000, share=0.3):
     """Colours (see code) of the points above the brow that no picture shows as hair, of skin and of the pictured hair. -> which(colours) tells what belongs to a cap or a scarf, or None
-    when the head wears nothing: then there is only forehead, and hair that hangs beside the pictured one"""
+    when the head wears nothing: then there is only forehead, some of it in the shadow of the hair, and hair that hangs beside the pictured one. least: points; a cap has 5000, the shadow 400"""
     if min(len(top), len(skin), len(hair)) < 24:
         return None
     of_skin, of_hair = distance(skin, top), distance(hair, top)
     wide = lambda x: 3 * np.median(distance(x, x))  # how far colours of one thing lie apart
-    odd = (of_skin > max(wide(skin), 0.05)) & (of_hair > max(wide(hair), 0.05))
+    odd = (of_skin > max(wide(skin), 0.04)) & (of_hair > max(wide(hair), 0.05))
     if odd.sum() < max(least, share * len(top)):
         return None
     worn = top[odd]
@@ -59,6 +59,19 @@ def headwear(top, skin, hair, least=500, share=0.3):
         return (d < 0.6 * distance(hair, colours)) & (d < distance(skin, colours))
 
     return which
+
+
+def up_to_the_head(edges, points, skin, normals, reach=0.015, under=0.0015):
+    """The generated peak of a cap ends a few millimetres before the new forehead, and from below one sees through. Strips from its open edges to just under the skin.
+    edges: (E, 2) numbers of points; skin, normals: the head. -> (T, 3, 3) corners of the triangles, both sides, and (T, 3) the points whose colour and bones each corner takes"""
+    if not len(edges) or not len(skin):
+        return np.zeros((0, 3, 3)), np.zeros((0, 3), int)
+    d, j = cKDTree(skin).query(points[edges], workers=8)
+    k = (d < reach).all(1)
+    (a, b), foot = edges[k].T, skin[j[k]] - under * normals[j[k]]
+    A, B, C, D = points[a], points[b], foot[:, 1], foot[:, 0]
+    corners = np.concatenate([np.stack(x, 1) for x in ((A, B, C), (A, C, D), (B, A, C), (C, A, D))])
+    return corners, np.concatenate([np.stack(x, 1) for x in ((a, b, b), (a, b, a), (b, a, b), (b, a, a))])
 
 
 def garment_in_picture(picture, free, skin, cloth, px):
