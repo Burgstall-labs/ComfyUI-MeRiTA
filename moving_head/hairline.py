@@ -114,6 +114,12 @@ def under_face(points, quads, face, out):
     return points - out[j] * (np.where(spot, up + 0.002, 0))[:, None], spot
 
 
+def astray(strands, sheet, room):
+    """Strands that leave the hair body: past its rim they would go on straight into the air. strands: (n, m, 3); sheet: points of the hair body; room: how far each may stand off it (m)"""
+    far = cKDTree(sheet).query(strands.reshape(-1, 3), workers=8)[0].reshape(strands.shape[:2])
+    return far.max(1) > room
+
+
 def turns_back(paths):
     """Strands that go to and fro instead of along the hair, as in a narrow crease of the hair body, where they stand out as a tuft. paths: strands x points x 3"""
     length = np.linalg.norm(np.diff(paths, axis=1), axis=2).sum(1)
@@ -152,7 +158,7 @@ def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
 
 def shines_through(light, hair, ground, px, deep=25.0):
     """Where the white background shines through the hair: within `deep` mm of the outline, lighter than nearly all hair further in. Light hair that is nearer to the skin than to the
-    outline is grey hair at the forehead or the temple. light: brightness of the picture"""
+    outline is grey hair at the forehead or the temple, unless it is nearly as light as the background: a fringe seen from the side has the background right behind it. light: brightness of the picture"""
     far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px if x.any() else np.full(x.shape, 1e3, "f4")
     out = far(ground)
     inner = hair & (out > deep)
@@ -163,7 +169,8 @@ def shines_through(light, hair, ground, px, deep=25.0):
     mean, square = mean / np.maximum(full, 1e-6), square / np.maximum(full, 1e-6)
     limit = np.where(full > 1e-3, np.minimum(limit, mean + 3 * np.sqrt(np.maximum(square - mean**2, 0)) + 0.05), limit)
     bright = hair & (out < deep) & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
-    return (cv2.dilate(bright.astype("u1"), np.ones((5, 5))) > 0) & ~(far(bare(hair, ground, px)) < out)
+    grey = (far(bare(hair, ground, px)) < out) & (cv2.GaussianBlur(light, (0, 0), 1.0) < 0.8 * (np.median(light[ground]) if ground.any() else 1.0))
+    return cv2.dilate((bright & ~grey).astype("u1"), np.ones((5, 5))) > 0
 
 
 def front_first(share, front, to_face, near=0.02, times=6.0):

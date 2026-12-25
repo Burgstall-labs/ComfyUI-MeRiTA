@@ -747,8 +747,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     for _ in range(6):
         mv = 0.5 * mv + 0.5 * (AD @ mv) / dg
     sv = sv + mv
-    if length is not None:
-        sv = calm_edge(sv, sq, sv[:, 1] < chin_y)
+    # an edge that shows, a fringe or hair beside the cheek, is a smooth line and not a saw; where it goes under the skin it stays
+    sv = calm_edge(sv, sq, (hs_ > 0.001) | (ds > 0.006))
     if crumb_v.any():
         j_ = cKDTree(face_front).query(sv[crumb_v], workers=8)[1]
         up_ = ((sv[crumb_v] - face_front[j_]) * face_out[j_]).sum(1)
@@ -900,6 +900,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             photo_ = np.clip(bil(cv2.GaussianBlur(I[n], (0, 0), PX[n]), there), 0, 1)
             behind[side_] = ear_paint.behind(photo_, o_, bil((edt(~HM[n]) / PX[n]).astype("f4"), there), np.clip(et, 0, 1))
         w_ = k_[here][:, None, None, None]
+        in_openings = here, P_, C[here].copy(), w_  # painted again in the tone of the ear, once that is known
         C[here] = C[here] * (1 - w_) + behind.reshape(-1, K, K, 3) * w_
     AT = np.zeros((TW, TW, 3), "f4")
     r, cq = np.divmod(np.arange(len(C)), side)
@@ -1043,9 +1044,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     PT = under_ear(PT.reshape(-1, 3), 1.0)[0].reshape(PT.shape)
     rn = unit(np.cross(sd_, tan))
     rn *= np.sign((rn * Rn_[:, None]).sum(-1, keepdims=True) + 1e-9)
-    on_ = ~hairline.turns_back(wp)
+    away_ = hairline.astray(PT, sv, 0.010 + 2 * depth_ * loose_)
+    rep["strands_in_the_air_removed"] = int(away_.sum())
+    on_ = ~hairline.turns_back(wp) & ~away_
     PT, sd_, rn, Rn_, ruv, qi, bb, ns_ = PT[on_], sd_[on_], rn[on_], Rn_[on_], ruv[on_], qi[on_], bb[on_], int(on_.sum())
-    rep["strands_that_turned_back_removed"] = int((~on_).sum())
+    rep["strands_that_turned_back_removed"] = int((~on_ & ~away_).sum())
     SV = []
     SNn = []
     SF = []
@@ -1227,6 +1230,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     to_hair = {n: (edt(~HM[n]) / PX[n]).astype("f4") for n in ZE}
     soft = {n: cv2.GaussianBlur(I[n], (0, 0), PX[n]) for n in ZE}
     at_face = cKDTree(face_front)
+    # the generated ear carries spots of hair on its back; the hair body does not cover them
+    ear_hair = np.zeros(len(U), bool)
+    if EAR.any():
+        ear_hair[HU] = cKDTree(U[EAR]).query(U[HU], workers=8)[0] < 0.0025
+    settles = {}
     for n in ZE:
         look = ear_paint.stretch(*EL[n])
         # finished skin around this ear: the new face and the painted neck
@@ -1244,7 +1252,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         xy, zz = pview(n, face_front)
         k_ = (bil(OE[n].astype("f4"), xy) > ear_paint.FAR) & (face_out @ AX[n][:, 2] > 0.4) & (zz > near(ZB[n], xy) - 0.003 / S0) & (bil(to_hair[n], xy) > 2)
         cheek = np.clip(bil(soft[n], xy[k_]), 0, 1), face_colour[k_]
-        settle = ear_paint.settle(around[:, :3], around[:, 3:6], around[:, 6:], cheek)
+        settle = settles[n] = ear_paint.settle(around[:, :3], around[:, 3:6], around[:, 6:], cheek)
         rep["ear_skin_tone_" + n] = np.round(np.median(settle(U[EAR & (pview(n, U)[1] > np.median(pview(n, gv[sk])[1]))]), 0), 3).tolist() if EAR.any() else []
 
         def ear_photo(P, A, old, n=n, look=look, settle=settle, around_=(around[:, :3], around[:, 6:])):
@@ -1270,8 +1278,20 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         rep["ear_tone_" + n] = np.round(tone_, 3).tolist()
         if (s_ > 0.9).sum() > 200:
             seen_ = U[k_][s_ > 0.9], c_[s_ > 0.9]
-        repaint(here, here * 1.0, np.c_[SM, EAR | (here & ~HU & ~low), EAR], ear_photo)
+        repaint(here, here * 1.0, np.c_[SM, EAR | (here & (~HU | ear_hair) & ~low), EAR], ear_photo)
         painted = True
+    if ZE:
+        t_, P_, was_, much_ = in_openings
+        new_ = was_.reshape(-1, 3).copy()
+        for n in ZE:
+            xy, zz = pview(n, P_)
+            side_ = zz > np.median(pview(n, gv[sk])[1])
+            o_ = bil(OE[n].astype("f4"), xy[side_])
+            there = ear_paint.stretch(*EL[n])(xy[side_], o_)
+            new_[side_] = ear_paint.behind(np.clip(bil(soft[n], there), 0, 1), o_, bil(to_hair[n], there), np.clip(et, 0, 1), settles[n](P_[side_], o_))
+        new_ = np.clip(was_ * (1 - much_) + new_.reshape(-1, K, K, 3) * much_, 0, 1)
+        for i_, (y, x) in enumerate(zip(*np.divmod(t_, side))):
+            AT[y * K : (y + 1) * K, x * K : (x + 1) * K] = new_[i_]
     first, same = np.unique((U * 1e5).round().astype("i8"), axis=0, return_index=True, return_inverse=True)[1:]
     same = first[same.ravel()]  # a point that lies on a seam of the texture is there more than once
     tri_u, in_u = [], []  # the triangles of the region, and which ones of each part they are
@@ -1429,7 +1449,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     d["materials"].append(
         {
             "name": "photo_hair",
-            "doubleSided": False,
+            "doubleSided": length is not None,  # between the cheek and long hair the inside of the hair on the other side shows
             "pbrMetallicRoughness": {"baseColorTexture": {"index": tx}, "metallicFactor": 0, "roughnessFactor": 0.9},
             "extensions": {"KHR_materials_specular": {"specularFactor": 0.25}},
         }
@@ -1511,8 +1531,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         at = {k: [] for k in ks_}
         pp, nn_, uu = [], [], []
         sk_c = {k: np.concatenate([accessor(d, b, q["attributes"][k]) for q, _, _ in MS]) for k in ks_}
+        c_ = TX[np.clip((uvc[:, 1] * th_).astype(int), 0, th_ - 1), np.clip((uvc[:, 0] * tw_).astype(int), 0, tw_ - 1)]
         for L in LP:
             L = np.array(L)
+            like_ = uvc[ear_paint.like_around(VC, c_, VC[L].mean(0))]
             M_ = np.roll(L, -1)
             ce = VC[L].mean(0)
             n0 = unit(nc[L].mean(0))
@@ -1523,7 +1545,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
                     a, b_ = b_, a
                 pp.append(tr)
                 nn_.append([nc[a], nc[b_], n0])
-                uu.append([uvc[a]] * 3)
+                uu.append([like_] * 3)
                 for k in ks_:
                     at[k].append(sk_c[k][[a, b_, a]])
         if len(ln_):  # the ear is a thin shell: a lining 0.3 mm behind it, so that it is not see-through from behind

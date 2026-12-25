@@ -88,9 +88,9 @@ def test_an_opening_in_the_lobe_shows_skin_and_the_ear_canal_stays_dark(merita):
     skin, canal, dark = np.array([0.8, 0.6, 0.5]), np.array([0.2, 0.1, 0.1]), np.array([0.3, 0.2, 0.2])
     photo = np.stack((skin, canal, skin))
     got = part(merita).behind(photo, outside=np.array([-5.0, -8.0, 4.0]), hair=np.array([20.0, 20.0, 20.0]), dark=dark)
-    assert np.all(got[0] > 0.7 * skin) and np.all(got[0] < skin)
+    assert np.allclose(got[0], skin)  # shade would show as a spot in a shallow opening
     assert np.all(got[1] <= canal)
-    assert np.allclose(got[2], dark)  # beside the ear the photograph shows something else
+    assert np.allclose(got[2], skin)  # beside the ear lies what the photograph shows there, not a dark spot
 
 
 def test_hair_over_the_ear_does_not_colour_what_lies_behind_it(merita):
@@ -186,3 +186,22 @@ def test_unseen_skin_beside_the_ear_takes_the_colour_of_the_skin(merita):
     assert abs(colour[0, 0] / colour[0, 2] - red[0] / red[2]) < 0.05
     assert abs(colour[1, 0] / colour[1, 2] - brown[0] / brown[2]) < 0.05
     assert len(part(merita).unseen(place, old, np.zeros(2), (ear, np.tile(red, (500, 1))), (skin[:0], skin[:0]))) == 2
+
+
+def test_what_shows_through_an_opening_has_the_tone_of_the_ear_and_no_dark_beside_it(merita):
+    paint = part(merita)
+    photo, dark = np.tile((0.5, 0.4, 0.3), (3, 1)), np.array((0.1, 0.1, 0.1))
+    outside, hair = np.array((-5.0, -5.0, 3.0)), np.array((9.0, 0.0, 0.0))
+    seen = paint.behind(photo, outside, hair, dark, np.array((1.2, 1.0, 1.0)))
+    assert np.allclose(seen[0], (0.6, 0.4, 0.3))
+    assert np.allclose(seen[1], dark)  # hair lies before the opening
+    assert np.allclose(seen[2], (0.6, 0.4, 0.3))  # no dark spot beside the ear
+
+
+def test_a_closed_hole_looks_like_the_skin_around_it(merita):
+    paint = part(merita)
+    points = np.stack(np.meshgrid(np.linspace(-0.005, 0.005, 11), np.linspace(-0.005, 0.005, 11), [0.0]), -1).reshape(-1, 3)
+    colours = np.tile((0.7, 0.5, 0.4), (len(points), 1))
+    rim = np.linalg.norm(points, axis=1) < 0.0021
+    colours[rim] = (0.4, 0.4, 0.4)
+    assert not rim[paint.like_around(points, colours, np.zeros(3))]

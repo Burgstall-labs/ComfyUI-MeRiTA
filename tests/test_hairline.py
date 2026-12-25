@@ -221,3 +221,31 @@ def test_near_the_face_the_front_portrait_decides(merita):
     w = hairline.front_first(share, 0, np.array([0.0, 0.05, 0.0]))
     assert w[0, 0] > 0.55 and np.allclose(w[1], share[1]) and w[2, 0] < 0.01  # what the front does not see stays with the side
     assert np.allclose(w.sum(1), 1)
+
+
+def test_strands_that_leave_the_hair_body_are_found(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    x, y = np.meshgrid(np.arange(0, 0.05, 0.002), np.arange(0, 0.05, 0.002))
+    sheet = np.stack((x.ravel(), y.ravel(), 0 * x.ravel()), 1)
+    along = np.linspace(0, 1, 9)[:, None]
+    lies = np.array((0.01, 0.01, 0.001)) + along * (0.02, 0.0, 0.002)
+    leaves = np.array((0.045, 0.01, 0.001)) + along * (0.03, 0.0, 0.0)
+    curl = np.array((0.02, 0.01, 0.001)) + along * (0.0, 0.0, 0.015)
+    assert hairline.astray(np.stack((lies, leaves, curl)), sheet, np.array((0.01, 0.01, 0.02))).tolist() == [False, True, False]
+
+
+def test_the_background_behind_a_fringe_beside_the_forehead_is_not_grey_hair(merita):
+    hairline = importlib.import_module(f"{merita.__name__}.moving_head.hairline")
+    px, size = 4.0, 400
+    light = np.full((size, size), 0.2, "f4")
+    ground, hair = np.zeros((size, size), bool), np.ones((size, size), bool)
+    ground[:, 300:] = True  # to the right the white background, below the forehead
+    light[ground] = 0.97
+    hair[ground] = False
+    hair[300:, :300] = False
+    light[300:, :300] = 0.6
+    light[270:290, 240:250] = 0.92  # a gap in the fringe
+    light[270:290, 200:210] = 0.60  # a grey lock at the forehead
+    found = hairline.shines_through(light, hair, ground, px)
+    assert found[275:285, 243:247].all()
+    assert not found[275:285, 203:207].any()

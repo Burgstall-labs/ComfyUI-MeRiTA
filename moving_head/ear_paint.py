@@ -7,7 +7,6 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
 NEAR, FAR = 10.0, 18.0  # mm outside the outline: up to NEAR the skin takes the photograph fully, at FAR not any more
-SHADE = 0.85  # what lies behind an opening gets less light
 NARROW, DEEP = 5.0, 1.5  # mm: pits up to this width and deeper than this are closed
 LARGE = 30.0  # mm2: from here on it is the ear canal, which stays open
 LIGHT = np.array([0.3, 0.59, 0.11])
@@ -151,11 +150,19 @@ def across(height, open_):
     return out
 
 
-def behind(photo, outside, hair, dark):
-    """What is seen through an opening of the generated ear: the photograph of that place, a little in the shade. The ear canal is dark in it as well.
-    outside, hair: mm to the outline of the ear and to the nearest hair; dark: for places that the photograph does not show"""
-    share = (sm(-outside / 2.0) * clear_of_hair(hair))[:, None]
-    return photo * SHADE * share + dark * (1 - share)
+def behind(photo, outside, hair, dark, tone=1.0):
+    """What is seen through an opening of the generated ear: the photograph of that place in the tone of the painted ear around it. The ear canal is dark in it as well.
+    outside, hair: mm to the outline of the ear and to the nearest hair; dark: for places in the ear that the photograph hides behind hair"""
+    hidden = (sm(-outside / 2.0) * (1 - clear_of_hair(hair)))[:, None]
+    return photo * tone * (1 - hidden) + dark * hidden
+
+
+def like_around(points, colours, centre, within=0.006):
+    """Number of the point whose colour is the most usual one around a small hole. The corners of the hole itself often lie at the end of the paint"""
+    near = np.flatnonzero(np.linalg.norm(points - centre, axis=1) < within)
+    if not len(near):
+        return int(np.linalg.norm(points - centre, axis=1).argmin())
+    return int(near[np.linalg.norm(colours[near] - np.median(colours[near], 0), axis=1).argmin()])
 
 
 def known(outside, ear):
