@@ -40,3 +40,15 @@ def test_two_surfaces_that_meet_take_the_same_colour(merita):
     b = extend.carry(points[body], colour[body], (~asked[body]).astype(float), asked[body].astype(float), seen(face))
     left, right = points[face][:, 0] > 0.047, points[body][:, 0] < 0.053
     assert np.abs(a[left].mean(0) - b[right].mean(0)).max() < 0.01
+
+
+def test_skin_under_the_chin_that_a_yellow_shirt_has_coloured_is_skin_and_hair_is_not(merita):
+    extend = importlib.import_module(f"{merita.__name__}.moving_head.photo_extend")
+    skin = np.array((0.81, 0.64, 0.52))
+    off = lambda c: np.linalg.norm(extend.chroma(np.array([c])) - extend.chroma(skin), axis=1) + 0.1 * abs(np.log(sum(c) / skin.sum()))
+    share = lambda c, border, below: extend.under_chin(off(c), np.array([border]), np.array([below]))[0]
+    yellow, hair = (0.75, 0.58, 0.29), (0.30, 0.17, 0.10)
+    assert share(yellow, 0.002, 0.0) > 0.95
+    assert share(hair, 0.002, 0.0) < 0.05
+    assert share(yellow, 0.040, 0.03) == 0  # further down it may be the shirt itself
+    assert share(yellow, 0.002, -0.05) == 0  # beside the face

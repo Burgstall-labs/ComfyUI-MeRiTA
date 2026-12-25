@@ -249,3 +249,17 @@ def test_the_background_behind_a_fringe_beside_the_forehead_is_not_grey_hair(mer
     found = hairline.shines_through(light, hair, ground, px)
     assert found[275:285, 243:247].all()
     assert not found[275:285, 203:207].any()
+
+
+def test_a_curl_chooses_its_portrait_by_the_hair_around_it(merita):
+    from scipy.sparse import coo_matrix
+
+    hairline, n = part(merita, "hairline"), 60
+    at = np.arange(n * n).reshape(n, n)
+    e = np.concatenate([np.stack((at[:-1].ravel(), at[1:].ravel()), 1), np.stack((at[:, :-1].ravel(), at[:, 1:].ravel()), 1)])
+    near = coo_matrix((np.ones(2 * len(e)), (e.ravel(), e[:, ::-1].ravel())), shape=(n * n,) * 2).tocsr()
+    count = np.asarray(near.sum(1))
+    tilt = 1.2 * np.sin(np.arange(n) * 2 * np.pi / 6)  # curls 6 points wide, up to 60 degrees
+    normals = np.tile(np.stack((np.sin(tilt), 0 * tilt, np.cos(tilt)), 1), (n, 1))
+    out = hairline.broad(normals, lambda x: (near @ x) / count)
+    assert normals[:, 2].min() < 0.6 and out.reshape(n, n, 3)[:, 10:-10, 2].min() > 0.98  # at its rim the hair ends in the middle of a curl

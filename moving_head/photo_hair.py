@@ -877,7 +877,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     a_, b_ = np.meshgrid(gi, gi)
     bw = np.stack(((1 - a_) * (1 - b_), a_ * (1 - b_), a_ * b_, (1 - a_) * b_), -1).reshape(-1, 4)
     P = (sv[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3)
-    N = unit((sN[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3))
+    faces_ = hairline.broad(sN, lambda x: (AD @ x) / dg)
+    N = unit((faces_[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3))
     j_ = TN.query(sv, workers=8)[1]
     op_ = (1 - sm((ds - 0.002) / 0.004)) * hairline.skin_shines_through(((sv - np_[j_]) * NU[j_]).sum(1))
     if low.any():  # hair below the photographed edge: the portraits show skin there
@@ -922,7 +923,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     depth_ = min(float(np.median(list(waves_.values()))), relief.MOST) / 1000
     rep["outline_waves_mm"] = {n: round(x, 1) for n, x in waves_.items()}
     HL = {n: relief.heights(I[n], SURE[n], PX[n]) for n in I}
-    w_ = weights(sv, sN) ** 3
+    w_ = weights(sv, faces_) ** 3
     high = sum(bil(HL[n], pview(n, sv)[0]) * w_[:, k] for k, n in enumerate(I)) / w_.sum(1)
     up_ = out_ + relief.moves(high, ds_, np.maximum(room_ + 2 * np.minimum(out_, 0), 0), depth_) * sm((kf - 0.6) / 0.3)
     smooth_body = sv, sN

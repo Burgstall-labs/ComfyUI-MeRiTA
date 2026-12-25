@@ -60,6 +60,12 @@ def carry(points, colour, known, asked, more=None, step=0.002, fine=0.004, near=
     return out
 
 
+def under_chin(off, border, below):
+    """What touches the face from below is skin even when a bright shirt has coloured it; only something as different as hair is not. off: how far its colour is from that of the skin;
+    border: m to the edge of the face; below: m below the chin"""
+    return (1 - sm((off - 0.14) / 0.08)) * (1 - sm((border - 0.012) / 0.010)) * sm((below + 0.02) / 0.01)
+
+
 def background(img):
     """soft mask of the white studio background: near-white areas that reach the picture edge, a few pixels grown"""
     m = (img.min(2) > 0.88).astype("u1")
@@ -177,9 +183,8 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
     pho = lp[jj]
     kind = np.linalg.norm(chroma(gen) - chroma(pho), axis=1) + 0.10 * np.abs(np.log((gen.sum(1) + 0.06) / (pho.sum(1) + 0.06)))
     same = 1 - sm((kind - 0.13) / 0.08)
-    skinlike = 1 - sm(
-        (np.linalg.norm(chroma(gen) - chroma(skin_rgb), axis=1) + 0.10 * np.abs(np.log((gen.sum(1) + 0.06) / (skin_rgb.sum() + 0.06))) - 0.07) / 0.06
-    )
+    off = np.linalg.norm(chroma(gen) - chroma(skin_rgb), axis=1) + 0.10 * np.abs(np.log((gen.sum(1) + 0.06) / (skin_rgb.sum() + 0.06)))
+    skinlike = 1 - sm((off - 0.07) / 0.06)
     reach = (1 - sm((dq - 0.025) / 0.035)) * (1 - skinlike) + (1 - sm((dq - 0.060) / 0.035)) * skinlike
     ear = sm((cKDTree(ears).query(Q, workers=6)[0] - 0.004) / 0.008) if len(ears) else 1.0
     # right at the border hair may lie over skin in one of the two pictures: there only cloth is kept apart
@@ -228,7 +233,7 @@ def extend(IM, cv, cN, cuv, faces, bd, gw, Fp, ears, pview, pdir, psamp, PH, gai
         t2[pt] = np.maximum(t2[pt], a[:, 0])
         mm[k] = t2
         m = mm
-    asked = (1 - sm(e / 0.6)) * skinlike * (1 - worn) * (1 - sm((dq - 0.06) / 0.035))
+    asked = (1 - sm(e / 0.6)) * np.maximum(skinlike, under_chin(off, dq, chin - Q[:, 1])) * (1 - worn) * (1 - sm((dq - 0.06) / 0.035))
     new = carry(Q, new, e * (1 - worn), asked, more)
     shown = e * (1 - worn) > 0.6
     m[k] = np.maximum(m[k], asked)

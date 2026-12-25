@@ -120,6 +120,14 @@ def astray(strands, sheet, room):
     return far.max(1) > room
 
 
+def broad(normals, mean, rounds=60):
+    """The direction in which the hair faces at large, without its curls. By it a place chooses its portrait: the side of a curl over the forehead would otherwise take its colour from a side
+    portrait, where the background or the skin lies behind the same curl. mean: gives every point the mean of its neighbours"""
+    for _ in range(rounds):
+        normals = 0.5 * normals + 0.5 * mean(normals)
+    return normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+
+
 def turns_back(paths):
     """Strands that go to and fro instead of along the hair, as in a narrow crease of the hair body, where they stand out as a tuft. paths: strands x points x 3"""
     length = np.linalg.norm(np.diff(paths, axis=1), axis=2).sum(1)
