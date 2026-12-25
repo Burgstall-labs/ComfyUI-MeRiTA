@@ -339,3 +339,15 @@ def test_a_flat_lump_on_the_forehead_past_the_photographed_hairline_is_pressed_a
 def test_flat_hair_beside_a_pressed_lump_rises_from_the_skin(merita):
     down = part(merita, "hairline").slope(np.array([0.0, 0.010, 0.030]), np.array([0.008, 0.008, 0.008]))
     assert np.isclose(down[0], 0.0075) and np.isclose(down[1], 0.0035) and down[2] == 0
+
+
+def test_a_fringe_between_the_forehead_and_the_background_is_not_grey_hair(merita):
+    light, hair, ground = np.full((400, 400), 0.03, "f4"), np.zeros((400, 400), bool), np.zeros((400, 400), bool)
+    hair[:, 100:380], ground[:, 380:] = True, True
+    light[:, :100], light[:, 380:] = 0.5, 1.0  # skin, black hair, white wall
+    hair[200:, 100:345] = False  # below, the hair is a fringe 35 px wide with skin behind it
+    light[200:, :345] = 0.5
+    light[300:306, 352:358] = 0.5  # half white: the wall between two curls
+    light[100:106, 110:116] = 0.5  # a grey strand at the temple, far from the wall
+    found = part(merita, "hairline").shines_through(light, hair, ground, 4.0)
+    assert found[302, 355] and not found[102, 112]
