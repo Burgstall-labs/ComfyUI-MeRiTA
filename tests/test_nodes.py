@@ -125,3 +125,43 @@ def test_the_file_tells_where_the_motion_video_begins(merita, tmp_path):
     clock = import_module(f"{merita.__name__}.moving_head.pipeline").animation_clock(tmp_path / "a.glb")
     assert clock[2] == 35
     merita.animate_nodes.mark_motion_start(tmp_path / "a.glb", None)
+
+
+def test_binding_notes_what_the_hands_lay_on(merita, folders, monkeypatch):
+    """the finishing step only has the bound file: the surface of the estimator is gone by then"""
+    from importlib import import_module
+    from types import SimpleNamespace
+    from test_arm_clearance import _write
+    nodes, seen = merita.animate_nodes, {}
+    read = import_module(f"{merita.__name__}.mhr_binding.glb").read_glb
+    motion = {"frames": "after the hand cleanup and the root export"}
+    note = {"left": {"joints": [42], "mm": [[3]]}}
+    head_pose = SimpleNamespace(mhr=SimpleNamespace(skel_joint_parents=SimpleNamespace(detach=lambda: SimpleNamespace(cpu=lambda: SimpleNamespace(numpy=lambda: "parents")))))
+    source = SimpleNamespace(faces="faces", joint_indices="joints", weights="weights")
+
+    def bind(*_, output_path, **__):
+        _write(output_path, 45)
+        method = SimpleNamespace(rest_vertices=None, correspondence=SimpleNamespace(joint_indices=None, weights=None))
+        return SimpleNamespace(method_results={"best": method}, best_method="best", metrics={})
+
+    def touch(*args):
+        seen["args"] = args
+        return note
+
+    for name, fake in {
+        "load_pixal3d_mesh": lambda _: SimpleNamespace(metadata={}), "build_glb_skeletal": lambda *_, **__: b"glb",
+        "stabilize_hand_motion": lambda *_, **__: ({}, {}), "prepare_pose_data_for_root_export": lambda _: (motion, False),
+        "load_skinned_mesh_frame": lambda *_, **__: source, "bind_generated_mesh": bind,
+        "build_animated_glb": lambda path, *_, **__: path.write_bytes(b"rest"),
+        "validate_texture_preservation": lambda *_: dict.fromkeys(("uv_count_unchanged", "texture_images_preserved", "material_count_preserved"), True),
+        "compute_reconstructed_hand_rig": lambda *_: None, "apply_reconstructed_hand_rig": lambda *_: {},
+        "blend_arm_weights": lambda *_: {}, "validate_bound_glb": lambda _: {"valid": True}, "hand_touch": touch,
+    }.items():
+        monkeypatch.setattr(nodes, name, fake)
+    pose = {nodes.BRIDGE_METADATA_KEY: {"first_motion_frame": 35}}
+    animated = nodes.MeRiTA_BindCharacter.execute(SimpleNamespace(save_to=lambda _: None), SimpleNamespace(model=SimpleNamespace(head_pose=head_pose)),
+                                                  {nodes.CHARACTER_TRANSFORM: None}, pose, 24.).result[0]
+    assert seen["args"] == (motion, "faces", "joints", "weights", "parents", 35)
+    (folders / "out.glb").write_bytes(animated.get_bytes())
+    extras = read(folders / "out.glb")[0]["animations"][0]["extras"]
+    assert extras == {"merita_first_motion_frame": 35, "merita_hand_touch": note}

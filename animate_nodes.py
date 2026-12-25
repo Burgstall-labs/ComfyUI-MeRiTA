@@ -22,6 +22,7 @@ from .mhr_binding.conform import conform_glb
 from .mhr_binding.contact_ik import apply_contact_ik
 from .mhr_binding.correspondence import align_generated_mesh_to_mhr
 from .mhr_binding.export import _write_glb, build_animated_glb
+from .mhr_binding.hand_touch import TOUCH_KEY, hand_touch
 from .mhr_binding.eyelid_rims import relax_eyelids
 from .mhr_binding.glb import read_glb
 from .mhr_binding.grounding import BRIDGE_METADATA_KEY, GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
@@ -166,12 +167,14 @@ def bridge_length(hold, bridge, fps):
     return tuple(max(1, round(n * (fps or 24.0) / 24.0)) for n in (hold, bridge))
 
 
-def mark_motion_start(path, frame):
-    """The animation tells its later steps at which of its frames the motion video begins"""
-    if frame is None:
+def mark_motion_start(path, frame, touch=None):
+    """The animation tells its later steps at which of its frames the motion video begins, and what the hands lay on (hand_touch)"""
+    notes = {"merita_first_motion_frame": None if frame is None else int(frame), TOUCH_KEY: touch}
+    notes = {key: value for key, value in notes.items() if value is not None}
+    if not notes:
         return
     document, binary = read_glb(path)
-    document["animations"][0].setdefault("extras", {})["merita_first_motion_frame"] = int(frame)
+    document["animations"][0].setdefault("extras", {}).update(notes)
     _write_glb(Path(path), document, bytes(binary))
 
 
@@ -273,7 +276,11 @@ class MeRiTA_BindCharacter(io.ComfyNode):
             apply_reconstructed_hand_rig(animated_path, hand_rig, animated_path)
             metrics["arm_weight_blend"] = blend_arm_weights(rest_path, rest_path)
             blend_arm_weights(animated_path, animated_path)
-            mark_motion_start(animated_path, motion_pose_data.get(BRIDGE_METADATA_KEY, {}).get("first_motion_frame"))
+            first_frame = motion_pose_data.get(BRIDGE_METADATA_KEY, {}).get("first_motion_frame")
+            touch = hand_touch(motion, source_frame.faces, source_frame.joint_indices, source_frame.weights, parents, first_frame)
+            if touch is None:
+                logging.warning("MeRiTA: what the hands touched is not noted: the motion does not hold the surface the character was bound with")
+            mark_motion_start(animated_path, first_frame, touch)
             for name, path in (("rest_validation", rest_path), ("animated_validation", animated_path)):
                 metrics[name] = validate_bound_glb(path)
                 if not metrics[name]["valid"]:

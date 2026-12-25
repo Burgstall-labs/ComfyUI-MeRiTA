@@ -11,9 +11,10 @@ from rig_fixture import _Writer
 TORSO, RADIUS, FRAMES = 1, .16, 24
 
 
-def _write(path, drop, hand=1.):
+def _write(path, drop, hand=1., touch=None, cock=0):
     """A round torso (a dense mesh, like real characters) with two arms straight out. The left arm is lowered by ``drop`` degrees and comes back up, the right one stays.
-    ``hand``: scale of the hand joints, taken back by their bind matrices"""
+    ``hand``: scale of the hand joints, taken back by their bind matrices. ``touch``: what the estimator saw the hands touch, as Bind Character notes it.
+    ``cock``: degrees the left hand is bent away from the torso at its wrist. Joint 43 is a knuckle of that hand"""
     writer = _Writer()
     parts, owners = [trimesh.creation.capsule(height=.5, radius=RADIUS, count=[48, 48]).subdivide_to_size(.007)], []
     parts[0].apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
@@ -34,6 +35,8 @@ def _write(path, drop, hand=1.):
             before = name
         nodes[c["wrist"]]["scale"] = [hand] * 3
         ibm[c["wrist"], :3] /= hand
+        if sign < 0:
+            nodes[c["wrist"]]["children"], nodes[43]["translation"], ibm[43, :3, 3] = [43], [sign * .08, 0., 0.], [-sign * .75, -1.35, 0.]
         arm = trimesh.creation.cylinder(radius=.035, segment=[[sign * .18, 1.35, 0], [sign * .78, 1.35, 0]], sections=24).subdivide_to_size(.007)
         parts.append(arm)
         x = np.abs(arm.vertices[:, 0])
@@ -48,8 +51,8 @@ def _write(path, drop, hand=1.):
     angle = np.radians(drop) * np.sin(np.pi * np.arange(FRAMES) / (FRAMES - 1))
     samplers, channels = [], []
     for side, c in ARMS.items():
-        for name in ("shoulder", "elbow"):
-            turn = angle * (side == "left" and name == "shoulder") + (-.1 if side == "left" else .1) * (name == "elbow")
+        for name in ("shoulder", "elbow", "wrist"):
+            turn = angle * (side == "left" and name == "shoulder") + (-.1 if side == "left" else .1) * (name == "elbow") - np.radians(cock) * (side == "left" and name == "wrist")
             samplers.append({"input": times, "output": writer.add(Rotation.from_euler("z", turn[:, None] if np.ndim(turn) else np.full((FRAMES, 1), turn)).as_quat().astype("<f4"), 5126, "VEC4")})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": c[name], "path": "rotation"}})
     children = {j for n in nodes for j in n.get("children", [])}
@@ -57,7 +60,7 @@ def _write(path, drop, hand=1.):
     document = {"asset": {"version": "2.0"}, "scene": 0, "nodes": nodes, "scenes": [{"nodes": [j for j in range(128) if j not in children]}], "materials": [{}],
                 "meshes": [{"primitives": [{"attributes": attributes, "indices": indices, "material": 0}]}],
                 "skins": [{"joints": list(range(127)), "inverseBindMatrices": writer.add(ibm.transpose(0, 2, 1).reshape(-1, 16).astype("<f4"), 5126, "MAT4")}],
-                "animations": [{"samplers": samplers, "channels": channels}]}
+                "animations": [{"samplers": samplers, "channels": channels, **({"extras": {"merita_hand_touch": touch}} if touch else {})}]}
     document.update(buffers=[{"byteLength": len(writer.binary)}], bufferViews=writer.views, accessors=writer.accessors)
     _write_glb(path, document, bytes(writer.binary))
     return np.concatenate(owners)
@@ -117,6 +120,72 @@ def test_a_motion_without_contact_keeps_every_byte(tmp_path):
     source = (tmp_path / "in.glb").read_bytes()
     data, report = apply_arm_clearance(source)
     assert data == source and report["left"]["corrected_frames"] == 0
+
+
+def _wrist_gap(data, side="left"):
+    """Distance of the wrist joint to the surface of the torso, per frame."""
+    document, binary = read_glb_bytes(data)
+    c, gap = ARMS[side], []
+    turns = {name: Rotation.from_quat(_rotation((document, binary), c[name])) for name in ("shoulder", "elbow")}
+    place = lambda name: np.array(document["nodes"][c[name]]["translation"])
+    for f in range(FRAMES):
+        elbow = place("clavicle") + [0, 1.15, 0] + place("shoulder") + turns["shoulder"][f].apply(place("elbow"))
+        wrist = elbow + (turns["shoulder"][f] * turns["elbow"][f]).apply(place("twist") + place("wrist"))
+        gap.append(np.linalg.norm(wrist - [0, np.clip(wrist[1], .9, 1.4), 0]) - RADIUS)
+    return np.array(gap)
+
+
+def test_a_hand_that_lay_on_the_body_of_the_estimator_lies_on_the_character(tmp_path):
+    """the character is thinner there than the body the motion was fitted with: the hand on the hip hovered in front of it"""
+    wrist = ARMS["left"]["wrist"]
+    seen = [[0] if 8 <= f < 16 else [60] for f in range(FRAMES)]  # mm from the wrist joint to the estimator's body
+    _write(tmp_path / "in.glb", 85, touch={"left": {"joints": [wrist], "mm": seen}})
+    source = (tmp_path / "in.glb").read_bytes()
+    data, report = apply_arm_clearance(source)
+    before, after = _wrist_gap(source), _wrist_gap(data)
+    assert before[8:16].min() > .05  # the wrist hovers in the air
+    assert after[8:16].max() < .035 + .015 and after[8:16].min() > .035 - .01  # now its skin (3.5 cm from the joint) lies on the torso
+    assert np.abs(after[[0, -1]] - before[[0, -1]]).max() < .01  # where nothing was touched the arm stays
+    assert report["left"]["hand_touch"]["frames"] == 8 and report["left"]["hand_touch"]["miss_mm"]["after"] < 10 < report["left"]["hand_touch"]["miss_mm"]["before"]
+    old, new = read_glb_bytes(source), read_glb_bytes(data)
+    assert (_rotation(old, ARMS["right"]["shoulder"]) == _rotation(new, ARMS["right"]["shoulder"])).all()
+    turn = (Rotation.from_quat(_rotation(new, ARMS["left"]["shoulder"])) * Rotation.from_quat(_rotation(old, ARMS["left"]["shoulder"])).inv()).as_rotvec()
+    assert np.abs(np.diff(turn, 2, axis=0)).max() < np.radians(4)  # the hand is laid on the body and taken off it without a jump
+
+
+def _hand_gaps(data):
+    """Distance of the left wrist and knuckle to the surface of the torso, per frame."""
+    document, binary = read_glb_bytes(data)
+    c = ARMS["left"]
+    turns = {name: Rotation.from_quat(_rotation((document, binary), c[name])) for name in ("shoulder", "elbow", "wrist")}
+    place = lambda j: np.array(document["nodes"][j]["translation"])
+    gaps = []
+    for f in range(FRAMES):
+        shoulder, forearm = turns["shoulder"][f], turns["shoulder"][f] * turns["elbow"][f]
+        wrist = place(c["clavicle"]) + [0, 1.15, 0] + place(c["shoulder"]) + shoulder.apply(place(c["elbow"])) + forearm.apply(place(c["twist"]) + place(c["wrist"]))
+        knuckle = wrist + (forearm * turns["wrist"][f]).apply(place(43))
+        gaps.append([np.linalg.norm(p - [0, np.clip(p[1], .9, 1.4), 0]) - RADIUS for p in (wrist, knuckle)])
+    return np.array(gaps)
+
+
+def test_the_wrist_turns_the_hand_and_one_touching_joint_places_all_of_it(tmp_path):
+    """the fingers of the hand on the hip stood off like a shelf: shoulder and elbow cannot turn the hand"""
+    joints = [ARMS["left"]["wrist"], 43]
+    seen = [[70, 0] if 8 <= f < 16 else [60, 60] for f in range(FRAMES)]  # fingers on the body, the wrist clear of it
+    _write(tmp_path / "in.glb", 80, touch={"left": {"joints": joints, "mm": seen}}, cock=60)
+    source = (tmp_path / "in.glb").read_bytes()
+    data, report = apply_arm_clearance(source)
+    before, after = _hand_gaps(source)[9:15], _hand_gaps(data)[9:15]
+    assert before[:, 1].min() > .2
+    assert np.abs(after[:, 0] - .07).max() < .015 and after[:, 1].max() < .06  # the wrist about as far out as noted, the knuckle (skin 3.5 cm from it) by the torso
+    assert report["left"]["max_wrist_turn_deg"] > 10
+
+
+def test_touch_notes_of_another_clip_length_are_not_used(tmp_path):
+    wrist = ARMS["left"]["wrist"]
+    _write(tmp_path / "in.glb", 85, touch={"left": {"joints": [wrist], "mm": [[0]] * (FRAMES - 1)}})
+    source = (tmp_path / "in.glb").read_bytes()
+    assert apply_arm_clearance(source)[0] == source
 
 
 def test_the_motion_gets_the_bone_lengths_of_the_character(merita):
