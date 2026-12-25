@@ -13,11 +13,13 @@ SLIDE_TURN = 0.0006  # m per degree: it slides as the mouth opens, a jaw that is
 TURN = 32.0  # degrees, a mouth open as wide as it goes
 WAY = np.array([0.0, -0.5, 0.866])  # the joint slides forward and down
 DEPTH = 0.3  # a millimetre in depth, which the clip does not show, counts this much against one in the picture
+SLACK, WITH = 0.45, 3.5  # degrees: a smile pulls the skin of the chin a little down over a jaw that stays shut. So much at most the jaw stays behind, from WITH on nothing
 EASE = 8.0  # degrees: the skin of a mouth that is hardly open moves by its muscles and is not corrected
 THIN = 0.004  # m, so much flatter a stretched lip can lie on the teeth
 LIP_FADE = 0.025  # m, within this distance the skin changes from following the lip to following the chin
 FRONT = 0.011  # m to each side of the middle: the four lower front teeth, behind which the tongue lies
 ROOM = 0.001  # m between the tongue and the back of those teeth
+BITE = 0.002  # m that the upper front teeth reach over the lower ones when the teeth are closed
 OUT = 0.015, 0.021  # m that a tongue moves forward by itself: up to the first, which no shout passes, it stays in the mouth; from the second on it is put out
 
 
@@ -75,6 +77,36 @@ def seat(points, groups, R, size):
     return float(behind(X[groups["tongue"]], X[groups["crowns"]], middle)) * size, -R[:, 2]
 
 
+def bite(points, groups, R, size):
+    """(N, 3) what closes the resting teeth. The head model rests with its front teeth edge to edge and a little apart, and the jaw does not close further
+    than rest: a smile with the teeth together shows both rows whole with a dark gap between them, and the lower teeth stand low behind the lip of an open
+    mouth. Closed teeth overlap by BITE: the lower teeth and their gums tilt up at the front about their back teeth, which already meet.
+    points: (N, 3) at rest; groups: upper_teeth_and_gums, lower_teeth_and_gums, teeth (N, bool); R, size: from the frame of the head model to that of the character"""
+    X = points @ R / size
+    low = groups["lower_teeth_and_gums"]
+    crowns, above = X[low & groups["teeth"]], X[groups["upper_teeth_and_gums"] & groups["teeth"]]
+    middle = crowns[:, 0].mean()
+    front, over = crowns[np.abs(crowns[:, 0] - middle) < FRONT / 2], above[np.abs(above[:, 0] - middle) < FRONT / 2]
+    out = np.zeros_like(points, dtype=float)
+    if not len(front) or not len(over):
+        return out
+    need = BITE - (front[:, 1].max() - over[:, 1].min())
+    back = crowns[crowns[:, 2] < crowns[:, 2].min() + 0.004]
+    at = np.array([0, back[:, 1].max(), back[:, 2].mean()])  # where the back teeth meet
+    up, ahead = (front - at)[:, 1], (front - at)[:, 2]
+    if need <= 0 or ahead.min() <= 0.01:
+        return out
+    turn, top = 0.0, up.max() + need
+    for _ in range(8):  # whichever point of the front teeth is the highest then
+        height = up * np.cos(turn) + ahead * np.sin(turn)
+        k = height.argmax()
+        turn += (top - height[k]) / (ahead[k] * np.cos(turn) - up[k] * np.sin(turn))
+    c, s = np.cos(turn), np.sin(turn)
+    Q = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
+    out[low] = ((X[low] - at) @ Q.T + at - X[low]) @ R.T * size
+    return out
+
+
 def reach(at, slide_most):
     """at: (T, 2) up and forward of the chin from the joint in its resting place, first row: at rest -> turn (T, degrees) and slide (T) that bring the chin nearest.
     The teeth meet at rest: it does not turn further than that"""
@@ -107,6 +139,8 @@ def hold(moves, points, groups, share, R, size, tongue=None):
     now = chin + D[:, groups["chin"]].mean(1)
     turn, slide = reach(np.r_[chin[None], now][:, 1:] - at[1:], SLIDE)
     turn, slide = turn[1:], slide[1:]
+    x = np.clip(turn / WITH, 0, 1)
+    turn = turn - SLACK * 6.75 * x * (1 - x) ** 2
     c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
     Q = np.zeros((len(D), 3, 3))
     Q[:, 0, 0], Q[:, 1, 1], Q[:, 1, 2], Q[:, 2, 1], Q[:, 2, 2] = 1, c, -s, s, c

@@ -58,6 +58,16 @@ def test_pressed_lips_do_not_push_the_lower_teeth_into_the_upper_ones(jaw):
     assert np.allclose(out[CHIN], move[CHIN], atol=1e-4)
 
 
+def test_a_smile_with_the_teeth_together_does_not_part_them(jaw):
+    """a smile pulls the skin of the chin a millimetre or two down over a jaw that stays shut"""
+    points, groups, share, move = opened(jaw, 0.8, 0)
+    out = jaw.hold(move[None], points, groups, share, np.eye(3), 1.0)[0][0]
+    assert np.abs(move[TEETH][:, 1]).max() > 0.001 and np.abs(out[TEETH]).max() < 0.55 * np.abs(move[TEETH]).max()
+    assert np.allclose(out[CHIN], move[CHIN], atol=1e-4)  # the skin stays as it was followed
+    drop = [-jaw.hold(opened(jaw, d, 0)[3][None], points, groups, share, np.eye(3), 1.0)[0][0][TEETH][:, 1].mean() for d in np.arange(0, 6, 0.5)]
+    assert (np.diff(drop) >= 0).all() and np.diff(drop).max() < 0.0015  # and nothing jumps while the mouth opens
+
+
 def test_a_half_open_jaw_is_not_pushed_forward(jaw):
     """the joint slides as the mouth opens: not much at 8 degrees"""
     points, groups, share, move = opened(jaw, 8, 0.015)
@@ -232,3 +242,43 @@ def test_a_resting_tongue_in_the_teeth_is_seated_behind_them(jaw):
     seated[groups["tongue"]] += far * way
     assert jaw.seat(seated, groups, Q, k)[0] < 1e-6
 
+
+
+def teeth_at_rest(apart=0.0012):
+    """two arches of teeth as the head model has them at rest: the front teeth edge to edge, a little apart; x to the side, y up, z forward"""
+    angle = np.radians(np.linspace(-80, 80, 17))
+    arch = lambda radius, back: np.c_[radius * np.sin(angle), np.zeros(17), back + radius * np.cos(angle)]
+    upper = np.r_[arch(0.026, 0.064) + [0, 0.0, 0], arch(0.026, 0.064) + [0, 0.009, 0]]  # edges and necks
+    lower = np.r_[arch(0.024, 0.0637) + [0, -apart, 0], arch(0.024, 0.0637) + [0, -apart - 0.008, 0]]
+    gum = arch(0.024, 0.0637) + [0, -apart - 0.014, 0]
+    points = np.r_[upper, lower, gum]
+    kind = np.array(["upper"] * 34 + ["lower"] * 34 + ["gum"] * 17)
+    groups = dict(upper_teeth_and_gums=kind == "upper", lower_teeth_and_gums=kind != "upper", teeth=kind != "gum")
+    return points, kind, groups
+
+
+def overlap(points, kind):
+    front = np.abs(points[:, 0]) < 0.006
+    return points[(kind == "lower") & front, 1].max() - points[(kind == "upper") & front, 1].min()
+
+
+def test_the_resting_teeth_are_closed(jaw):
+    """the head model rests with its front teeth edge to edge and apart: in a smile with the teeth together both rows show whole, with a dark gap between them,
+    and in an open mouth the lower teeth stand too low behind the lip. Closed teeth overlap: the lower arch tilts up at its front, about its back teeth"""
+    points, kind, groups = teeth_at_rest()
+    assert np.isclose(overlap(points, kind), -0.0012)
+    move = jaw.bite(points, groups, np.eye(3), 1.0)
+    closed = points + move
+    assert np.isclose(overlap(closed, kind), jaw.BITE, atol=1e-5)
+    assert np.abs(move[kind == "upper"]).max() == 0
+    back = (kind == "lower") & (points[:, 1] > -0.002) & (points[:, 2] < points[kind == "lower", 2].min() + 0.004)
+    assert back.any() and np.linalg.norm(move[back], axis=1).max() < 0.0008  # the edges of the back teeth already meet
+    low = np.flatnonzero(kind != "upper")
+    far = lambda p: np.linalg.norm(p[low][:, None] - p[low][None], axis=2)
+    assert np.abs(far(closed) - far(points)).max() < 1e-9  # one piece, teeth and gum
+    assert np.abs(move[:, 0]).max() < 1e-12
+    assert np.abs(jaw.bite(closed, groups, np.eye(3), 1.0)).max() < 1e-9  # teeth that are closed stay
+    deep = teeth_at_rest(-0.003)[0]
+    assert np.abs(jaw.bite(deep, groups, np.eye(3), 1.0)).max() == 0  # a deeper bite is the character's own
+    Q, k = Rn.from_euler("xyz", [10, -15, 5], degrees=True).as_matrix(), 0.8
+    assert np.allclose(jaw.bite(k * points @ Q.T, groups, Q, k), k * move @ Q.T, atol=1e-9)

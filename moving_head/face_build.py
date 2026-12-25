@@ -383,22 +383,6 @@ def build_face(
         return D3.reshape(len(ex), -1)
 
     Dg = lip_keep(Dg)
-    if mouth_row is not None:  # the row that places the teeth keeps the opening of the model
-        middle = np.abs(T[:, 0] - T[G["upper_lip"], 0].mean()) < 0.012
-        bones = dict(
-            chin=G["chin_region"] & G["skin_exterior"] & middle,
-            ears=G["ears"] & G["skin_exterior"],
-            lower_teeth=G["lower_teeth_and_gums"],
-            crowns=G["lower_teeth_and_gums"] & G["teeth"],
-            tongue=G["tongue"],
-            lower_lip=G["lower_lip"],
-        )
-        D3 = Dg.reshape(len(ex), -1, 3)
-        drop = oz(np.array([float(n_ == "jaw_drop") for n_ in ox.expression_names])) - oz(eb * 0)
-        own = (used >= TONGUE.start) & (used < TONGUE.stop)  # what the tongue does by itself; the jaw carries it
-        lick = np.einsum("nak,tk->tna", BE[G["tongue"]][:, :, own], ex[:nc][:, used[own]])
-        D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s, lick)
-        rep["jaw_brought_back"] = dict(frames=int((held > 1e-3).sum()), most_mm=round(float(held.max() * 1000), 1))
     if mouth_row is not None:
         t_ = mouth_row
         gs = gw + Dg.reshape(len(ex), -1, 3)[t_]
@@ -439,6 +423,25 @@ def build_face(
         D3 = Dg.reshape(len(ex), -1, 3)
         D3[:nc], lowered = gumline.cover(D3[:nc], gw, G, np.array([mx_, gl0 + mvt, an_[2]]), R, s)
         rep["upper_lip_brought_down"] = dict(frames=int((lowered > 1e-4).sum()), most_mm=round(float(lowered.max() * 1000), 1))
+    if mouth_row is not None:  # the row that places the teeth keeps the opening of the model
+        middle = np.abs(T[:, 0] - T[G["upper_lip"], 0].mean()) < 0.012
+        bones = dict(
+            chin=G["chin_region"] & G["skin_exterior"] & middle,
+            ears=G["ears"] & G["skin_exterior"],
+            lower_teeth=G["lower_teeth_and_gums"],
+            crowns=G["lower_teeth_and_gums"] & G["teeth"],
+            tongue=G["tongue"],
+            lower_lip=G["lower_lip"],
+        )
+        shut = jaw.bite(gw, G, R, s)  # before the jaw moves them: closed teeth overlap
+        gw += shut
+        rep["lower_front_teeth_raised_mm"] = round(float(np.linalg.norm(shut, axis=1).max() * 1000), 2)
+        D3 = Dg.reshape(len(ex), -1, 3)
+        drop = oz(np.array([float(n_ == "jaw_drop") for n_ in ox.expression_names])) - oz(eb * 0)
+        own = (used >= TONGUE.start) & (used < TONGUE.stop)  # what the tongue does by itself; the jaw carries it
+        lick = np.einsum("nak,tk->tna", BE[G["tongue"]][:, :, own], ex[:nc][:, used[own]])
+        D3[:nc], held = jaw.hold(D3[:nc], gw, bones, jaw.carried(drop, bones["chin"]), R, s, lick)
+        rep["jaw_brought_back"] = dict(frames=int((held > 1e-3).sum()), most_mm=round(float(held.max() * 1000), 1))
     if lids_of_actor is not None:  # each eye is as far open as the actor's, as a share of its own resting opening
         D3 = Dg.reshape(len(ex), -1, 3)
         eyes_ = lids.sides(T, G)
