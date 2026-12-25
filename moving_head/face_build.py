@@ -15,7 +15,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
-from . import gnm, gumline, iris, jaw, lids, photo_extend, portrait_hair, seam
+from . import gnm, gumline, iris, jaw, lids, lip_colour, photo_extend, portrait_hair, seam
 from .clip_fit import TONGUE
 from .glb_edit import accessor, image, load
 from .mouth_light import wall_colour
@@ -1037,11 +1037,19 @@ def build_face(
             dk3 = sm((lum(nc) * 0.97 - lum(Bk[dst])) / (0.12 * lum(nc)))
             Bk[dst] = Bk[dst] * (1 - wl_ * dk3) + nc * wl_ * dk3
             B[k] = Bk
-    # same for the dark spots of the closed mouth corners: fade them to the surrounding colour, keep a light crease
+    # same for the dark spots of the closed mouth corners: fade them to the surrounding colour, keep a light crease. In a beard they are the gaps between its hairs and stay
     xo = (G["skin_exterior"][q] * bb[k]).sum(1) > 0.5
     lv = np.flatnonzero(lipv)
     rep["corner_spot_texels"] = []
-    for cv_ in (gw[lv[gw[lv, 0].argmin()]], gw[lv[gw[lv, 0].argmax()]]):
+    corners_ = gw[lv[gw[lv, 0].argmin()]], gw[lv[gw[lv, 0].argmax()]]
+    y_, x_ = np.nonzero(k)
+    next_ = (np.diff(x_) == 1) & (np.diff(y_) == 0)
+    away_ = np.full(k.shape, np.inf)
+    away_[k] = np.where(xo & ((lipv[q] * bb[k]).sum(1) < 0.2), np.min([np.linalg.norm(P - c, axis=1) for c in corners_], 0) / s, np.inf)
+    rep["beard_at_the_mouth"] = lip_colour.grows_beard(
+        (B @ np.array([0.2126, 0.7152, 0.0722])).astype("f4"), k, (away_ > 0.003) & (away_ < 0.012), float(np.median(np.linalg.norm(np.diff(P, axis=0)[next_], axis=1))) * 1000 / s
+    )[0]
+    for cv_ in () if rep["beard_at_the_mouth"] else corners_:
         ne = np.flatnonzero(xo & (np.linalg.norm(P - cv_, axis=1) < 0.012))
         Bk = B[k]
         L_ = Bk[ne].sum(1)

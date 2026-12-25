@@ -59,6 +59,18 @@ def test_frame_and_lenses_are_told_apart(merita):
     assert lenses[450, 380] and lenses[450, 640] and not (lenses & frame).sum() > 0.05 * frame.sum()
 
 
+def test_the_eyes_behind_dark_lenses_do_not_become_holes(merita):
+    """Sunglasses differ from the bare face everywhere but at its dark eyes"""
+    module = part(merita, "glasses")
+    worn, skin, mask, frame = pictures()
+    for x in (380, 640):
+        cv2.ellipse(skin, (x, 450), (40, 16), 0, 0, 360, (45, 35, 30), -1)
+    glass = mask & ~frame
+    worn[glass] = (skin[glass] * 0.14 + [22, 12, 8]).astype("u1")
+    found, lenses = module.frame_and_lenses(worn, skin, mask, 4.0)
+    assert not lenses.any() and (found == mask).all()
+
+
 def test_a_bar_is_closed_and_as_thick_as_asked(merita):
     module = part(merita, "glasses")
     view = SimpleNamespace(px=4.0, mm=0.001, axes=np.eye(3), place=lambda xy, z: np.c_[xy[:, 0] / 4000, -xy[:, 1] / 4000, z])
@@ -72,6 +84,17 @@ def test_a_bar_is_closed_and_as_thick_as_asked(merita):
     assert np.einsum("ij,ij->i", a, np.cross(b, c)).sum() > 0, "its outside looks outwards"
     front = points[:, 2] > 0.00149
     assert (normals[front, 2] > 0.95).all()
+
+
+def test_rising_cheeks_stay_behind_the_lower_edge(merita):
+    """A laugh lifts the cheeks by some millimetres into the lower rim"""
+    module = part(merita, "glasses")
+    down = np.linspace(0, 1, 101)
+    need = np.where(down > 0.7, (down - 0.7) * 10, -2.0)  # 3 mm at the lower edge
+    out = module.lean(down, need, 7)
+    assert 2.7 < out < 3.3 and (need - out * down)[down > 0.4].max() < 0.1
+    assert module.lean(down, np.full(101, -1.0), 7) == 0 and module.lean(down, need * 9, 7) == 7
+    assert module.lean(down, np.full(101, np.nan), 7) == 0
 
 
 def test_the_new_glasses_hang_on_the_head_bone_alone(merita, tmp_path, monkeypatch):

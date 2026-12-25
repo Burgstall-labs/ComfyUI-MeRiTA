@@ -9,6 +9,7 @@ import io
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 
 from . import say
@@ -16,15 +17,47 @@ from .glb_edit import Writer, image, load
 from .raster import raster
 
 
+BEARD = 0.06  # usual contrast of single hairs; 0.05 is stubble, 0.02 bare skin
+sat = lambda x: (x.max(-1) - x.min(-1)) / np.maximum(x.max(-1), 0.02)
+
+
+def roughness(light, on, px):
+    """Contrast over 0.8 mm, where single hairs show. light: brightness; on: texels that count; px: mm per texel"""
+    v = on.astype("f4")
+    mean = lambda x: cv2.GaussianBlur((x * v).astype("f4"), (0, 0), 0.8 / px) / np.maximum(cv2.GaussianBlur(v, (0, 0), 0.8 / px), 1e-3)
+    m = mean(light)
+    return mean(np.abs(light - m) / np.maximum(m, 0.05))
+
+
+def grows_beard(light, on, around, px):
+    """Single hairs around the corners of the mouth: there dark is hair and no shadow. around: skin 3 to 12 mm from them -> (yes or no, contrast)"""
+    rough = roughness(light, on, px)
+    return bool(around.any() and rough[around].mean() > BEARD), rough
+
+
+def mirrored(colour, good):
+    """The picture carried on over the edge of its good part as its own mirror image"""
+    j = distance_transform_edt(~good, return_distances=False, return_indices=True)
+    y, x = [np.clip(2 * j[a] - i, 0, good.shape[a] - 1) for a, i in enumerate(np.indices(good.shape))]
+    return colour[j[0][y, x], j[1][y, x]]  # from there the nearest good place
+
+
 def colour_lips(src, folder, out):
-    z = np.load(folder + "/face.npz")
-    G = np.load(folder + "/groups.npz")
-    gw, F, Fp, tu, s = z["gw"], z["F"], z["Fp"], z["tu"].astype(float), float(z["s"])
-    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     d, b = load(src)
     mt = next(m for m in d["materials"] if m.get("name") == "gnm_face")
     im = d["textures"][mt["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]
-    B = np.asarray(image(d, b, im).convert("RGB")).astype("f4") / 255
+    B = paint(np.asarray(image(d, b, im).convert("RGB")).astype("f4") / 255, np.load(folder + "/face.npz"), np.load(folder + "/groups.npz"))
+    w = Writer(d, b)
+    fo = io.BytesIO()
+    Image.fromarray((B * 255 + 0.5).astype("u1")).save(fo, "PNG")
+    d["images"][im] = {"mimeType": "image/png", "bufferView": w.view(fo.getvalue())}
+    w.save(out)
+
+
+def paint(B, z, G):
+    """B: picture of the face, 0 to 1; z, G: face.npz and groups.npz -> the picture with new lips and corners"""
+    gw, F, Fp, tu, s = z["gw"], z["F"], z["Fp"], z["tu"].astype(float), float(z["s"])
+    sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     R = B.shape[0]
     lum = lambda x: x @ np.array([0.2126, 0.7152, 0.0722], "f4")
     lipv = (G["upper_lip"] | G["lower_lip"]) & G["skin_exterior"]
@@ -97,23 +130,36 @@ def colour_lips(src, folder, out):
     # dark or grey texels in the corners: darker than the smooth surface laid over the corner from outside
     S0 = fill(inner | corner)
     L, L0 = lum(C), lum(S0)
-    sat = lambda x: (x.max(-1) - x.min(-1)) / np.maximum(x.max(-1), 0.02)
     dark = corner & ((L < 0.86 * L0) | (sat(C) < 0.72 * sat(S0)))
     dark = cv2.morphologyEx(dark.astype("u1"), cv2.MORPH_OPEN, np.ones((3, 3), "u1"))
     dark = cv2.dilate(dark, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+    Pf = np.zeros((*k.shape, 3))
+    Pf[k] = P
+    px = float(np.median(np.linalg.norm(np.diff(Pf, axis=1), axis=2)[k[:, 1:] & k[:, :-1]]) * 1000 / s)
+    # where a beard grows, dark and grey is hair and stays; only what is flat there was shown by no portrait
+    around = k & (lip < 0.2) & (cd_ > 3) & (cd_ < 12)
+    beard, rough = grows_beard(L, k, around, px)
+    grey = np.zeros(k.shape, bool)
+    if beard:
+        flat = k & (cd_ < 12) & (rough < 0.45 * np.median(rough[around])) & (sat(C) < 0.25)
+        flat = cv2.morphologyEx(flat.astype("u1"), cv2.MORPH_OPEN, np.ones((3, 3), "u1"))
+        size = 2 * int(round(1.0 / px)) + 1
+        dark = (cv2.dilate(flat, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) > 0) & k
+        mid = k & (lip > 0.8) & (le > IN) & (cd_ > 5)
+        grey = k & (lip > 0.5) & (sat(C) < 0.6 * np.median(sat(C)[mid])) if mid.any() else grey
     hole = (inner | dark) & k
     # the lip is filled from the lip, the skin from the skin; the two meet softly at the edge of the lip
     S1 = fill(hole)
-    lw = (sm((cv2.GaussianBlur(lip, (0, 0), 2.5) - 0.35) / 0.45) * sm((cd_ - 0.8) / 5))[..., None]
+    lw = (sm((cv2.GaussianBlur(lip, (0, 0), 2.5) - 0.35) / 0.45) * (1 if beard else sm((cd_ - 0.8) / 5)))[..., None]
+    if beard:
+        S1 = np.where((hole & (lip < 0.5) | (lw[..., 0] < 1) & hole)[..., None], mirrored(C, k & ~hole & (lip < 0.5)), S1)
     for on in (k & (lip > 0.5) & (ul > 0.5), k & (lip > 0.5) & (ul <= 0.5)):
-        y = fill(hole, on)
+        y = fill(hole, on & (hole | ~grey))
         m = hole & on
         S1[m] = (S1 * (1 - lw) + y * lw)[m]
     # fine lines of the lip, mirrored at the edge of the filled part
     hp = C - cv2.GaussianBlur(C, (0, 0), 2.5)
     good = k & (lip > 0.5) & (le > IN + 0.3) & (le < IN * 2 + 0.6) & ~cv2.dilate(hole.astype("u1"), np.ones((5, 5), "u1")).astype(bool)
-    Pf = np.zeros((*k.shape, 3))
-    Pf[k] = P
     up = np.zeros(k.shape)
     up[k] = (G["upper_lip"][f] * q).sum(1)
     key = lambda m: np.c_[Pf[m][:, 0] * 1000 / s, le[m], (up[m] > 0.5) * 50.0]
@@ -123,7 +169,6 @@ def colour_lips(src, folder, out):
     j = cKDTree(key(good)).query(kd)[1]
     S1[dst] += 0.6 * hp[good][j]
     # the crease that stays: one thin line, from where the lips part, through the corner of the mouth, and a little further the way the dark part of the photo goes; fades out
-    px = float(np.median(np.linalg.norm(np.diff(Pf, axis=1), axis=2)[k[:, 1:] & k[:, :-1]]) * 1000 / s)
     cr = np.zeros(k.shape, "f4")
     yy, xx = np.mgrid[: k.shape[0], : k.shape[1]]
     dk0 = dark & (L < 0.86 * L0)
@@ -167,10 +212,5 @@ def colour_lips(src, folder, out):
     v = B[w_]
     v[m] = bl[m] / g_[m][:, None]
     B[w_] = v
-    u8 = (B * 255 + 0.5).astype("u1")
-    w = Writer(d, b)
-    fo = io.BytesIO()
-    Image.fromarray(u8).save(fo, "PNG")
-    d["images"][im] = {"mimeType": "image/png", "bufferView": w.view(fo.getvalue())}
-    w.save(out)
     say("texel mm", round(px, 3), "filled inner", int(inner.sum()), "corner", int((dark & ~inner).sum()))
+    return B

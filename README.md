@@ -108,6 +108,7 @@ One image with four full-body figures side by side: **front, right side, back, l
 
 - plain light background, and empty background between the figures
 - the same pose in all four: arms about 55° out from the body, fingers apart, lips closed
+- hair that hangs the same way in all four, for example a ponytail behind the back in each
 - each figure at least 800 pixels tall
 
 Arms close to the body still run, but leave folds in the armpits. A sheet without exactly four separate figures is rejected with an explanation.
@@ -137,7 +138,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 2. Google's GNM head model is fitted to the portraits and to the animated character.
 3. The face in the motion video is measured frame by frame. For better expressions connect a close-up that starts at the same moment to *Follow Face in Video*, and its frame rate to `fps`. A longer close-up is cut, after a shorter one the face goes back to rest. Moments in which the face cannot be seen are bridged, but at least half of the frames must show it. The face should rest in the first five frames. If the video does not start at rest, connect one picture of the same person with a calm face and a closed mouth to `rest` of the same node, for example a frame from elsewhere in the video. When the character is the person in the video, the character's own front picture is the better `rest`: the face then takes the look of every frame as it is, not only the change from one frame of the video.
 4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
-5. Glasses would bend with every smile if they stayed part of the face. *Take Off Glasses* gives the face step the portraits without them, and *Photo Hair* puts a stiff pair with clear lenses back on, shaped and coloured after the portraits.
+5. Glasses would bend with every smile if they stayed part of the face. *Take Off Glasses* gives the face step the portraits without them, and *Photo Hair* puts a stiff pair back on, shaped and coloured after the portraits. It keeps clear of the cheeks when they rise in a laugh.
 
 Look at the portraits before you use the result: the character gets the face they show.
 
@@ -150,7 +151,8 @@ Image models often draw the face a little wider in a small sheet than in the pic
 ## Known limits
 
 - Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
-- Workflow 04 was tested on seven characters: five with short hair, one with hair down to the middle of the back and one with glasses. Hats, sunglasses and animals are untested. A bald head skips the hair step. The hair is stiff: long hair follows the head and the back but does not swing, and a shoulder that rises can come through it. Its ends are a little ragged from close by. One-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- Workflow 04 was tested on eleven characters: short, curly and very curly hair, two with hair down to the back, two with a ponytail or braid, full beards, a cap, clear glasses and sunglasses. Other hats and animals are untested. A bald head skips the hair step. Dark sunglasses become one opaque piece, as the portrait shows them. The hair is stiff: long hair follows the head and the back but does not swing, and a shoulder that rises can come through it. Its ends are a little ragged from close by. One-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- Hair has to hang the same way in all four views of the character sheet. A ponytail that lies over the shoulder in the front view and behind the back in the others leaves a stain of its colour on the shirt.
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
 - Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.

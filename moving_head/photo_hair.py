@@ -785,6 +785,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     kf = np.where(k_, np.minimum(kf, 0.2), kf)
     # a laugh must not push the skin through the hair that lies on it
     up_ = np.zeros(len(sv))
+    lift = np.zeros_like(sv)
     calmed = None
     moving = moving_skin(d, b)
     if moving and (kf > 0.6).any():
@@ -797,7 +798,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         )
         calmed = np.split(hidden, parts)
         up_, way = raise_hair(sv, kf, lambda x: (AD @ x) / dg.ravel(), np.concatenate(xs_), unit(np.concatenate(ns_)), out_ * (1 - hidden))
-        sv = sv + way * up_[:, None]
+        lift = way * up_[:, None]
+        sv = sv + lift
         rep["skin_reach_mm"] = round(float(out_[hidden > 0.5].max(initial=0) * 1000), 1)
         rep["hair_lifted_vertices"] = int((up_ > 0.0002).sum())
         rep["hair_lifted_mm_max"] = round(float(up_.max() * 1000), 1)
@@ -824,7 +826,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     # the white background shines through the curls near the outline: there nothing may be lighter than the hair further in
     HZ = {}
     for n in I:
-        HZ[n] = hairline.shines_through(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), HM[n], BG[n], PX[n])
+        HZ[n] = hairline.shines_through(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), HM[n], BG[n], PX[n], chin=pview(n, gv[gv[:, 1] == chin_y][:1])[0][0, 1])
     rep["background_in_the_hair"] = {n: round(float(HZ[n].sum() / max(HM[n].sum(), 1)), 3) for n in I}
     for n in I:
         m = (cv2.erode(HM[n].astype("u1"), np.ones((3, 3))) > 0) & ~HZ[n]
@@ -899,7 +901,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     faces_ = hairline.broad(sN, lambda x: (AD @ x) / dg)
     N = unit((faces_[sq][:, None] * bw[None, ..., None]).sum(2).reshape(-1, 3))
     j_ = TN.query(sv, workers=8)[1]
-    up_ = ((sv - np_[j_]) * NU[j_]).sum(1)
+    up_ = ((sv - lift - np_[j_]) * NU[j_]).sum(1)  # hair that was only raised to make room for a laugh still lies on the skin
     op_ = (1 - sm((ds - 0.002) / 0.004)) * hairline.skin_shines_through(up_)
     off_ = sm((up_ - 0.004) / 0.006)[sq]
     if low.any():  # hair below the photographed edge: the portraits show skin there

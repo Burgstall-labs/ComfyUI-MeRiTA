@@ -19,12 +19,14 @@ from .head_mesh import head_joint
 from .long_hair import settle
 from .raster import raster
 from .texels import Texels
+from .under_hair import moving_skin
 
 SIZE = 1024
 STEP = 0.4  # mm between the points of the frame
 SHADOW = 20  # pixels beside them that they darken in a portrait
 THICKEST, THINNEST = 3.6, 1.2  # mm, of the frame from front to back
 CLEAR = 1.0  # mm between the frame and the skin
+LENS = 0.3  # of one half of the glasses: less than that is no lens but an eye behind a dark one
 smooth = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
@@ -97,6 +99,33 @@ def depth_map(view, points, faces):
     k = face >= 0
     out[k] = (z[faces[face[k]]] * share[k]).sum(1)
     return out
+
+
+def highest(view, d, b, mask, every=3):
+    """The depth map of the face of the character d, b over its whole animation: the cheeks rise in a laugh. None without a moving face"""
+    moving = moving_skin(d, b)
+    if moving is None:
+        return None
+    rows, columns = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+    out = np.full((SIZE, SIZE), np.nan)
+    for q in moving[0]:
+        points, faces = accessor(d, b, q["attributes"]["POSITION"]).astype("f8"), accessor(d, b, q["indices"]).reshape(-1, 3).astype(int)
+        xy = view.project(points)[0]
+        near = ((xy > [columns[0] - 80, rows[0] - 80]) & (xy < [columns[-1] + 80, rows[-1] + 80])).all(1)
+        used, faces = np.unique(faces[near[faces].all(1)], return_inverse=True)
+        if not len(used):
+            continue
+        faces = faces.reshape(-1, 3)
+        targets = np.stack([accessor(d, b, t["POSITION"])[used] for t in q["targets"]]).astype("f4")
+        for w in moving[1][::every]:
+            out = np.fmax(out, depth_map(view, points[used] + np.tensordot(w, targets, 1), faces))
+    return out
+
+
+def lean(down, need, most):
+    """How far the lower edge of the glasses stands out more than the upper one, so that rising cheeks stay behind them. down: 0 at the upper edge, 1 at the lower one; need: how far each place has to go out"""
+    k = np.isfinite(need) & (down > 0.4)
+    return float(np.clip(np.percentile(need[k] / down[k], 99), 0, most)) if k.any() else 0.0
 
 
 def sample(picture, xy):
@@ -219,8 +248,13 @@ def level(src, first, glasses, warp, models, out):
 # ---- the new part
 
 
+def side_area(mask, side):
+    return mask[:, side(np.arange(mask.shape[1]))].sum()
+
+
 def frame_and_lenses(photo, bare, mask, px):
-    """The frame is darker, lighter or of another colour than the face behind it; what is framed by it is a lens"""
+    """The frame is darker, lighter or of another colour than the face behind it; what is framed by it is a lens.
+    Dark lenses differ from the face as much as the frame does, except at the dark eyes: they stay one piece with the frame, as the portrait shows them"""
     differs = cv2.GaussianBlur(np.abs(photo.astype("f4") - bare).mean(2), (0, 0), 0.8)
     limit = cv2.threshold(differs[mask].clip(0, 255).astype("u1").reshape(-1, 1), 0, 255, cv2.THRESH_OTSU)[0]
     part, count = label(cv2.morphologyEx(((differs > limit) & mask).astype("u1"), cv2.MORPH_CLOSE, np.ones((3, 3))))
@@ -235,7 +269,7 @@ def frame_and_lenses(photo, bare, mask, px):
         best = max(((part == k).sum(), k) for k in range(1, count + 1) if side(np.nonzero(part == k)[1].mean())) if any(
             side(np.nonzero(part == k)[1].mean()) for k in range(1, count + 1)
         ) else (0, 0)
-        if best[0] > 60 * px**2:
+        if best[0] > max(60 * px**2, LENS * side_area(mask, side)):
             hull = cv2.morphologyEx((part == best[1]).astype("u1"), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (6 * r + 1, 6 * r + 1)))
             lenses |= hull > 0
     return mask & ~lenses, lenses
@@ -348,7 +382,7 @@ def temple(view, mask, hinge, back, surface, skin, thick):
     return keep, lambda xy: centre(xy) + shift + ease(xy)
 
 
-def build(first, warp, generated, glasses, models):
+def build(first, warp, generated, glasses, models, moving=None):
     """The parts of the new glasses: [(view, points, normals, triangles, pixels, mask)], lenses [(points, normals, triangles)], colour of the lenses and a report"""
     views, groups = cameras(first), np.load(f"{first}/groups.npz")
     skin = np.load(warp)["v"]
@@ -390,7 +424,17 @@ def build(first, warp, generated, glasses, models):
     half = thick / 2 * view.mm
     room = face[y, x] + CLEAR * view.mm - (height(spots) - 2 * half)
     shift = float(np.clip(np.nanpercentile(room, 97), 0, 9 * view.mm))
-    centre = lambda xy: height(xy) - half + shift
+    level = lambda xy: height(xy) - half + shift
+    top, low = np.flatnonzero(mask.any(1))[[0, -1]]
+    down = lambda xy: np.clip((xy[:, 1] - top) / max(low - top, 1), 0, 1)
+    most = moving(view, mask) if moving else None
+    out = 0.0
+    if most is not None:
+        ys, xs = np.nonzero(mask)
+        all_ = np.stack((xs, ys), 1).astype(float)
+        out = lean(down(all_), most[ys, xs] + 0.5 * view.mm - (level(all_) - half), 7 * view.mm)
+    report["lower_edge_out_mm"] = round(out / view.mm, 1)
+    centre = lambda xy: level(xy) + out * down(xy)
     report.update(frame_thick_mm=round(thick, 1), frame_moved_off_the_face_mm=round(shift / view.mm, 1), lens_mm2=round(float(lenses.sum()) / view.px**2))
     parts = [("front", *bar(view, frame, centre, thick), frame)]
     glass = []
@@ -427,8 +471,8 @@ def build(first, warp, generated, glasses, models):
 
 def put_on(src, first, warp, generated, glasses, models, out):
     """Write the glasses into the character: a mesh of its own that hangs on the head bone alone"""
-    parts, glass, through, report = build(first, warp, generated, glasses, models)
     d, b = load(src)
+    parts, glass, through, report = build(first, warp, generated, glasses, models, lambda view, mask: highest(view, d, b, mask))
     a = d["meshes"][0]["primitives"][0]["attributes"]
     J, W = (np.concatenate([accessor(d, b, a[k]) for k in (kind + "_0", kind + "_1") if k in a], 1) for kind in ("JOINTS", "WEIGHTS"))
     bone = head_joint(accessor(d, b, a["POSITION"]), J.astype(int), W)

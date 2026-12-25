@@ -202,9 +202,10 @@ def thin(picture, hair, ground, px, reach=15.0, apart=0.07):
     return hair & (to_skin < reach) & ((hue - other) @ way < 0.5 * long_)
 
 
-def shines_through(light, hair, ground, px, deep=25.0):
+def shines_through(light, hair, ground, px, deep=25.0, chin=None):
     """Where the white background shines through the hair: within `deep` mm of the outline, lighter than nearly all hair further in. Light hair that is nearer to the skin than to the
-    outline is grey hair at the forehead or the temple, unless it is nearly as light as the background: a fringe seen from the side has the background right behind it. light: brightness of the picture"""
+    outline is grey hair at the forehead or the temple, unless it is nearly as light as the background: a fringe seen from the side has the background right behind it. light: brightness of the picture; chin: its row. Below it no hair grows
+    out of the skin: what is light there, between the neck and the hair that hangs before it, is background"""
     far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px if x.any() else np.full(x.shape, 1e3, "f4")
     out = far(ground)
     inner = hair & (out > deep)
@@ -219,6 +220,8 @@ def shines_through(light, hair, ground, px, deep=25.0):
     limit = np.maximum(limit, min(middle + 2.5 * (middle - dark), 0.9 * (np.median(light[ground]) if ground.any() else 1.0)))
     bright = hair & (out < deep) & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
     grey = (far(bare(hair, ground, px)) < out) & (cv2.GaussianBlur(light, (0, 0), 1.0) < 0.8 * (np.median(light[ground]) if ground.any() else 1.0))
+    if chin is not None:
+        grey[max(int(chin), 0) :] = False
     return cv2.dilate((bright & ~grey).astype("u1"), np.ones((5, 5))) > 0
 
 

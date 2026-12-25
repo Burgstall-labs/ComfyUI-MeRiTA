@@ -189,6 +189,18 @@ def test_grey_hair_at_the_temple_is_no_background(merita):
     assert not hairline.shines_through(light, hair, ground, 4.0)[160:, 85:].any()
 
 
+def test_the_background_between_the_neck_and_the_hair_before_it_is_no_grey_hair(merita):
+    hairline = part(merita, "hairline")
+    ground, hair = np.zeros((2, 400, 400), bool)
+    ground[:, :40], hair[:, 40:120] = True, True
+    hair[:150, 120:] = True
+    light = np.where(ground, 1.0, 0.1).astype("f4")
+    light[200:, 85:120] = 0.6
+    found = hairline.shines_through(light, hair, ground, 4.0, chin=190)
+    assert found[205:, 90:115].mean() > 0.95 and not found[:180, 60:].any()
+    assert not hairline.shines_through(light, hair, ground, 4.0, chin=400)[205:, 85:].any()
+
+
 def test_the_thin_band_between_hair_and_background_is_no_skin(merita):
     hairline = part(merita, "hairline")
     px = 4.0
