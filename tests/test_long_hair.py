@@ -516,6 +516,17 @@ def test_a_cap_of_nearly_the_colour_of_the_skin_is_found_by_its_size(merita):
     assert part(merita, "neck").headwear(np.concatenate((of(khaki, 5000), of((0.72, 0.56, 0.44), 4000))), skin, hair) is not None
 
 
+def test_a_few_skin_samples_in_the_colour_of_the_cap_do_not_hide_it(merita):
+    rng = np.random.default_rng(0)
+    code = part(merita, "neck").code
+    of = lambda c, n: code(np.clip(np.array(c) + rng.normal(0, 0.012, (n, 3)), 0, 1))
+    khaki = (0.66, 0.60, 0.44)  # one sample of skin in eighty, as on a measured face under a cap
+    skin, hair, cap = np.concatenate((of((0.78, 0.56, 0.46), 3950), of(khaki, 50))), of((0.60, 0.56, 0.54), 4000), of(khaki, 9000)
+    worn = part(merita, "neck").headwear(cap, skin, hair)
+    assert worn is not None
+    assert worn(cap).mean() > 0.95 and worn(hair).mean() < 0.02 and worn(skin[:3950]).mean() < 0.02
+
+
 def test_a_dark_spot_of_hair_above_a_dark_shirt_is_not_taken_for_the_shirt(merita):
     module, rng = part(merita, "long_hair"), np.random.default_rng(3)
     points = np.c_[rng.uniform(-0.04, 0.04, (12000, 2)), np.zeros(12000)]

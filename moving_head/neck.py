@@ -19,9 +19,9 @@ def code(c):
     return np.stack((c.sum(-1) / 3 * 0.6, (c[..., 0] - c[..., 1]) * 1.6, (c[..., 1] - c[..., 2]) * 1.6), -1)
 
 
-def distance(palette, x):
-    """distance of the colours x to a set of colours, 12th nearest so that single odd samples do not count"""
-    return cKDTree(palette).query(x, k=12, workers=8)[0][:, -1]
+def distance(palette, x, share=0.0):
+    """distance of the colours x to a set of colours, 12th nearest so that single odd samples do not count. share: that part of the set must be as near, when a whole patch of odd samples can be in it"""
+    return cKDTree(palette).query(x, k=max(12, round(share * len(palette))), workers=8)[0][:, -1]
 
 
 def spread(img, mask, weight, sizes=(2, 6, 18, 54, 160)):
@@ -46,8 +46,10 @@ def headwear(top, skin, hair, least=2000, share=0.3):
     when the head wears nothing: then there is only forehead, some of it in the shadow of the hair, and hair that hangs beside the pictured one. least: points; a cap has 5000, the shadow 400"""
     if min(len(top), len(skin), len(hair)) < 24:
         return None
-    of_skin, of_hair = distance(skin, top), distance(hair, top)
-    wide = lambda x: 3 * np.median(distance(x, x))  # how far colours of one thing lie apart
+    # the skin has a patch in the colour of the cap (measured: 9 of 4000 samples near a colour of the cap in one run, 20 in the next), and it must not decide
+    near = lambda palette, x: distance(palette, x, 0.02)
+    of_skin, of_hair = near(skin, top), near(hair, top)
+    wide = lambda x: 3 * np.median(near(x, x))  # how far colours of one thing lie apart
     odd = (of_skin > max(wide(skin), 0.04)) & (of_hair > max(wide(hair), 0.05))
     if odd.sum() < max(least, share * len(top)):
         return None
@@ -55,8 +57,8 @@ def headwear(top, skin, hair, least=2000, share=0.3):
     worn = worn[:: max(len(worn) // 4000, 1)]
 
     def which(colours):
-        d = distance(worn, colours)
-        return (d < 0.6 * distance(hair, colours)) & (d < distance(skin, colours))
+        d = near(worn, colours)
+        return (d < 0.6 * near(hair, colours)) & (d < near(skin, colours))
 
     return which
 
