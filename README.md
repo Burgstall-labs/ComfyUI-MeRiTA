@@ -38,14 +38,14 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - The head keeps its shape, ears and neck. Only the front of the face is replaced, and its colours come from portraits made from your own character sheet.
 - The lumpy generated hair becomes a smooth body that carries the photographed hair, with fine strands on top.
 - The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
-- The expressions are morph targets in the same GLB, so other programs can drive them too.
+- The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator and rendered in Blender; other programs are untested. The colour of the wrinkles uses the optional extension `KHR_animation_pointer`: a program without it shows them a little fainter.
 
 **Make once, reuse**
 - A finished character is a portable folder with checksums. Give it a new video and you get a new animation, without running any of the generation models again.
 
 ### What is new here
 
-The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 18 nodes that line up the models, each with its own idea of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
+The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 19 nodes that line up the models, each with its own idea of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
 
 It took from July to December 2026 and more than 200 logged test runs. Three findings did the most:
 
@@ -140,7 +140,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
 5. Glasses would bend with every smile if they stayed part of the face. *Take Off Glasses* gives the face step the portraits without them, and *Photo Hair* puts a stiff pair back on, shaped and coloured after the portraits. It keeps clear of the cheeks when they rise in a laugh.
 
-Look at the portraits before you use the result: the character gets the face they show.
+Look at the portraits before you use the result: the character gets the face they show. Every run draws new ones; set the four seeds to *fixed* when you like them.
 
 Image models often draw the face a little wider in a small sheet than in the picture the sheet was made from. If you still have that larger picture of the standing figure, load it with a Load Image node and connect it to `front` of *Crop Heads* in place of the front view of the sheet. On our test character the face was then 3 % narrower and the eyes 2 % closer together, which is nearer to the original picture.
 
@@ -151,7 +151,7 @@ Image models often draw the face a little wider in a small sheet than in the pic
 ## Known limits
 
 - Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
-- Workflow 04 was tested on eleven characters: short, curly and very curly hair, two with hair down to the back, two with a ponytail or braid, full beards, a cap, clear glasses and sunglasses. Other hats and animals are untested. A bald head skips the hair step. Dark sunglasses become one opaque piece, as the portrait shows them. One-sided smiles come out weaker than in the video, and ears that the generator melted into the hair stay misshapen.
+- Workflow 04 was developed on these eleven characters, so expect more small flaws on yours: short, curly and very curly hair, two with hair down to the back, two with a ponytail or braid, full beards, a cap, clear glasses and sunglasses. Other hats and animals are untested. A bald head skips the hair step. Dark sunglasses become one opaque piece, as the portrait shows them. One-sided smiles, raised brows and wide-open eyes come out weaker than in the video. Teeth, tongue and the inside of the mouth are the same set on every character. From close by, the cut-out edge of the hair looks a little ragged, and small marks can stay on the neck, before the ears and on the frame of glasses, and ears that the generator melted into the hair stay misshapen.
 - **Workflow 04 is made for short and medium hair.** Long hair, ponytails and braids do work, but only as one stiff piece: they follow the head and the back and do not swing, a shoulder that rises can come through them, and their ends are ragged from close by.
 - Hair has to hang the same way in all four views of the character sheet. When a ponytail lies over the shoulder in the front view and behind the back in the others, the step removes most of the stain that this leaves on the shirt, but pale patches can stay beside the hair.
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.

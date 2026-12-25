@@ -224,6 +224,10 @@ NOTES = {
         "- Arms about 55° out from the body, fingers apart, lips closed.\n- The same pose in all four views, with empty background between the figures."},
     "INPUT: motion": {"width": 420, "height": 230, "text": "## Motion\nOne person, whole body and feet in view, one uncut shot.\n\nThe animation keeps the video's frame rate and speed. "
         "It starts with 12 frames of rest pose and 24 frames of transition."},
+    "Portraits (Qwen Image 2.1)": {"width": 720, "height": 250, "text": "## Portraits\nThe character gets the face that these portraits show, and every run draws new ones. "
+        "To see them, connect a *Preview Image* node to each *VAE Decode*. When you like them, set the four seeds to *fixed*.\n\n"
+        "**Qwen-Image-2.1 is licensed for research and evaluation only.** The model files are listed in the README.\n\n"
+        "Better likeness: connect the larger picture of the standing figure to `front` of *Crop Heads*, and a close-up of the acting face to *Follow Face in Video*."},
 }
 
 

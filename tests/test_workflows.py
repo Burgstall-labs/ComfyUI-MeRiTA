@@ -42,6 +42,20 @@ def test_files_hold_no_local_paths(name):
         assert not re.search(r"/home/|[A-Z]:\\\\|BodyTEX|https?://(?!docs\.comfy\.org)", path.read_text())
 
 
+def test_the_head_workflow_says_how_to_check_the_portraits_and_names_the_licence():
+    ui = json.loads((WORKFLOWS / "04_MeRiTA_Animate_Head.json").read_text())
+    notes = [n for n in ui["nodes"] if n["type"] == "MarkdownNote"]
+    group = next(g["bounding"] for g in ui["groups"] if g["title"].startswith("Portraits"))
+    text = [n["widgets_values"][0] for n in notes if group[0] <= n["pos"][0] < group[0] + group[2]]
+    assert len(text) == 1 and "Preview Image" in text[0] and "research" in text[0] and "seed" in text[0]
+
+
+def test_the_readme_counts_the_nodes_right():
+    root = WORKFLOWS.parent
+    count = sum(len(re.findall(r"^class MeRiTA_\w+\(io\.ComfyNode\)", p.read_text(), re.M)) for p in root.glob("*_nodes.py"))
+    assert f" {count} nodes that line up" in (root / "README.md").read_text()
+
+
 def test_animate_needs_no_generation_node():
     assert not [n["class_type"] for n in api("02_MeRiTA_Animate").values() if GENERATION_ONLY.search(n["class_type"])]
 
