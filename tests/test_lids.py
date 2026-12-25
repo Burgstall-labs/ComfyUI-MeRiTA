@@ -88,10 +88,12 @@ def test_a_tilted_and_smaller_head_gets_the_same_lids(lids):
 
 
 def test_marks_on_shut_lids_are_read_as_shut(lids):
-    """the marks of the detector do not come together: a squint that reads 0.35 is a slit, 0.2 is shut"""
+    """the marks of the detector do not come together: 0.2 is shut. A squint is as open as it reads: taken off there too, the gap would shut the eye of an actor who still looks"""
     marks = np.repeat(np.array([[1.0, 1.0], [0.35, 0.45], [0.2, 0.3], [1.3, 1.2], [1.0, 1.0]]), 12, 0)  # nothing is quick here
     read = lids.read(marks)[::12]
-    assert np.allclose(read[[0, 3, 4]], marks[::12][[0, 3, 4]]) and np.allclose(read[2], [0, 0.125]) and np.allclose(read[1], [0.1875, 0.3125])
+    assert np.allclose(read[[0, 3, 4]], marks[::12][[0, 3, 4]]) and np.allclose(read[2], [0, 0.2]) and np.allclose(read[1], [0.3, 0.45])
+    rising = lids.read(np.repeat(np.linspace(0, 1, 400)[:, None], 2, 1))[:, 0]
+    assert (np.diff(rising) > 0).all() and np.diff(rising).max() < 0.006  # no step on the way
 
 
 def test_the_lids_of_a_blink_meet(lids):
@@ -101,7 +103,7 @@ def test_the_lids_of_a_blink_meet(lids):
     marks[24, 1] = marks[20, 1] = 1.0
     marks[21:24, 1] = 0.9  # the other eye stays open
     read = lids.read(marks)
-    assert np.isclose(read[22, 0], 0) and (read[21:24, 0] < 0.3).all() and np.allclose(read[:, 1], np.where(marks[:, 1] < 1, 1 - (1 - marks[:, 1]) / 0.8, 1))
+    assert np.isclose(read[22, 0], 0) and (read[21:24, 0] < 0.3).all() and np.allclose(read[:, 1], marks[:, 1])
     slow = np.ones((60, 2))
     slow[20:40] = 0.4
-    assert np.allclose(lids.read(slow)[20:40], 0.25)
+    assert np.allclose(lids.read(slow)[20:40], 0.4)

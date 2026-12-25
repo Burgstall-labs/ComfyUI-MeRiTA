@@ -7,6 +7,7 @@ from scipy.spatial import cKDTree
 
 EYES = "left_eye", "right_eye"
 APART = 0.2  # share of the resting opening that the marks of the detector stay apart on shut lids
+TRUE = 0.2  # so much further apart they show how far the eye is open: a squint is not taken for less than it is
 BLINK = 8  # frames: lids that come down and go up again within these were shut in between
 SHUT = 0.05  # share of the resting opening: less than this is shut
 OVER = 0.001  # m that the upper lid reaches over the lower one when the eye is shut
@@ -39,16 +40,15 @@ def opening(points, columns):
 
 def read(marks):
     """marks: (T, 2) how far the marks on the lids of the actor are apart, 1 = as at rest -> how far the eyes are open. On shut lids the marks do not come together"""
-    out = np.asarray(marks, float)
-    apart = np.full_like(out, APART)
+    marks = np.asarray(marks, float)
+    out = marks - APART * np.clip((APART + TRUE - marks) / TRUE, 0, 1)
     for eye in range(2):
-        low = np.flatnonzero(np.diff(np.r_[0, out[:, eye] < 0.7, 0]))
+        low = np.flatnonzero(np.diff(np.r_[0, marks[:, eye] < 0.7, 0]))
         for a, b in low.reshape(-1, 2):
-            least = out[a:b, eye].min()
-            if b - a <= BLINK and least < 0.5 and a > 0 and b < len(out):  # the lids of a blink do meet, at whatever the marks read there
-                deep = (0.7 - out[a:b, eye]) / (0.7 - least)
-                apart[a:b, eye] += np.maximum(least - apart[a:b, eye], 0) * deep
-    return np.where(out < 1, 1 - (1 - out) / (1 - apart), out)
+            down = marks[a:b, eye]
+            if b - a <= BLINK and down.min() < 0.5 and a > 0 and b < len(out):  # the lids of a blink do meet, at whatever the marks read there
+                out[a:b, eye] = np.minimum(out[a:b, eye], 0.7 * (down - down.min()) / (0.7 - down.min()))
+    return out
 
 
 def follow(moves, points, columns, shut, R, size, share):
