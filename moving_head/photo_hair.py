@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
 from . import say
-from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair
+from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair, relief
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import distance, neck_paint
@@ -637,6 +637,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     kf = map_coordinates(hh / (hh + oo + 1e-4), ((sv - lo) / h).T, order=1)
     dh = cKDTree(hp).query(sv, workers=8)[0]
     # the portraits decide here too: no hair body where they show skin or an ear
+    NO_SKIN = {n: hairline.sure_hair(I[n], HM[n], BG[n], PX[n]) | ~HM[n] for n in I}
     a_ = np.zeros(len(sv))
     b_ = np.zeros(len(sv))
     for n in I:
@@ -647,7 +648,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         zb = cv2.dilate(zb.astype("f4"), np.ones((5, 5)))
         s = zz > zb[q[:, 1], q[:, 0]] - 0.006 / S0
         w = s * sm((sN @ AX[n][:, 2] - 0.05) / 0.5) * (~BG[n][q[:, 1], q[:, 0]])
-        a_ += w * cv2.GaussianBlur(HMF[n].astype("f4"), (0, 0), 2)[q[:, 1], q[:, 0]]
+        a_ += w * cv2.GaussianBlur((HMF[n] & NO_SKIN[n]).astype("f4"), (0, 0), 2)[q[:, 1], q[:, 0]]
         b_ += w
     pm = np.where(b_ > 0.05, a_ / np.maximum(b_, 1e-6), 1.0)
     if low.any():
@@ -797,20 +798,19 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     # --- photograph on the hair body
     FILL = {}
     OPEN = {}
+    SURE = {}
     # the white background shines through the curls near the outline: there nothing may be lighter than the hair further in
     HZ = {}
     for n in I:
-        lum = I[n] @ np.array([0.3, 0.59, 0.11], "f4")
-        dp = edt(~BG[n]) / PX[n]
-        inner = HM[n] & (dp > 25)
-        lim = np.percentile(lum[inner], 97) if inner.sum() > 5000 else 1.0
-        HZ[n] = cv2.dilate((HM[n] & (dp < 25) & (cv2.GaussianBlur(lum, (0, 0), 1.0) > lim)).astype("u1"), np.ones((5, 5))) > 0
+        HZ[n] = hairline.shines_through(I[n] @ np.array([0.3, 0.59, 0.11], "f4"), HM[n], BG[n], PX[n])
     rep["background_in_the_hair"] = {n: round(float(HZ[n].sum() / max(HM[n].sum(), 1)), 3) for n in I}
     for n in I:
         m = (cv2.erode(HM[n].astype("u1"), np.ones((3, 3))) > 0) & ~HZ[n]
+        sure_ = SURE[n] = m & NO_SKIN[n]
+        rep.setdefault("skin_in_the_hair_mask_mm2", {})[n] = round(float((m & ~sure_).sum() / PX[n] ** 2), 1)
         nr = (edt(~HM[n]) < PX[n] * 5) & ~cv2.dilate((BG[n] | EM[n]).astype("u1"), np.ones((9, 9))).astype(bool)
         far = edt(~BG[n]) < np.clip(1.2 * fuzz * PX[n], 3, 9)
-        for D_, m in ((FILL, m & ~far), (OPEN, (m & ~far) | nr)):
+        for D_, m in ((FILL, sure_ & ~far), (OPEN, (m & ~far) | nr)):
             j = edt(~m, return_distances=False, return_indices=True)
             r = np.random.default_rng(1).integers(-14, 15, (2, 1024, 1024))
             y, x = np.clip(j[0] + np.where(m, 0, r[0]), 0, 1023), np.clip(j[1] + np.where(m, 0, r[1]), 0, 1023)
@@ -850,6 +850,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
     def colour(P, N, op):
         w = weights(P, N)
+        if len(face_front) and "front" in I:
+            w = hairline.front_first(w, list(I).index("front"), cKDTree(face_front).query(P, workers=8)[0])
         w = w**3
         w /= w.sum(1, keepdims=True)
         C = 0
@@ -898,6 +900,30 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             AT[r * K + y, cq * K + x] = C[:, y, x]
     qu = np.stack([np.stack((cq * K + x + 0.5, r * K + y + 0.5), 1) for x, y in ((0, 0), (K - 1, 0), (K - 1, K - 1), (0, K - 1))], 1) / TW
     say("photo on the hair body, texture", TW)
+    # --- the outline of the portraits, then the locks of the photograph as relief; what lies under the hair is still found by the smooth body
+    room_ = np.maximum(((sv - np_[j_]) * NU[j_]).sum(1), 0)
+    ds_ = np.minimum(ds, np.maximum(-ie / 1000, 0)) if ZE else ds
+    free_ = sm((kf - 0.6) / 0.3) * sm((ds_ - 0.006) / 0.02)
+    if length is not None:  # below the chin the outline of the figure is not that of the hair alone
+        free_ = free_ * sm((sv[:, 1] - chin_y) / 0.02)
+    out_ = relief.to_outline(sv, sN, [(lambda X, n=n: pview(n, X)[0], sN @ AX[n][:, 2], BG[n], PX[n]) for n in hairy])
+    out_ = np.maximum(out_ * free_, -0.5 * room_)
+    rep["to_the_outline_mm"] = np.round(np.percentile(out_[free_ > 0.5], [1, 50, 99]) * 1000, 1).tolist() if (free_ > 0.5).any() else []
+    waves_ = {n: relief.waves(~BG[n], HM[n], PX[n]) for n in hairy}
+    depth_ = min(float(np.median(list(waves_.values()))), relief.MOST) / 1000
+    rep["outline_waves_mm"] = {n: round(x, 1) for n, x in waves_.items()}
+    HL = {n: relief.heights(I[n], SURE[n], PX[n]) for n in I}
+    w_ = weights(sv, sN) ** 3
+    high = sum(bil(HL[n], pview(n, sv)[0]) * w_[:, k] for k, n in enumerate(I)) / w_.sum(1)
+    up_ = out_ + relief.moves(high, ds_, np.maximum(room_ + 2 * np.minimum(out_, 0), 0), depth_) * sm((kf - 0.6) / 0.3)
+    smooth_body = sv, sN
+    sv = sv + sN * up_[:, None]
+    rep["locks_mm"] = np.round(np.percentile(up_[kf > 0.9], [5, 50, 95]) * 1000, 1).tolist() if (kf > 0.9).any() else []
+    t_ = np.cross(sv[sq[:, 2]] - sv[sq[:, 0]], sv[sq[:, 3]] - sv[sq[:, 1]])
+    gN = unit(np.stack([np.bincount(sq.ravel(), weights=np.repeat(t_[:, k], 4), minlength=len(sv)) for k in range(3)], 1))
+    gN *= np.sign((gN * sN).sum(1).mean())
+    m_ = sm(np.abs(up_) / 0.0005)[:, None]
+    sN = unit(sN * (1 - m_) + gN * m_)
     # --- strands
     ar = np.linalg.norm(np.cross(sv[sq[:, 2]] - sv[sq[:, 0]], sv[sq[:, 3]] - sv[sq[:, 1]]), axis=1) / 2 * 1e6
     ar = ar * (kf[sq].mean(1) > 0.45) * (0.35 + 0.65 * sm(ds[sq].mean(1) / 0.008)) * hairline.rooted(op_)
@@ -936,6 +962,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         * sm((kr - 0.35) / 0.4) ** 0.5
         * (0.3 + 0.7 * fe)
     )
+    # single curls stand out from the others as far as the outline of the photographed hair goes in and out
+    loose_ = (rng.random(ns_) < relief.LOOSE * curl) & (kr > 0.8) & (dr_ > 0.01)
+    Ls = np.where(loose_, np.maximum(Ls, depth_ * (2 + 2 * rng.random(ns_))), Ls)
     lift = np.clip(np.arcsin(np.clip(1.3 * fuzz / np.maximum(Ls * 1000, 1e-3), 0, 0.95)) / (np.pi / 2), 0.05, 0.9)
     lift = lift * (0.5 + rng.random(ns_))
     nc = max(ns_ // 22, 1)
@@ -948,7 +977,9 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     u1 = unit(np.cross(A, Rn_ + 1e-3))
     u2 = np.cross(A, u1)
     rad = curl * np.clip(0.5 * fuzz, 0.5, 2.2) / 1000 * (0.6 + 0.8 * rng.random(ns_))
+    rad = np.where(loose_, depth_ * (0.2 + 0.2 * rng.random(ns_)), rad)
     turn = 2 * np.pi * (1.0 + 1.6 * curl) * (0.7 + 0.6 * rng.random(ns_))
+    turn = np.where(loose_, 0.6 * turn, turn)
     pha = rng.random(ns_) * 2 * np.pi
     bend = -Rn_ * (1 - curl) * 0.35
     # walk along the photographed direction, staying on the hair body
@@ -988,8 +1019,10 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     PT = PT + hel
     PT = PT * (1 - (0.55 * t**1.2)[None, :, None]) + (PT[cs] + (Rt - Rt[cs])[:, None] * 0.35) * (0.55 * t**1.2)[None, :, None]
     hgt = ((PT - Rt[:, None]) * Rn_[:, None]).sum(-1).max(1)
-    rs = float(np.clip(fuzz * 1.1 / 1000 / max(np.percentile(hgt, 80), 1e-6), 0.2, 1.6))
-    PT = PT + ((rs * (0.25 + 0.75 * fe)[:, None] - 1) * np.maximum(((PT - Rt[:, None]) * Rn_[:, None]).sum(-1), 0))[..., None] * Rn_[:, None]
+    rs = float(np.clip(fuzz * 1.1 / 1000 / max(np.percentile(hgt[~loose_], 80), 1e-6), 0.2, 1.6))
+    high_ = np.where(loose_, np.minimum(depth_ * (0.4 + 0.8 * rng.random(ns_)) / np.maximum(hgt, 1e-6), 1.6), rs * (0.25 + 0.75 * fe))
+    rep["loose_curls"] = int(loose_.sum())
+    PT = PT + ((high_[:, None] - 1) * np.maximum(((PT - Rt[:, None]) * Rn_[:, None]).sum(-1), 0))[..., None] * Rn_[:, None]
     rep["strand_height_scale"] = round(rs, 2)
     mx = curl**0.7
     PT = PT * mx + SW * (1 - mx)
@@ -1021,6 +1054,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         SNn.append(np.repeat(unit(0.45 * g_s * rn + Rn_[:, None] * 0.75), 2, 1).reshape(-1, 3))
     SV, SNn, SF = np.concatenate(SV), np.concatenate(SNn), np.concatenate(SF)
     SU = np.tile(np.repeat(ruv[:, None], M * 2, 1).reshape(-1, 2), (2, 1))
+    (locks_v, locks_n), (sv, sN) = (sv, sN), smooth_body
     say("strands", ns_, "triangles", len(SF), "length mm", np.percentile(Ls * 1000, [10, 50, 90]).round(1), "lift", np.median(lift).round(2))
 
     def repaint(on, amount, colour_, photo=None, only=None):
@@ -1419,7 +1453,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
         }
 
     bf = np.arange(nq)[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3])
-    PR = [prim(sv[sq].reshape(-1, 3), sN[sq].reshape(-1, 3), qu[:nq].reshape(-1, 2), bf.reshape(-1, 3), sq.ravel())]
+    PR = [prim(locks_v[sq].reshape(-1, 3), locks_n[sq].reshape(-1, 3), qu[:nq].reshape(-1, 2), bf.reshape(-1, 3), sq.ravel())]
     if nf:
         PR.append(prim(floor_p[floor_q].reshape(-1, 3), floor_n[floor_q].reshape(-1, 3), qu[nq:].reshape(-1, 2), bf[:nf].reshape(-1, 3), cKDTree(sv).query(floor_p[floor_q].reshape(-1, 3))[1]))
     # --- small holes that the generator left in the skin of the head are closed with flat pieces in the colour of their edge

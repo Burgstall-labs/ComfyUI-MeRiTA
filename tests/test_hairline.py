@@ -134,3 +134,90 @@ def test_strands_that_wander_in_a_crease_are_told_from_curved_ones(merita):
     lost = np.stack((0.002 * (np.arange(9) % 2), 0.0005 * t, 0 * t), 1)
     point = np.zeros((9, 3))
     assert part(merita, "hairline").turns_back(np.stack((straight, bow, lost, point))).tolist() == [False, False, True, False]
+
+
+def edge_of_hair(hair=(0.08, 0.06, 0.05), skin=(0.75, 0.55, 0.42), px=4.0, over=8, size=400):
+    """dark hair on the left, skin on the right; the mask goes `over` pixels too far onto the skin"""
+    picture = np.tile(np.asarray(skin, "f4"), (size, size, 1))
+    picture[:, :200] = hair
+    picture += np.random.default_rng(0).normal(0, 0.01, picture.shape).astype("f4")
+    mask = np.zeros((size, size), bool)
+    mask[:, : 200 + over] = True
+    return picture, mask, np.zeros((size, size), bool), px
+
+
+def test_skin_inside_the_hair_mask_is_no_hair(merita):
+    hairline = part(merita, "hairline")
+    picture, mask, ground, px = edge_of_hair()
+    sure = hairline.sure_hair(picture, mask, ground, px)
+    assert not sure[:, 201:].any() and sure[:, 1:198].mean() > 0.995
+
+
+def test_hair_as_light_as_the_skin_keeps_its_mask(merita):
+    hairline = part(merita, "hairline")
+    picture, mask, ground, px = edge_of_hair(hair=(0.70, 0.52, 0.38))
+    assert (hairline.sure_hair(picture, mask, ground, px) == mask).all()
+
+
+def test_light_locks_inside_the_hair_stay_hair(merita):
+    hairline = part(merita, "hairline")
+    picture, mask, ground, px = edge_of_hair()
+    picture[:, 60:80] = (0.6, 0.55, 0.5)  # a grey streak 30 mm from the skin
+    assert hairline.sure_hair(picture, mask, ground, px)[:, 60:80].all()
+
+
+def test_light_shines_through_at_the_outline_but_a_grey_streak_at_the_forehead_is_hair(merita):
+    hairline = part(merita, "hairline")
+    px = 4.0
+    light = np.full((400, 400), 0.2, "f4")
+    ground, hair = np.zeros((2, 400, 400), bool)
+    ground[:40], hair[40:300] = True, True  # hair of 65 mm above the forehead
+    light[:40], light[300:] = 1.0, 0.7
+    light[60:70, np.arange(400) % 8 < 4] = 0.8  # the background between the curls, 5 mm inside
+    light[270:274] = 0.6  # a grey streak 4 mm above the skin
+    through = hairline.shines_through(light, hair, ground, px)
+    assert through[61:69, 10:-10].mean() > 0.8 and not through[262:].any()
+
+
+def test_grey_hair_at_the_temple_is_no_background(merita):
+    hairline = part(merita, "hairline")
+    ground, hair = np.zeros((2, 400, 400), bool)
+    ground[:, :40], hair[:, 40:120] = True, True  # hair of 20 mm between the background and the skin
+    hair[:150, 120:] = True
+    light = np.where(ground, 1.0, 0.3).astype("f4")
+    light[150:, 85:120] = 0.6
+    assert not hairline.shines_through(light, hair, ground, 4.0)[160:, 85:].any()
+
+
+def test_the_thin_band_between_hair_and_background_is_no_skin(merita):
+    hairline = part(merita, "hairline")
+    px = 4.0
+    ground, hair = np.zeros((2, 400, 400), bool)
+    ground[:40], hair[46:] = True, True  # 6 pixels that neither mask has
+    light = np.full((400, 400), 0.2, "f4")
+    light[:46] = 1.0
+    light[60:70, np.arange(400) % 8 < 4] = 0.8
+    picture = np.repeat(light[..., None], 3, 2)
+    assert hairline.shines_through(light, hair, ground, px)[61:69, 10:-10].mean() > 0.8
+    assert (hairline.sure_hair(picture, hair, ground, px) == hair).all()
+
+
+def test_a_light_temple_does_not_hide_the_background_in_black_hair(merita):
+    hairline = part(merita, "hairline")
+    px = 4.0
+    ground, hair = np.zeros((2, 500, 500), bool)
+    ground[:40], hair[40:400] = True, True
+    light = np.full((500, 500), 0.12, "f4")
+    light[:40], light[400:] = 1.0, 0.7
+    light[260:400, 300:] = 0.55  # skin between short hair, far from the outline
+    light[60:70, np.arange(500) % 8 < 4] = 0.6  # the background between the curls
+    through = hairline.shines_through(light, hair, ground, px)
+    assert through[61:69, 10:-10].mean() > 0.8 and not through[262:].any()
+
+
+def test_near_the_face_the_front_portrait_decides(merita):
+    hairline = part(merita, "hairline")
+    share = np.array([[0.2, 0.8], [0.2, 0.8], [0.0001, 0.9999]])
+    w = hairline.front_first(share, 0, np.array([0.0, 0.05, 0.0]))
+    assert w[0, 0] > 0.55 and np.allclose(w[1], share[1]) and w[2, 0] < 0.01  # what the front does not see stays with the side
+    assert np.allclose(w.sum(1), 1)

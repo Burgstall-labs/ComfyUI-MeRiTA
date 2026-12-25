@@ -1,5 +1,6 @@
 """The rim of the photographed hair: loose crumbs of generated hair go, hair that stands off the skin takes no skin colour."""
 
+import cv2
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -117,3 +118,57 @@ def turns_back(paths):
     """Strands that go to and fro instead of along the hair, as in a narrow crease of the hair body, where they stand out as a tuft. paths: strands x points x 3"""
     length = np.linalg.norm(np.diff(paths, axis=1), axis=2).sum(1)
     return np.linalg.norm(paths[:, -1] - paths[:, 0], axis=1) < 0.75 * length
+
+
+def bare(hair, ground, px, least=5.0):
+    """The skin of the picture: neither hair nor background, and no thin band between the two"""
+    size = int(least * px) | 1
+    return cv2.morphologyEx((~hair & ~ground).astype("u1"), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) > 0
+
+
+def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
+    """The mask of the hair without the skin at its edge. A mask is not exact to the pixel, and what it takes from the forehead would stand on the hair as a crumb of skin.
+    Within `reach` mm of the skin a pixel is hair when its colour is nearer to the hair further in than to the skin beside it; hair of the colour of the skin keeps its mask."""
+    skin = bare(hair, ground, px)
+    if not (hair.any() and skin.any()):
+        return hair.copy()
+    far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px
+    to_skin, to_hair = far(skin), far(hair)
+    even = cv2.GaussianBlur(picture.astype("f4"), (0, 0), max(0.2 * px, 0.6))
+
+    def around(which):
+        w = which.astype("f4")
+        full = [(cv2.GaussianBlur(even * w[..., None], (0, 0), s * px), cv2.GaussianBlur(w, (0, 0), s * px)[..., None]) for s in (reach, 3 * reach)]
+        near = full[0][1] > 0.02
+        return np.where(near, full[0][0] / np.maximum(full[0][1], 1e-6), full[1][0] / np.maximum(full[1][1], 1e-6)), full[1][1][..., 0] > 1e-3
+
+    inside, known = around(hair & (to_skin > reach / 2))
+    beside, seen = around(skin & (to_hair > 1.0) & (to_hair < 2 * reach))
+    way = inside - beside
+    long_ = (way**2).sum(-1)
+    share = ((even - beside) * way).sum(-1) / np.maximum(long_, 1e-6)
+    return hair & ~((to_skin < reach) & known & seen & (long_ > apart**2) & (share < 0.5))
+
+
+def shines_through(light, hair, ground, px, deep=25.0):
+    """Where the white background shines through the hair: within `deep` mm of the outline, lighter than nearly all hair further in. Light hair that is nearer to the skin than to the
+    outline is grey hair at the forehead or the temple. light: brightness of the picture"""
+    far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px if x.any() else np.full(x.shape, 1e3, "f4")
+    out = far(ground)
+    inner = hair & (out > deep)
+    limit = np.percentile(light[inner], 97) if inner.sum() > 5000 else 1.0
+    # and against the hair next to it: a light temple says nothing about the crown
+    near = (hair & (out > deep / 2)).astype("f4")
+    mean, square, full = (cv2.GaussianBlur(x * near, (0, 0), 0.6 * deep * px) for x in (light, light**2, np.ones_like(light)))
+    mean, square = mean / np.maximum(full, 1e-6), square / np.maximum(full, 1e-6)
+    limit = np.where(full > 1e-3, np.minimum(limit, mean + 3 * np.sqrt(np.maximum(square - mean**2, 0)) + 0.05), limit)
+    bright = hair & (out < deep) & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
+    return (cv2.dilate(bright.astype("u1"), np.ones((5, 5))) > 0) & ~(far(bare(hair, ground, px)) < out)
+
+
+def front_first(share, front, to_face, near=0.02, times=6.0):
+    """The share of every portrait in the colour of the hair (points x portraits), with the front portrait before the side ones beside the face: the face has its colours from the front
+    portrait, and two portraits never agree to the hair where the hair begins. to_face: m to the skin of the face"""
+    share = share.copy()
+    share[:, front] *= 1 + (times - 1) * (1 - sm(np.asarray(to_face) / near))
+    return share / share.sum(1, keepdims=True)
