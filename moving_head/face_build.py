@@ -453,6 +453,13 @@ def build_face(
         rep["eye_opening_rest_mm"] = [round(float(lids.opening(gw @ R / s, e_) * 1000), 2) for e_ in eyes_ if e_]
         rep["eyes_shut_frames_before_after"] = [[int((a_ < 0).sum()), int((b_ < 0).sum())] for a_, b_ in zip(before, after)]
         rep["eye_opening_changed_mm_max"] = np.abs(after - before).max(1).round(1).tolist() if len(after) else None
+    # a lip that the clip pulls back into the teeth comes forward onto them: the teeth keep the place they have behind the resting lips
+    D3 = Dg.reshape(len(ex), -1, 3)
+    before = D3[:, :, 2].copy()
+    for part in (slice(0, nc), slice(nc, None)):  # the clip, and the row that places the teeth
+        gumline.on_teeth(D3[part], gw, G, s)
+    came = (D3[:, :, 2] - before).max(1)
+    rep["lip_brought_onto_teeth"] = dict(frames=int((came > 1e-4).sum()), most_mm=round(float(came.max() * 1000), 1))
     U, Sv, Vt = np.linalg.svd(Dg, full_matrices=False)
     for K in range(4, 60):
         err = np.linalg.norm((Dg - (U[:, :K] * Sv[:K]) @ Vt[:K]).reshape(len(ex), -1, 3), axis=2).max()

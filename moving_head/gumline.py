@@ -3,6 +3,7 @@
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -11,6 +12,10 @@ from .raster import raster
 
 JAWS = (("upper_teeth_and_gums", 1), ("lower_teeth_and_gums", -1))
 GUM = 0.002  # m of gum above the central upper teeth that a raised lip shows at most, in the size of the head model
+LIP = 0.001  # m between the teeth and the skin of a lip that is stretched over them
+LIP_NEAR = 0.0025  # m: a tooth this near, seen from the front, is under the skin
+LIP_FADE = 0.012  # m from the lips: half as far the skin comes with them, and half as far again it gives way
+LIP_ACROSS = 6.0  # mm: so far to the side a lip comes along
 LIP_MIDDLE, LIP_SIDE = 0.014, 0.027  # m from the middle: the lip comes down as a whole up to the first, not at all from the second on (the corners of the mouth)
 
 
@@ -43,6 +48,47 @@ def cover(moves, points, groups, gum, R, size):
     share *= 1 - sm((np.abs(X[:, 0] - middle) - LIP_MIDDLE) / (LIP_SIDE - LIP_MIDDLE))
     down = -bared[:, None, None] * share[None, :, None] * np.array([0, 1.0, 0])
     return moves + (down @ R.T * size).astype(moves.dtype), bared * size
+
+
+def on_teeth(moves, points, groups, size):
+    """A lip lies on the teeth. The clip does not show how far back a lip is: followed alone, a lip that is stretched or raised goes into the teeth,
+    and teeth that are pushed back behind such a lip stand deep in the mouth in every other frame. Here the lip comes forward instead, as far as the teeth
+    under it need. It comes as a band that lies along the teeth, evenly from side to side and over the frames, and the skin around gives way.
+    moves: (T, N, 3) of every frame; points: (N, 3) at rest, z forward; groups: upper_lip, lower_lip, skin_exterior, upper_teeth_and_gums,
+    lower_teeth_and_gums (N, bool); size: of the character against the head model -> moves"""
+    teeth = np.flatnonzero(groups["upper_teeth_and_gums"] | groups["lower_teeth_and_gums"])
+    both = groups["upper_lip"] | groups["lower_lip"]
+    if not len(teeth) or not both.any():
+        return moves
+    ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    far = [cKDTree(points[groups[k]]).query(points)[0] / size if groups[k].any() else np.full(len(points), np.inf) for k in ("upper_lip", "lower_lip")]
+    body = np.flatnonzero((groups["skin_exterior"] | both) & (np.minimum(*far) < 1.5 * LIP_FADE))
+    near, upper = np.minimum(*far)[body], (far[0] <= far[1])[body]
+    give = ease(1.5 - near / LIP_FADE)  # the lips and a little more of the skin come as a whole
+    skin = np.flatnonzero(groups["skin_exterior"][body] & (near < LIP_FADE))
+    across = points[body, 0] / size
+    column = np.round(across * 1000).astype(int)
+    column -= column.min()
+    corner = np.abs(across - across[near == 0].mean())  # where the lips meet they come together
+    corner = 1 - ease((corner[near == 0].max() - corner) / 0.006)
+    need = np.zeros((len(moves), 2, column.max() + 1))
+    for t, move in enumerate(moves):
+        now = points + move
+        d, k = cKDTree(now[teeth][:, :2]).query(now[body[skin]][:, :2], k=min(8, len(teeth)), distance_upper_bound=LIP_NEAR * size)
+        front = np.where(np.isfinite(d), now[teeth][np.minimum(k, len(teeth) - 1), 2], -np.inf).max(1)
+        miss = np.maximum(front + LIP * size - now[body[skin], 2], 0) / give[skin]
+        for lip, own in enumerate((upper[skin], ~upper[skin])):
+            np.maximum.at(need[t, lip], column[skin[own]], miss[own])
+    if not need.any():
+        return moves
+    need = gaussian_filter1d(maximum_filter1d(need, 3, axis=0, mode="nearest"), 1.0, axis=0, mode="nearest", radius=1)
+    apart = np.maximum(np.abs(np.arange(need.shape[2]) - (across - across.min())[:, None] * 1000) - 1, 0)
+    spread = np.exp(-0.5 * (apart / LIP_ACROSS) ** 2)
+    for t in np.flatnonzero(need.any((1, 2))):
+        lips = np.stack([(need[t, lip] * spread).max(1) for lip in range(2)])
+        own = np.where(upper, lips[0], lips[1])
+        moves[t, body, 2] += (own + (lips.max(0) - own) * corner) * give
+    return moves
 
 
 def line(t, x):
