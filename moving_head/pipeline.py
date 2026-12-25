@@ -155,18 +155,20 @@ def follow_face(frames, head, detector, models, progress=None, rest=None, fps=No
     expression -= np.median(expression[:5], 0)
     expression[:, TONGUE] = fit_tongue(clip, fitted["head"], expression, *character)
     gaze = clip["rot"][:, 2:4].astype("f8")
+    lids = lid_opening(clip["xy"], expression, head, models)
     if height < GAZE_FACE_PX:
         gaze[:] = 0
     else:
         for eye in range(2):
             gaze[:, eye] = (Rn.from_rotvec(np.median(gaze[:5, eye], 0)).inv() * Rn.from_rotvec(gaze[:, eye])).as_rotvec()
-        gaze = bridge_blinks(gaze, lid_opening(clip["xy"], expression, head, models))
-    motion = {"fps": fps or 0, "expression": bridge_missing(expression[lead:], seen, away).astype("f4"), "gaze": bridge_missing(gaze[lead:], seen, away).astype("f4")}
+        gaze = bridge_blinks(gaze, lids.min(1))
+    motion = {"fps": fps or 0, **{k: bridge_missing(v[lead:], seen, away).astype("f4") for k, v in (("expression", expression), ("gaze", gaze), ("lids", lids - 1))}}
+    motion["lids"] += 1
     return motion, {"frames": len(frames), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX, "rest": "picture" if lead else "first five frames", "frames_without_a_face": missing}
 
 
 def lid_opening(xy, expression, head, models):
-    """How open the lids are in every frame, 1 = as at rest, from the landmarks with the movement of the head taken out."""
+    """(T, 2) how far the marks on the lids of each eye are apart in every frame, 1 = as at rest, with the movement of the head taken out."""
     shape, marks = gnm.shape(models), gnm.landmark_indices(models)
     with np.load(head / "first/groups.npz") as z:
         groups = dict(z)
@@ -176,7 +178,7 @@ def lid_opening(xy, expression, head, models):
     moved = np.linalg.norm(np.einsum("tk,kna->tna", expression, shape.expression_basis[:, marks]), axis=2)
     steady = skin & (np.percentile(moved, 95, axis=0) < 0.0025)
     if steady.sum() < 8:
-        return np.ones(len(xy))
+        return np.ones((len(xy), 2))
     base = np.c_[rest[steady], np.ones(steady.sum())]
     pose = [np.linalg.lstsq(base, frame[steady].astype(float), rcond=None)[0] for frame in xy]
     gap = np.zeros((len(xy), 2))
@@ -185,14 +187,14 @@ def lid_opening(xy, expression, head, models):
         near = skin & (np.abs(rest[:, 0] - centre[0]) < 0.006) & (np.abs(rest[:, 1] - centre[1]) < 0.02)
         upper, lower = np.flatnonzero(near & (rest[:, 1] > centre[1])), np.flatnonzero(near & (rest[:, 1] <= centre[1]))
         if len(upper) < 3 or len(lower) < 3:
-            return np.ones(len(xy))
+            return np.ones((len(xy), 2))
         upper, lower = upper[np.argsort(rest[upper, 1])[:3]], lower[np.argsort(-rest[lower, 1])[:3]]
         offset = (rest[upper].mean(0) - rest[lower].mean(0))[[0, 2]]
         for t, m in enumerate(pose):
             size = np.linalg.norm(m[1])
             up = m[1] / size
             gap[t, e] = ((xy[t, upper].mean(0) - xy[t, lower].mean(0)) @ up - offset @ m[[0, 2]] @ up) / size
-    return (gap / np.median(gap[:5], 0)).min(1)
+    return gap / np.median(gap[:5], 0)
 
 
 def bridge_blinks(gaze, opening):
@@ -263,7 +265,7 @@ def fit_time(motion, fps):
     k = np.minimum(at.astype(int), count - 2)
     x = at - k
     mix = lambda v: (v[k] + (v[k + 1] - v[k]) * x.reshape(-1, *[1] * (v.ndim - 1))).astype(v.dtype)
-    return {"expression": mix(motion["expression"]), "gaze": mix(motion["gaze"]), "fps": fps}
+    return {**{k: mix(v) for k, v in motion.items() if k != "fps"}, "fps": fps}
 
 
 def place_clip(count, frames, begin):
@@ -298,7 +300,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     pull_to_photo(head / "bent.npz", first, build)
     rows, gaze = np.concatenate([motion["expression"][:n], np.load(OPEN_MOUTH)[None]]), motion["gaze"][:n]
     report = {
-        "build": build_face(str(source), str(build), str(models), portraits, tied, str(first / "photo_fit.npz"), rows, n, n),
+        "build": build_face(str(source), str(build), str(models), portraits, tied, str(first / "photo_fit.npz"), rows, n, n, lids_of_actor=motion["lids"][:n] if "lids" in motion else None),
         "first_frame": start,
         "clip_frames": n,
     }

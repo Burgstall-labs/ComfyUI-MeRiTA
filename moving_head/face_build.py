@@ -7,6 +7,7 @@ import json
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import lsq_linear
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
@@ -14,7 +15,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rn
 
-from . import gnm, gumline, iris, jaw, photo_extend, portrait_hair, seam
+from . import gnm, gumline, iris, jaw, lids, photo_extend, portrait_hair, seam
 from .clip_fit import TONGUE
 from .glb_edit import accessor, image, load
 from .mouth_light import wall_colour
@@ -57,7 +58,7 @@ def garment_surface(vertices, faces, colours, shoulders, skin):
 
 
 def build_face(
-    src, folder, models, portraits=None, tied=None, photo_fit=None, drive=None, frames_in_clip=None, mouth_row=None, smooth=0.6, arch=0.92
+    src, folder, models, portraits=None, tied=None, photo_fit=None, drive=None, frames_in_clip=None, mouth_row=None, smooth=0.6, arch=0.92, lids_of_actor=None
 ):
     """src: animated GLB; folder: work folder with char.npz, fit.npz and groups.npz; portraits, tied: view name -> uint8 picture, as they are and with the hair tied back.
     drive: expression of every clip frame, relative to rest; rows after frames_in_clip are not part of the clip and are not smoothed.
@@ -438,6 +439,17 @@ def build_face(
         D3 = Dg.reshape(len(ex), -1, 3)
         D3[:nc], lowered = gumline.cover(D3[:nc], gw, G, np.array([mx_, gl0 + mvt, an_[2]]), R, s)
         rep["upper_lip_brought_down"] = dict(frames=int((lowered > 1e-4).sum()), most_mm=round(float(lowered.max() * 1000), 1))
+    if lids_of_actor is not None:  # each eye is as far open as the actor's, as a share of its own resting opening
+        D3 = Dg.reshape(len(ex), -1, 3)
+        eyes_ = lids.sides(T, G)
+        closed = np.stack([s * (oz(np.array([float(n_ == "eyes_closed_" + k_) for n_ in ox.expression_names])) - oz(eb * 0)) @ R.T for k_ in "lr"])
+        open_ = lambda: np.array([lids.opening((gw + D3[:nc]) @ R / s, e_) for e_ in eyes_ if e_]) * 1000
+        before = open_()
+        lids.follow(D3[:nc], gw, eyes_, closed, R, s, lids.read(gaussian_filter1d(np.asarray(lids_of_actor, float), smooth, axis=0, mode="nearest")))
+        after = open_()
+        rep["eye_opening_rest_mm"] = [round(float(lids.opening(gw @ R / s, e_) * 1000), 2) for e_ in eyes_ if e_]
+        rep["eyes_shut_frames_before_after"] = [[int((a_ < 0).sum()), int((b_ < 0).sum())] for a_, b_ in zip(before, after)]
+        rep["eye_opening_changed_mm_max"] = np.abs(after - before).max(1).round(1).tolist() if len(after) else None
     U, Sv, Vt = np.linalg.svd(Dg, full_matrices=False)
     for K in range(4, 60):
         err = np.linalg.norm((Dg - (U[:, :K] * Sv[:K]) @ Vt[:K]).reshape(len(ex), -1, 3), axis=2).max()

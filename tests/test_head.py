@@ -118,7 +118,7 @@ def follow(pipeline, monkeypatch, frames, **rest):
     seen = {}
     monkeypatch.setattr(pipeline, "fit_clip", lambda clip, *a, **k: seen.update(clip) or {"exp": clip["exp"], "head": None})
     monkeypatch.setattr(pipeline, "fit_tongue", lambda clip, head, expression, *a: expression[:, pipeline.TONGUE])
-    monkeypatch.setattr(pipeline, "lid_opening", lambda xy, *a: np.ones(len(xy)))
+    monkeypatch.setattr(pipeline, "lid_opening", lambda xy, *a: np.ones((len(xy), 2)))
     picture = lambda c: np.full((8, 8, 3), c, np.uint8)
     motion, report = pipeline.follow_face([picture(c) for c in frames], "head", detector, "models", **{k: picture(c) for k, c in rest.items()})
     return motion, report, seen
