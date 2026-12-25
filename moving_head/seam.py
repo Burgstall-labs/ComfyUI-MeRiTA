@@ -3,6 +3,7 @@
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 DEPTH = 1.0e-3  # m below the skin
@@ -49,4 +50,33 @@ def mend(faces, kept, covered):
     back = (np.bincount(piece, covered[gone]) < 0.5 * size) & (np.arange(len(size)) != size.argmax())
     out = kept.copy()
     out[gone[back[piece]]] = True
+    return out
+
+
+def ease(moves, faces, points, free):
+    """Lets a movement run out evenly between places that already have theirs: under a dropping jaw the skin of the neck would otherwise be pushed over itself and end in a jagged fold.
+    moves: (K, N, 3), one for each shape; free: (N) points that get their movement from those around them -> moves"""
+    same = np.unique(np.round(points * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()  # doubled along texture seams
+    n = same.max() + 1
+    loose = np.bincount(same, free, n) > 0
+    f = same[faces]
+    e = np.unique(np.sort(np.concatenate((f[:, :2], f[:, 1:], f[:, [2, 0]])), axis=1), axis=0)
+    e = e[(e[:, 0] != e[:, 1]) & loose[e].any(1)]
+    if not len(e):
+        return moves
+    count = np.bincount(same, minlength=n)
+    mean = lambda x: np.stack([np.bincount(same, x[:, k], n) for k in range(3)], 1) / count[:, None]
+    at = mean(points)
+    w = 1 / np.maximum(np.linalg.norm(at[e[:, 0]] - at[e[:, 1]], axis=1), 1e-5)
+    link = coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+    held = connected_components(link, directed=False)[1]
+    loose &= np.isin(held, held[~loose])  # a piece that touches nothing keeps what it has
+    i, o = np.flatnonzero(loose), np.flatnonzero(~loose)
+    degree = np.asarray(link.sum(1)).ravel()
+    solve = splu((coo_matrix((degree[i], (np.arange(len(i)),) * 2), shape=(len(i),) * 2) - link[i][:, i]).tocsc()).solve
+    out, back = moves.copy(), np.full(n, -1)
+    back[i] = np.arange(len(i))
+    mine = np.flatnonzero(back[same] >= 0)
+    for k in range(len(moves)):
+        out[k][mine] = solve(link[i][:, o] @ mean(moves[k].astype("f8"))[o])[back[same[mine]]]
     return out

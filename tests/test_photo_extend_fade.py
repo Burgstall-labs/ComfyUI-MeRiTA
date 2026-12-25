@@ -52,3 +52,13 @@ def test_skin_under_the_chin_that_a_yellow_shirt_has_coloured_is_skin_and_hair_i
     assert share(hair, 0.002, 0.0) < 0.05
     assert share(yellow, 0.040, 0.03) == 0  # further down it may be the shirt itself
     assert share(yellow, 0.002, -0.05) == 0  # beside the face
+
+
+def test_a_dark_blot_in_the_generated_skin_goes_and_the_grain_stays(merita):
+    extend, points, colour, asked, grain = under_the_chin(merita)
+    blot = asked & (np.hypot((points[:, 0] - 0.05) / 0.004, (points[:, 2] - 0.02) / 0.002) < 1)
+    colour[blot] -= 0.25
+    new = extend.carry(points, colour, (~asked).astype(float), asked.astype(float))
+    around = asked & ~blot
+    assert np.abs(new[blot].mean(0) - new[around].mean(0)).max() < 0.07
+    assert (new[around] - new[around].mean(0)).std() > 0.7 * grain.std()

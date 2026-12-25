@@ -142,7 +142,8 @@ def bare(hair, ground, px, least=5.0):
 
 def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
     """The mask of the hair without the skin at its edge. A mask is not exact to the pixel, and what it takes from the forehead would stand on the hair as a crumb of skin.
-    Within `reach` mm of the skin a pixel is hair when its colour is nearer to the hair further in than to the skin beside it; hair of the colour of the skin keeps its mask."""
+    Within `reach` mm of the skin a pixel is hair when its colour is nearer to the hair further in than to the skin beside it; hair of the colour of the skin keeps its mask.
+    The skin in the shadow of the hair is as dark as hair, so the hue alone tells it as well, where the hues of the two differ, as with grey hair."""
     skin = bare(hair, ground, px)
     if not (hair.any() and skin.any()):
         return hair.copy()
@@ -158,10 +159,14 @@ def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
 
     inside, known = around(hair & (to_skin > reach / 2))
     beside, seen = around(skin & (to_hair > 1.0) & (to_hair < 2 * reach))
-    way = inside - beside
-    long_ = (way**2).sum(-1)
-    share = ((even - beside) * way).sum(-1) / np.maximum(long_, 1e-6)
-    return hair & ~((to_skin < reach) & known & seen & (long_ > apart**2) & (share < 0.5))
+
+    def nearer(pixel, here, there, apart):
+        way = here - there
+        long_ = (way**2).sum(-1)
+        return (long_ > apart**2) & (((pixel - there) * way).sum(-1) < 0.5 * long_)
+
+    hue = lambda x: (x + 0.02) / (x + 0.02).sum(-1, keepdims=True)
+    return hair & ~((to_skin < reach) & known & seen & (nearer(even, inside, beside, apart) | nearer(hue(even), hue(inside), hue(beside), 0.06)))
 
 
 def shines_through(light, hair, ground, px, deep=25.0):

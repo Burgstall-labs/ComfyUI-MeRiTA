@@ -635,6 +635,16 @@ def build_face(
     d, b = load(src)
     prim = d["meshes"][0]["primitives"][0]
     IM = np.asarray(image(d, b).convert("RGB")).astype("f4") / 255
+    # between chin and collar the skin of the neck takes up the drop of the jaw over its whole length, not within the 16 mm of the fade
+    tone_, chin_, inner_ = tex(IM, cuv), gw[G["chin_region"]], np.zeros(len(cv), bool)
+    inner_[np.unique(cf)] = True
+    inner_ &= np.abs(cv[:, 0] - chin_[:, 0].mean()) > 0.10
+    cloth_ = garment_surface(cv, cf, tone_, inner_ & (cv[:, 1] < chin_[:, 1].min() - 0.02), tone_[dd[:, 0] < 0.003])
+    free_ = ~cloth_ & (cv[:, 1] < chin_[:, 1].min() + 0.01) & (np.abs(cv[:, 0] - chin_[:, 0].mean()) < 0.07) & (cKDTree(chin_).query(cv)[0] < 0.10)
+    free_[ov] = False
+    MB = seam.ease(MB, cf, cv, free_)
+    rep["neck_eased_points"] = int(free_.sum())
+    mv = (np.linalg.norm(np.einsum("tk,kna->tna", wt[::4], MB), axis=2).max(0) > 5e-5) | (moved > 1e-7)
     tu = m.triangle_uvs[FM].astype("f8")
     lo, hi = tu.reshape(-1, 2).min(0), tu.reshape(-1, 2).max(0)
     tu = (tu - lo) / (hi - lo) * 0.98 + 0.01

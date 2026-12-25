@@ -263,3 +263,11 @@ def test_a_curl_chooses_its_portrait_by_the_hair_around_it(merita):
     normals = np.tile(np.stack((np.sin(tilt), 0 * tilt, np.cos(tilt)), 1), (n, 1))
     out = hairline.broad(normals, lambda x: (near @ x) / count)
     assert normals[:, 2].min() < 0.6 and out.reshape(n, n, 3)[:, 10:-10, 2].min() > 0.98  # at its rim the hair ends in the middle of a curl
+
+
+def test_skin_in_the_shadow_of_grey_hair_is_no_hair(merita):
+    hairline = part(merita, "hairline")
+    picture, mask, ground, px = edge_of_hair(hair=(0.62, 0.58, 0.54), skin=(0.85, 0.60, 0.50), over=16)
+    picture[:, 200:216] *= 0.7  # the shadow, as dark as the hair
+    sure = hairline.sure_hair(picture, mask, ground, px)
+    assert not sure[20:-20, 204:216].any() and sure[20:-20, :194].all()

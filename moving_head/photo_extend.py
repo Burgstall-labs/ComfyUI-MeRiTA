@@ -25,9 +25,9 @@ def tone(t, avg, skin_rgb):
     return t * s + (t @ np.array([0.3, 0.59, 0.11]))[:, None] * (1 - s)
 
 
-def carry(points, colour, known, asked, more=None, step=0.002, fine=0.004, near=0.025, far=0.055):
+def carry(points, colour, known, asked, more=None, step=0.002, fine=0.004, near=0.025, far=0.055, blot=2.5):
     """Skin that no portrait shows, between skin that they show: under the chin it would be a block of the generated colour. It takes the photographed colour around it, evened out
-    the more the further away that is, and keeps its own grain. known: how much of each point is photographed; asked: how much each point wants (0 to 1);
+    the more the further away that is, and keeps its own grain, but no blot that stands out of it. known: how much of each point is photographed; asked: how much each point wants (0 to 1);
     more: (points, colours) of photographed skin on another surface, so that two surfaces that meet take the same colour. Fades out from `near` to `far` m"""
     good = np.flatnonzero(known > 0.6)
     want = np.flatnonzero(asked > 0.01)
@@ -50,13 +50,16 @@ def carry(points, colour, known, asked, more=None, step=0.002, fine=0.004, near=
     e, i = cKDTree(wp).query(wp, k=min(24, len(wp)), workers=6)
     w = np.exp(-0.5 * (e / fine) ** 2)
     own = (wc[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
-    shift = (goal - own) * (1 - sm((d[:, :1] - near) / (far - near)))
+    trust = 1 - sm((d[:, :1] - near) / (far - near))
     # from the cells back to the points, without steps
     e, i = cKDTree(wp).query(points[want], k=min(6, len(wp)), workers=6)
     w = 1 / np.maximum(e, 2e-4)
-    shift = (shift[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    back = lambda x: (x[i] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    grain = colour[want] - back(own)
+    size = np.linalg.norm(grain, axis=1, keepdims=True)
+    grain = grain * np.minimum(1, blot * np.median(size) / np.maximum(size, 1e-6))
     out = colour.copy()
-    out[want] = np.clip(colour[want] + shift * asked[want][:, None], 0, 1)
+    out[want] = np.clip(colour[want] + (back(goal) + grain - colour[want]) * back(trust) * asked[want][:, None], 0, 1)
     return out
 
 

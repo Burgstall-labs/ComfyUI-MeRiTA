@@ -36,3 +36,19 @@ def test_a_hole_beside_the_new_face_is_closed_again(merita):
     kept = mend(faces, ~(face | hole | under | tongue), under)
     assert (kept == ~(face | under | tongue)).all()
     assert mend(faces, np.ones(len(faces), bool), under).all()
+
+
+def test_the_drop_of_the_jaw_runs_out_over_the_whole_neck(merita):
+    seam = importlib.import_module(f"{merita.__name__}.moving_head.seam")
+    x, y = np.meshgrid(np.arange(0, 21), np.arange(0, 41))
+    points = np.stack((x.ravel(), -y.ravel(), 0 * x.ravel()), 1) * 0.002  # 4 x 8 cm, the chin at the top, the collar at the bottom
+    at = np.arange(x.size).reshape(x.shape)
+    faces = np.concatenate([np.stack([q.ravel() for q in t], 1) for t in ((at[:-1, :-1], at[1:, :-1], at[1:, 1:]), (at[:-1, :-1], at[1:, 1:], at[:-1, 1:]))])
+    drop = np.clip(1 - y.ravel() / 8, 0, 1)  # 3 cm that end within 16 mm: the skin would pass over itself
+    moves = np.stack((0 * drop, -0.03 * drop, 0 * drop), 1)[None]
+    turned = lambda m: (np.diff((points + m[0])[:, 1].reshape(x.shape), axis=0) >= 0).any()
+    fixed = (y.ravel() < 1) | (y.ravel() > 39)
+    out = seam.ease(moves, faces, points, ~fixed)
+    assert turned(moves) and not turned(out)
+    assert np.array_equal(out[0][fixed], moves[0][fixed])
+    assert np.abs(np.diff(out[0][:, 1].reshape(x.shape), axis=0)).max() < 0.0016
