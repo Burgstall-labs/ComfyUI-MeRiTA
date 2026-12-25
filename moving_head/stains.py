@@ -192,6 +192,7 @@ def on_the_garment(points, normals, colours, cloth, roots, hair, skin, views, ch
     views: name -> (picture of the whole figure, (x, y, side) of the part of it that became the 1024 x 1024 portrait, the portrait, hair in it, its pixels per m,
     project(points) -> its pixels, facing); hair: colours of it; middle: x of the body; ahead: how far to the front every point is; painted: height down to which the hair is painted already"""
     nothing = np.zeros(len(points)), colours, np.zeros(len(points)), np.zeros(3), {"painted": 0, "real": 0}
+    cloth = cloth & (np.abs(points[:, 0] - middle) < 0.3)  # not the hands, which hang beside the body
     torso = cloth & (np.abs(points[:, 0] - middle) < 0.16) & (points[:, 1] < chin - 0.10) & (points[:, 1] > chin - 0.40) & (views["front"][-1] > 0.3)
     torso &= ahead > np.median(ahead[cloth])  # a pony tail hangs behind
     garment = common(colours[torso])
@@ -216,4 +217,6 @@ def on_the_garment(points, normals, colours, cloth, roots, hair, skin, views, ch
     if hangs < 5e-4:  # 5 cm2
         return nothing
     stain, clean, real = painted_hair(points, normals, colours, cloth, roots, hair, garment, skin, placed, points[:, 1] > chin - 0.10)
+    if not real.any():  # no hair lies on the garment, so none can have stained it
+        return nothing
     return *cover(points, colours, clean, stain), *tone_of_the_ends(real, colours, points, max(ends, key=len), painted), {"painted": int(stain.sum()), "real": int(real.sum())}

@@ -166,3 +166,29 @@ def test_the_shirt_close_beside_a_braid_is_no_flat_place_of_the_braid(merita):
     colours = np.r_[np.where(blot[:, None], HAIR, CLOTH), np.tile(HAIR, (len(a), 1))]
     stain, _, real = part(merita).painted_hair(points, out, colours, np.ones(len(points), bool), np.array([[0, 0.1, 0.03]]), samples(HAIR), samples(CLOTH), samples(SKIN), [])
     assert not real[: len(x)][blot].any() and stain[: len(x)][blot].mean() > 0.95 and real[len(x) :].mean() > 0.95
+
+
+def test_without_hair_that_hangs_on_the_garment_nothing_is_painted(merita, monkeypatch):
+    """Navy has short hair under a cap, but trousers in its colour: 9663 points of them were painted like the shirt"""
+    module = part(merita)
+    n = 2000
+    points = np.c_[np.random.default_rng(0).uniform(-0.1, 0.1, n), np.linspace(-0.45, 0.0, n), np.zeros(n)]
+    colours, cloth = np.where((points[:, 1] < -0.42)[:, None], HAIR, CLOTH), np.ones(n, bool)
+    picture = np.zeros((100, 100, 3), "u1")
+    view = {"front": (picture, (0, 0, 100), np.zeros((1024, 1024, 3)), np.ones((1024, 1024), bool), 2000.0, lambda x: x[:, :2] * 0, np.ones(n))}
+    monkeypatch.setattr(module, "dark_places", lambda *a, **k: (np.ones((100, 100), bool), np.zeros((100, 100), bool)))
+    monkeypatch.setattr(module, "painted_hair", lambda *a, **k: (points[:, 1] < -0.42, points[:, 1] >= -0.42, np.zeros(n, bool)))
+    amount, _, share, _, report = module.on_the_garment(points, points * 0 + [0, 0, 1], colours, cloth, points[:5], samples(HAIR), samples(SKIN), view, 0.0, 0.0, np.arange(n) * 1.0, -0.14)
+    assert not amount.any() and not share.any() and report == {"painted": 0, "real": 0}
+
+
+def test_a_hand_beside_the_body_is_never_garment(merita, monkeypatch):
+    """in the A-pose of the rig the hands hang as low as the chest; Mint's left hand became green"""
+    module, asked = part(merita), []
+    n = 4000
+    points = np.c_[np.linspace(-0.6, 0.6, n), np.random.default_rng(0).uniform(-0.45, -0.05, n), np.zeros(n)]
+    view = {"front": (np.zeros((100, 100, 3), "u1"), (0, 0, 100), np.zeros((1024, 1024, 3)), np.ones((1024, 1024), bool), 2000.0, lambda x: x[:, :2] * 0, np.ones(n))}
+    monkeypatch.setattr(module, "dark_places", lambda *a, **k: (np.ones((100, 100), bool), np.zeros((100, 100), bool)))
+    monkeypatch.setattr(module, "painted_hair", lambda p, n_, c, cloth, *a, **k: asked.append(cloth) or (np.zeros(n, bool),) * 3)
+    module.on_the_garment(points, points * 0 + [0, 0, 1], np.tile(CLOTH, (n, 1)), np.ones(n, bool), points[:5], samples(HAIR), samples(SKIN), view, 0.0, 0.0, np.arange(n) % 7 * 1.0, -0.14)
+    assert not asked[0][abs(points[:, 0]) > 0.31].any() and asked[0][abs(points[:, 0]) < 0.29].all()
