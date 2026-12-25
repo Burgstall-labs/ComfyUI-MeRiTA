@@ -271,3 +271,36 @@ def test_skin_in_the_shadow_of_grey_hair_is_no_hair(merita):
     picture[:, 200:216] *= 0.7  # the shadow, as dark as the hair
     sure = hairline.sure_hair(picture, mask, ground, px)
     assert not sure[20:-20, 204:216].any() and sure[20:-20, :194].all()
+
+
+def test_skin_under_thin_grey_hair_is_found_but_not_under_hair_of_its_own_hue(merita):
+    hairline = part(merita, "hairline")
+    picture, mask, ground, px = edge_of_hair(hair=(0.62, 0.58, 0.54), skin=(0.85, 0.60, 0.50), over=16)
+    picture[:, 170:200] = (0.62, 0.43, 0.35)  # thin hair, the skin comes through
+    thin = hairline.thin(picture, mask, ground, px)
+    assert thin[20:-20, 172:198].all() and not thin[:, :166].any()
+    brown, mask, ground, px = edge_of_hair(hair=(0.40, 0.29, 0.23), skin=(0.85, 0.60, 0.50), over=16)
+    assert not hairline.thin(brown, mask, ground, px).any()
+
+
+def test_the_light_strands_of_grey_hair_are_no_background(merita):
+    hairline = part(merita, "hairline")
+    ground, hair = np.zeros((2, 400, 400), bool)
+    ground[:40], hair[40:240] = True, True  # 50 mm of hair above the forehead, light and dark strands
+    light = np.where(np.arange(400) % 20 < 10, 0.5, 0.8)[None].repeat(400, 0).astype("f4")
+    light[140:240] *= 0.7  # further in it lies in its own shadow
+    light[ground], light[240:] = 1.0, 0.7
+    light[60:70] = 0.98
+    through = hairline.shines_through(light, hair, ground, 4.0)
+    assert through[61:69, 10:-10].all() and not through[80:].any()
+
+
+def test_beside_the_new_face_its_colour_goes_on(merita):
+    hairline = part(merita, "hairline")
+    x, y = np.meshgrid(np.arange(20) * 0.001, np.arange(20) * 0.001)
+    face = np.stack((-x.ravel(), y.ravel(), 0 * x.ravel()), 1)
+    skin, hair = np.array([0.8, 0.6, 0.5]), np.array([0.4, 0.25, 0.15])
+    points = np.array([[0.001, 0.01, 0], [0.005, 0.01, 0], [0.012, 0.01, 0]])
+    out = hairline.face_goes_on(points, np.tile(hair, (3, 1)), face, np.tile(skin, (len(face), 1)))
+    assert np.allclose(out[0], skin) and (out[1] > hair).all() and (out[1] < skin).all() and np.allclose(out[2], hair)
+    assert hairline.face_goes_on(points, np.tile(hair, (3, 1)), face[:0], np.zeros((0, 3))).shape == (3, 3)

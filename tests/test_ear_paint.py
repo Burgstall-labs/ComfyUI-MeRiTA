@@ -205,3 +205,11 @@ def test_a_closed_hole_looks_like_the_skin_around_it(merita):
     rim = np.linalg.norm(points, axis=1) < 0.0021
     colours[rim] = (0.4, 0.4, 0.4)
     assert not rim[paint.like_around(points, colours, np.zeros(3))]
+
+
+def test_hair_that_the_generator_painted_on_the_ear_is_no_shade(merita):
+    seen = np.stack((np.linspace(0, 0.02, 40), np.zeros(40), np.zeros(40)), 1)
+    skin, hair = np.tile([0.8, 0.55, 0.42], (40, 1)), np.tile([0.25, 0.22, 0.2], (40, 1))
+    old = np.array([[0.25, 0.22, 0.2], [0.21, 0.19, 0.17], [0.05, 0.05, 0.05]])  # as dark as what was beside it, a little shade, a black spot
+    out = part(merita).beside(np.array([[0.01, 0.004, 0]] * 3), old, seen, skin, hair)
+    assert np.allclose(out.mean(1) / skin[0].mean(), [1, 0.85, 0.75], atol=0.01)

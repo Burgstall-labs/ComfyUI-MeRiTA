@@ -84,3 +84,22 @@ def to_outline(points, normals, views, spread=0.018, rounds=4):
         w = np.exp(-((d / (spread / 3)) ** 2)) + 1e-12
         moved = np.clip(moved + (w * gap[j]).sum(1) / w.sum(1) * np.exp(-((d[:, 0] / spread) ** 2)), -FURTHEST, FURTHEST)
     return moved
+
+
+def untorn(before, after, edges, mean, times=2.5, rounds=60):
+    """Points that were moved along their normals, without the places where neighbours went apart: in a narrow crease the normals point every way, and the surface would stand out as a
+    torn lump. There a point goes the way of its neighbours. edges: pairs of points; mean: gives every point the mean of its neighbours"""
+    move = after - before
+    length = np.linalg.norm(before[edges[:, 0]] - before[edges[:, 1]], axis=1)
+    most = times * np.maximum(length, np.median(length))
+    for _ in range(rounds):
+        now = before + move
+        wide = np.linalg.norm(now[edges[:, 0]] - now[edges[:, 1]], axis=1) > most
+        if not wide.any():
+            break
+        torn = np.zeros(len(before))
+        torn[edges[wide]] = 1
+        for _ in range(3):
+            torn = np.where(mean(torn) > 0, 1.0, torn)
+        move = np.where(torn[:, None] > 0, 0.3 * move + 0.7 * mean(move), move)
+    return before + move

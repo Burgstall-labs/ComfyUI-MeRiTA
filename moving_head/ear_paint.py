@@ -70,17 +70,19 @@ def settle(points, photo, skin, cheek=None):
     return tone
 
 
-def beside(points, old, seen, colour):
-    """The parts that the camera does not see: the colour of the photographed skin next to them with the old light and shade. seen, colour: points that carry the photograph"""
+def beside(points, old, seen, colour, before=None):
+    """The parts that the camera does not see: the colour of the photographed skin next to them with the old light and shade. seen, colour: points that carry the photograph;
+    before: their old colours. The generator may have painted hair on the ear: the shade is what is darker than the old colour next to it, and never as dark as hair"""
     d, j = cKDTree(seen).query(points, k=min(12, len(seen)), workers=8)
     w = 1 / (d + 1e-3) ** 2
     near = (colour[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
-    light = old.mean(1) / np.maximum(near.mean(1), 0.02)
-    return near * np.clip(light, 0.5, 1.05)[:, None]
+    usual = near if before is None else (before[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    light = old.mean(1) / np.maximum(usual.mean(1), 0.02)
+    return near * np.clip(light, 0.5 if before is None else 0.75, 1.05)[:, None]
 
 
 def unseen(points, old, outside, ear, skin):
-    """The colours of what the camera does not see: on the ear those of the ear, beside it those of the finished skin there. ear, skin: (points, colours);
+    """The colours of what the camera does not see: on the ear those of the ear, beside it those of the finished skin there. ear, skin: (points, colours), for the ear also the old colours;
     outside: mm outside the outline of the ear"""
     colour = beside(points, old, *ear)
     if len(skin[0]) < 100:

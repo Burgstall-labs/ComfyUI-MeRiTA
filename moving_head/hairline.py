@@ -44,6 +44,19 @@ def photo_share(mm):
     return (1 - sm((mm - 2.0) / 2.5)).astype("f4")
 
 
+def face_goes_on(points, colours, face, face_colours, start=2e-3, end=8e-3):
+    """Next to the new face the skin has the colour of the face there and only then that of the photograph, which may show a lock of hair where the head has none: that would end
+    at the face as a patch with a sharp edge"""
+    if not len(face):
+        return colours
+    d, j = cKDTree(face).query(points, k=min(6, len(face)), workers=8)
+    d, j = d.reshape(len(points), -1), j.reshape(len(points), -1)
+    w = 1 / (d + 5e-4) ** 2
+    near = (face_colours[j] * w[..., None]).sum(1) / w.sum(1)[:, None]
+    share = 1 - sm((d[:, :1] - start) / (end - start))
+    return colours * (1 - share) + near * share
+
+
 def before_face(points, face, normals, near=2.5e-3, far=20e-3, beside=4e-3):
     """Points that stand clear of the new face, before it and not only beside its edge (m)"""
     if not len(face):
@@ -169,6 +182,26 @@ def sure_hair(picture, hair, ground, px, reach=6.0, apart=0.15):
     return hair & ~((to_skin < reach) & known & seen & (nearer(even, inside, beside, apart) | nearer(hue(even), hue(inside), hue(beside), 0.06)))
 
 
+def thin(picture, hair, ground, px, reach=15.0, apart=0.07):
+    """Hair so thin that the skin under it colours it, within `reach` mm of the skin: rightly so in the photograph, but on a lock that stands off the skin it would be a red patch.
+    Told by the hue against that of all the hair and of the skin beside it; hair with nearly the hue of the skin has no such places"""
+    skin = bare(hair, ground, px)
+    far = lambda x: cv2.distanceTransform((~x).astype("u1"), cv2.DIST_L2, 5) / px
+    if not (hair.any() and skin.any()):
+        return np.zeros_like(hair)
+    to_skin = far(skin)
+    deep, beside = hair & (to_skin > reach), skin & (far(hair) < reach)
+    deep = deep if deep.sum() > 0.1 * hair.sum() else hair
+    even = cv2.GaussianBlur(picture.astype("f4"), (0, 0), max(0.2 * px, 0.6)) + 0.02
+    hue = even / even.sum(-1, keepdims=True)
+    own, other = np.median(hue[deep], 0), np.median(hue[beside], 0)
+    way = own - other
+    long_ = (way**2).sum()
+    if long_ < apart**2:
+        return np.zeros_like(hair)
+    return hair & (to_skin < reach) & ((hue - other) @ way < 0.5 * long_)
+
+
 def shines_through(light, hair, ground, px, deep=25.0):
     """Where the white background shines through the hair: within `deep` mm of the outline, lighter than nearly all hair further in. Light hair that is nearer to the skin than to the
     outline is grey hair at the forehead or the temple, unless it is nearly as light as the background: a fringe seen from the side has the background right behind it. light: brightness of the picture"""
@@ -181,6 +214,9 @@ def shines_through(light, hair, ground, px, deep=25.0):
     mean, square, full = (cv2.GaussianBlur(x * near, (0, 0), 0.6 * deep * px) for x in (light, light**2, np.ones_like(light)))
     mean, square = mean / np.maximum(full, 1e-6), square / np.maximum(full, 1e-6)
     limit = np.where(full > 1e-3, np.minimum(limit, mean + 3 * np.sqrt(np.maximum(square - mean**2, 0)) + 0.05), limit)
+    # light strands of grey hair are no background: as far above the middle as the dark ones are below it, and some more
+    middle, dark = np.percentile(light[hair], [50, 16]) if hair.any() else (1.0, 1.0)
+    limit = np.maximum(limit, min(middle + 2.5 * (middle - dark), 0.9 * (np.median(light[ground]) if ground.any() else 1.0)))
     bright = hair & (out < deep) & (cv2.GaussianBlur(light, (0, 0), 1.0) > limit)
     grey = (far(bare(hair, ground, px)) < out) & (cv2.GaussianBlur(light, (0, 0), 1.0) < 0.8 * (np.median(light[ground]) if ground.any() else 1.0))
     return cv2.dilate((bright & ~grey).astype("u1"), np.ones((5, 5))) > 0

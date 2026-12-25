@@ -113,3 +113,27 @@ def test_the_outline_moves_the_hair_only_so_far(relief):
     y, x = np.mgrid[:600, :600]
     m = relief.to_outline(points, normals, [(seen, normals[:, 2], np.hypot(x - 300, y - 300) > 280, 2.0)])
     assert m.max() <= relief.FURTHEST + 1e-9
+
+
+def test_hair_moved_out_of_a_narrow_crease_is_not_torn(relief):
+    n = 41
+    x, y = np.meshgrid(np.arange(n) - n // 2, np.arange(n))
+    before = np.stack((x, y, 0.0 * x), -1).reshape(-1, 3) * 0.001
+    at = np.arange(n * n).reshape(n, n)
+    edges = np.concatenate((np.stack((at[:, 1:].ravel(), at[:, :-1].ravel()), 1), np.stack((at[1:].ravel(), at[:-1].ravel()), 1)))
+    count = np.bincount(edges.ravel(), minlength=n * n)
+
+    def mean(v):
+        out = np.zeros_like(v)
+        np.add.at(out, edges[:, 0], v[edges[:, 1]])
+        np.add.at(out, edges[:, 1], v[edges[:, 0]])
+        return out / (count if v.ndim == 1 else count[:, None])
+
+    side = np.sign(x).ravel() * (np.abs(x).ravel() < 4)  # in the crease the normals lean to either side
+    way = np.stack((0.95 * side, 0 * side, np.sqrt(1 - (0.95 * side) ** 2)), 1)
+    after = before + 0.008 * way
+    length = lambda v: np.linalg.norm(v[edges[:, 0]] - v[edges[:, 1]], axis=1).max() * 1000
+    out = relief.untorn(before, after, edges, mean)
+    assert length(after) > 7 and length(out) < 2.6
+    level = np.abs(x).ravel() > 14
+    assert np.allclose(out[level], after[level])

@@ -183,3 +183,20 @@ def test_without_unused_room_in_the_picture_everything_stays(merita):
     points, uv, faces, picture = sheet((57, 62))
     out, painted, n = part(merita).room(uv, points, faces, picture, np.ones(len(faces), bool))
     assert n == 0 and out is uv and painted is picture
+
+
+def test_a_single_triangle_of_another_colour_takes_that_of_the_skin_around_it(merita):
+    module = part(merita)
+    points, uv, faces, texture = sheet()
+    alone = len(faces) // 2 + 3
+    points, uv = np.r_[points, points[faces[alone]]], np.r_[uv, np.array([[0.02, 0.98], [0.05, 0.98], [0.02, 0.95]])]  # a patch of its own elsewhere in the picture
+    faces = faces.copy()
+    faces[alone] = len(points) - 3 + np.arange(3)
+    h, w = texture.shape[:2]
+    plain = np.full_like(texture, 0.4)
+    plain[int(0.93 * h) :, : int(0.08 * w)] = 0.7
+    out, count = module.move(uv, points, faces, plain)
+    assert count == 1 and abs(seen(plain, out, faces[alone]).mean() - 0.4) < 0.01
+    colourful = np.where(np.random.default_rng(0).random((h, w, 1)) < 0.5, 0.2, 0.6) * np.ones(3)
+    colourful[int(0.93 * h) :, : int(0.08 * w)] = 0.9
+    assert module.move(uv, points, faces, colourful)[1] == 0  # among many colours it may be right

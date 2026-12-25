@@ -17,6 +17,7 @@ SHARE = 0.3
 OFF = 0.1  # colour difference (0 ... 1) from which it can be seen
 CELLS = (4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128)  # sides of the places for new patches, texels
 MARGIN = 2  # texels left free around a patch
+FEW = 3  # triangles in a patch so small that the generator may have given it any colour
 
 
 def pressed_ones(uv, points, faces, size):
@@ -163,11 +164,20 @@ def _smooth(colour, faces, known):
         colour[~known] = (near @ colour / np.maximum(ways, 1))[~known]
 
 
+def tiny_ones(count, faces):
+    """triangles in patches of the texture that hold only a few of them"""
+    piece = connected_components(coo_matrix((np.ones(2 * len(faces)), (faces[:, [0, 0]].ravel(), faces[:, [1, 2]].ravel())), shape=(count,) * 2))[1][faces[:, 0]]
+    return np.bincount(piece)[piece] <= FEW
+
+
 def move(uv, points, faces, texture):
-    """-> uv with the pressed triangles that show moved onto the picture of a neighbour, how many. uv: v runs down the picture (height, width, 3; 0 ... 1)"""
+    """-> uv with the pressed triangles that show moved onto the picture of a neighbour, how many. uv: v runs down the picture (height, width, 3; 0 ... 1)
+    So are tiny patches of another colour in the middle of a surface that has only one"""
     h, w = texture.shape[:2]
     pressed = pressed_ones(uv, points, faces, texture.shape)
-    pressed = _apart(len(uv), faces, pressed)
+    tiny = tiny_ones(len(uv), faces) & ~pressed
+    tiny = _apart(len(uv), faces, tiny)
+    pressed = _apart(len(uv), faces, pressed) | tiny
     if not pressed.any():
         return uv, 0
     m = (uv[faces] * [w, h]).mean(1).astype(int)
@@ -185,7 +195,10 @@ def move(uv, points, faces, texture):
         if not len(beside):
             continue
         usual = np.median(colour[beside], 0)
-        if (np.abs(colour[mine] - usual).max(1) <= OFF).all():
+        off = np.abs(colour[mine] - usual).max(1)
+        if (off <= OFF).all():
+            continue
+        if tiny[mine].all() and ((off <= 1.5 * OFF).all() or np.percentile(np.abs(colour[beside] - usual).max(1), 80) > OFF):
             continue
         best = beside[np.abs(colour[beside] - usual).sum(1).argmin()]
         out[np.unique(faces[mine])] = uv[faces[best]].mean(0)
