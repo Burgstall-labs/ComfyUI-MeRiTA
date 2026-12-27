@@ -44,10 +44,20 @@ def _links(points, faces):
     return same, f, links, np.maximum(np.asarray(links.sum(1)).ravel(), 1)
 
 
+def open_edge(faces, count):
+    """Which points lie where the surface ends. faces: of welded points"""
+    e = np.sort(np.concatenate([faces[:, [k, (k + 1) % 3]] for k in range(3)]), axis=1)
+    pairs, times = np.unique(e, axis=0, return_counts=True)
+    out = np.zeros(count, bool)
+    out[pairs[times == 1]] = True
+    return out
+
+
 def even_out(points, faces, where):
-    """-> points with the lumps and pits of skin that should be smooth evened out, which points moved. Only points of `where` move, and even skin stays as it is"""
+    """-> points with the lumps and pits of skin that should be smooth evened out, which points moved. Only points of `where` move, and even skin stays as it is.
+    So does the open edge: it has neighbours on one side only, which would draw it back from what covers it"""
     same, f, links, count = _links(points, faces)
-    k = np.flatnonzero((np.bincount(same, weights=where, minlength=len(points)) > 0) & (np.bincount(f.ravel(), minlength=len(points)) > 0))
+    k = np.flatnonzero((np.bincount(same, weights=where, minlength=len(points)) > 0) & (np.bincount(f.ravel(), minlength=len(points)) > 0) & ~open_edge(f, len(points)))
     if not len(k):
         return points.copy(), np.zeros(len(points), bool)
     near = links[k]

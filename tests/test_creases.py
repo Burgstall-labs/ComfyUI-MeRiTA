@@ -128,3 +128,17 @@ def test_even_skin_keeps_a_texture_seam_closed(merita):
     out, moved = part(merita).even_out(np.r_[points, points], np.r_[faces[left], faces[~left] + len(points)], np.ones(2 * len(points), bool))
     used = np.intersect1d(np.unique(faces[left]), np.unique(faces[~left]))
     assert moved.any() and np.allclose(out[used], out[used + len(points)], atol=1e-9)
+
+
+def test_the_open_edge_of_lumpy_skin_stays_where_it_is(merita):
+    """Under the chin the skin of the neck ends below the new face and moves with it. Drawn back by 4 mm it came out there when the mouth opened"""
+    creases = part(merita)
+    points, faces = sheet()
+    even = points[:, 2].copy()
+    points[:, 2] += 0.0008 * np.random.default_rng(0).standard_normal(len(points))
+    edge = np.isin(points[:, 0], (points[:, 0].min(), points[:, 0].max())) | np.isin(points[:, 1], (points[:, 1].min(), points[:, 1].max()))
+
+    out, moved = creases.even_out(points, faces, np.ones(len(points), bool))
+
+    assert np.array_equal(out[edge], points[edge]) and not moved[edge].any()
+    assert np.abs(out[:, 2] - even)[~edge].mean() < 0.6 * np.abs(points[:, 2] - even)[~edge].mean()
