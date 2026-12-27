@@ -29,6 +29,7 @@ from .glasses import level, put_on, take_off, worn  # noqa: F401
 from .glb_edit import accessor, load
 from .hair_labels import bind_hair
 from .head_mesh import head_mesh
+from .head_tilt import LEVEL_KEY, head_turns, hold_head, rigid_marks
 from .lid_colour import colour_lids
 from .lip_colour import colour_lips
 from .long_hair import larger_cameras, long_hair, standing_figure  # noqa: F401
@@ -164,7 +165,22 @@ def follow_face(frames, head, detector, models, progress=None, rest=None, fps=No
         gaze = bridge_blinks(gaze, lids.min(1))
     motion = {"fps": fps or 0, **{k: bridge_missing(v[lead:], seen, away).astype("f4") for k, v in (("expression", expression), ("gaze", gaze), ("lids", lids - 1))}}
     motion["lids"] += 1
+    motion["head"] = actor_turns(clip["xy"][lead:], clip["sig"][lead:], np.median([f["idn"] for f in found[lead:]], 0), models)
+    motion["head"][~seen] = np.nan
     return motion, {"frames": len(frames), "face_height_px": round(height), "gaze_followed": height >= GAZE_FACE_PX, "rest": "picture" if lead else "first five frames", "frames_without_a_face": missing}
+
+
+def actor_turns(xy, sigma, identity, models):
+    """(T, 3) turn of the actor's head in every frame, measured with the head shape of the actor and not of the character"""
+    shape, marks = gnm.shape(models), gnm.landmark_indices(models)
+    v, f = shape(identity, np.zeros(383)), shape.triangles
+    use = rigid_marks(shape.groups, marks)
+    corners = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    normals = np.zeros_like(v)
+    for k in range(3):
+        np.add.at(normals, f[:, k], corners)
+    normals = normals[marks[use]]
+    return head_turns(xy[:, use], sigma[:, use], v[marks[use]], normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)).astype("f4")
 
 
 def lid_opening(xy, expression, head, models):
@@ -255,6 +271,12 @@ def animation_clock(glb):
     return len(times), fps, animation.get("extras", {}).get("merita_first_motion_frame")
 
 
+def motion_level(glb):
+    """3x3, the turn that levelled the motion, or None when the file does not tell"""
+    level = load(str(glb))[0]["animations"][0].get("extras", {}).get(LEVEL_KEY)
+    return None if level is None else np.reshape(level, (3, 3))
+
+
 def fit_time(motion, fps):
     """The face motion at the frame rate of the animation. A clip with a frame rate of its own is a video of its own"""
     own = float(motion.get("fps") or 0)
@@ -296,6 +318,12 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     frames, fps, begin = animation_clock(source)
     motion = fit_time(motion, fps)
     start, n = place_clip(len(motion["expression"]), frames, begin)
+    tilt = {}
+    if "head" in motion:
+        with np.load(head / "bent.npz") as bent:
+            face = bent["R"]
+        tilt = hold_head(str(source), str(work / "held.glb"), face, motion["head"][:n], start, motion_level(source))
+        source = work / "held.glb"
     head_mesh(str(source), str(build))
     pull_to_photo(head / "bent.npz", first, build)
     rows, gaze = np.concatenate([motion["expression"][:n], np.load(OPEN_MOUTH)[None]]), motion["gaze"][:n]
@@ -303,6 +331,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
         "build": build_face(str(source), str(build), str(models), portraits, tied, str(first / "photo_fit.npz"), rows, n, n, lids_of_actor=motion["lids"][:n] if "lids" in motion else None),
         "first_frame": start,
         "clip_frames": n,
+        **tilt,
     }
     checkpoint()
     step = lambda k: str(work / f"step{k}.glb")
@@ -318,6 +347,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     tidy(step(7), str(out))
     for k in range(8):
         Path(step(k)).unlink()
+    (work / "held.glb").unlink(missing_ok=True)
     return report
 
 

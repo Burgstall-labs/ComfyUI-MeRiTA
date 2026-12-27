@@ -111,15 +111,16 @@ def follow(pipeline, monkeypatch, frames, **rest):
     def detector(image, near=None):
         size, level, turn = (float(c) for c in image[0, 0])
         if size == 0:  # black: no face. The detector answers all the same, but says how unsure it is
-            return {"xy": square * 90 + 50, "sig": np.full(4, 40, np.float32), "exp": np.full(3, 9, np.float32), "rot": np.ones((4, 3), np.float32)}
+            return {"xy": square * 90 + 50, "sig": np.full(4, 40, np.float32), "exp": np.full(3, 9, np.float32), "rot": np.ones((4, 3), np.float32), "idn": np.full(2, 99.0)}
         rot = np.zeros((4, 3), np.float32)
         rot[2:4, 1] = turn / 100
-        return {"xy": square * size, "sig": np.full(4, size / 100, np.float32), "exp": np.full(3, level, np.float32), "rot": rot}
+        return {"xy": square * size, "sig": np.full(4, size / 100, np.float32), "exp": np.full(3, level, np.float32), "rot": rot, "idn": np.array([size, 1.0])}
 
     seen = {}
     monkeypatch.setattr(pipeline, "fit_clip", lambda clip, *a, **k: seen.update(clip) or {"exp": clip["exp"], "head": None})
     monkeypatch.setattr(pipeline, "fit_tongue", lambda clip, head, expression, *a: expression[:, pipeline.TONGUE])
     monkeypatch.setattr(pipeline, "lid_opening", lambda xy, *a: np.ones((len(xy), 2)))
+    monkeypatch.setattr(pipeline, "actor_turns", lambda xy, sigma, identity, models: seen.update(identity=identity) or xy[:, 0].repeat(2, 1)[:, :3].astype("f4"))
     picture = lambda c: np.full((8, 8, 3), c, np.uint8)
     motion, report = pipeline.follow_face([picture(c) for c in frames], "head", detector, "models", **{k: picture(c) for k, c in rest.items()})
     return motion, report, seen
@@ -134,6 +135,7 @@ def test_frames_without_a_face_are_bridged(merita, monkeypatch):
     frames[7] = frames[8] = NO_FACE
     motion, report, _ = follow(pipeline, monkeypatch, frames)
     assert report["frames"] == 10 and report["frames_without_a_face"] == [7, 8]
+    assert np.isnan(motion["head"][[7, 8]]).all() and np.isfinite(np.delete(motion["head"], [7, 8], 0)).all(), "no turn of the head is made up"
     assert np.allclose(motion["expression"][:, 0], [0, 0, 0, 0, 0, 10, 20, 30, 40, 50], atol=1e-4)
     assert np.allclose(motion["gaze"][5:, 0, 1], np.arange(1, 6) * 0.04, atol=1e-5)
 
@@ -171,7 +173,7 @@ def test_face_can_rest_in_a_picture_of_its_own(merita, monkeypatch):
     assert np.allclose(motion["expression"][:2, 0], [0, 10]), "without a rest picture the first five frames are rest"
     assert np.allclose(motion["gaze"][:, 0, 1], (np.arange(8) - 2) / 100, atol=1e-6)
     motion, report, seen = follow(pipeline, monkeypatch, frames, rest=(40, 5, 0))
-    assert report["frames"] == len(motion["expression"]) == len(motion["gaze"]) == 8 and report["face_height_px"] == 240
+    assert report["frames"] == len(motion["expression"]) == len(motion["gaze"]) == len(motion["head"]) == 8 and report["face_height_px"] == 240
     assert np.allclose(motion["expression"][:2, 0], [25, 35])
     assert np.allclose(motion["gaze"][:, 0, 1], (np.arange(8) + 10) / 100, atol=1e-6)
     assert np.allclose(np.ptp(seen["xy"], axis=1), 240) and np.allclose(seen["sig"], 1.2), "the rest picture may show the face larger or smaller than the video"

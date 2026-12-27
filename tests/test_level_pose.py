@@ -54,3 +54,14 @@ def test_a_steep_camera_is_levelled_when_the_person_stands(level):
 def test_frames_without_a_person_are_named(level):
     with pytest.raises(ValueError, match="frames 1, 3"):
         level.level_pose_to_gravity(None, {"frames": [[{"pred_keypoints_3d": body()}], [], [{"pred_keypoints_3d": body()}], []]})
+
+
+def test_the_pose_data_tell_how_they_were_levelled(level, monkeypatch):
+    """the head is measured in the camera later on and needs the same turn"""
+    from types import SimpleNamespace
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(level, "_regenerate", lambda *a: None)
+    frames = [[{"pred_keypoints_3d": body(tilt=8), "pred_cam_t": np.zeros(3), "global_rot": np.zeros(3), "body_pose_params": None}] for _ in range(6)]
+    leveled, _ = level.level_pose_to_gravity(SimpleNamespace(head_pose=SimpleNamespace(scale_mean=torch.zeros(1))), {"frames": frames})
+    up = level.CAMERA_FROM_MHR @ level.body_axis(body(tilt=8))
+    assert angle(level.body_axis(body(tilt=8))) > 7.9 and np.allclose(np.reshape(leveled[level.LEVEL_KEY], (3, 3)) @ up / np.linalg.norm(up), [0, 1, 0], atol=1e-5)

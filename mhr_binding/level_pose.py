@@ -28,6 +28,7 @@ SURE = 15.0  # degrees
 # Pose-data vectors are in the camera frame (+X right, +Y down, +Z forward);
 # MHR forward output is converted with this flip.
 CAMERA_FROM_MHR = np.diag([1.0, -1.0, -1.0])
+LEVEL_KEY = "merita_level"  # in the pose data and in the extras of the animation: the turn that levelled the motion, 9 numbers, y up, row by row
 # These body_pose_params are no rotations: they move joints along the spine, neck, clavicles, arms, hips and legs.
 PROPORTIONS = slice(124, 130)
 
@@ -174,4 +175,5 @@ def level_pose_to_gravity(inner: Any, pose_data: Mapping[str, Any], person_index
         _regenerate(head, person, rotmat_to_euler("xyz", rotated)[0].cpu().numpy(), person["body_pose_params"], ankle)
         after = body_axis(person["pred_keypoints_3d"])
         report.append({"frame": frame_index, "before": tilt_degrees(before), "after": tilt_degrees(after)})
+    result[LEVEL_KEY] = r_mhr.round(6).ravel().tolist()
     return result, {"method": "ankle_mid_to_shoulder_mid_vertical", "reference": reference, "correction": tilt_degrees(axis), "not_levelled": unsure, "frames": report}
