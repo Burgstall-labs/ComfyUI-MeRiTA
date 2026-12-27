@@ -9,6 +9,10 @@ from scipy.spatial import cKDTree
 
 from .glb_edit import accessor
 
+SHOULDERS = slice(38, 110)  # joints of the skeleton: both collar bones, arms and hands
+UPPER_ARMS = [39, 75]
+CHEST = 0.1  # m below the shoulder joints
+
 FADE = 6.0e-3  # m, the expressions fade out over this distance under the hair
 HOLDS = 18e-3  # m, on the forehead the expressions fade out over this distance towards the hairline
 GAP = 0.6e-3  # m, between the hair and the furthest position of the skin below it
@@ -88,6 +92,20 @@ def calm(d, b, writer, skin, shares):
                 t[key] = done[i, id(share)]
         n += int((share > 0.5).sum())
     return n
+
+
+def lies_on_the_shoulders(low, joints):
+    """Long hair does, down to the chest and the back. Shorter hair only touched them in the pose of the character sheet. low: the height at which the hair
+    ends; joints: places in the rest pose"""
+    return low < joints[UPPER_ARMS, 1].mean() - CHEST
+
+
+def hang_from(weights, head):
+    """What the shoulders and the arms would carry goes to the head. weights: (N, joints)"""
+    free = weights.copy()
+    free[:, SHOULDERS] = 0
+    free[:, head] += weights[:, SHOULDERS].sum(1)
+    return free
 
 
 def four_bones(weights):

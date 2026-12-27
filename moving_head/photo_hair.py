@@ -19,7 +19,7 @@ from .neck import code, distance, headwear, neck_paint, up_to_the_head
 from .raster import raster
 from .texels import Texels
 from .long_hair import ARMS, alike, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, up_to_the_eyes, whole_neck, without_cloth
-from .under_hair import border, buried, calm, cover, four_bones, hairline_holds, moving_skin, raise_hair, reach
+from .under_hair import border, buried, calm, cover, four_bones, hairline_holds, hang_from, lies_on_the_shoulders, moving_skin, raise_hair, reach
 
 
 def vertex_colours(d, b, q):
@@ -1617,10 +1617,13 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     )
 
     # the hair follows the same bones as the surface it grows from: at the nape the skin moves with the neck, not with the head alone
-    ub = np.flatnonzero(BW.max(0) > 0)
+    joints = np.linalg.inv(accessor(d, b, d["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1).astype("f8"))[:, :3, 3]
+    rep["lies_on_the_shoulders"] = bool(lies_on_the_shoulders(sv[:, 1].min(), joints))
+    HW = BW[HU] if rep["lies_on_the_shoulders"] else hang_from(BW[HU], hj)
+    ub = np.flatnonzero(HW.max(0) > 0)
     dw_, jw_ = cKDTree(U[HU]).query(sv, k=12, workers=8)
     dw_ = 1 / (dw_ + 0.002)
-    SW = (BW[HU][:, ub][jw_] * dw_[..., None]).sum(1) / dw_.sum(1)[:, None]
+    SW = (HW[:, ub][jw_] * dw_[..., None]).sum(1) / dw_.sum(1)[:, None]
     for _ in range(4):
         SW = 0.5 * SW + 0.5 * (AD @ SW) / dg
     top4, SQ = four_bones(SW)

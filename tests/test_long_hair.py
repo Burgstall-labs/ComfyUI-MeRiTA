@@ -88,6 +88,21 @@ def test_nodes_take_the_first_three_pictures_for_the_face(merita):
     assert module._face_and_hair([1, 2, 3, 4, 5, 6]) == ([1, 2, 3], [4, 5, 6])
 
 
+def test_hair_that_does_not_reach_the_chest_hangs_from_the_head(merita):
+    """A wide hairdo touches the shoulders of the character sheet. The part that took over their bones was pulled out into a spike when the arms moved"""
+    hair = part(merita, "under_hair")
+    bones = np.zeros((3, 114))
+    bones[0, [113, 110]] = 0.7, 0.3  # at the nape: as it was
+    bones[1, [113, 74, 105]] = 0.3, 0.5, 0.2  # at the shoulder
+    bones[2, 90] = 1
+    free = hair.hang_from(bones, 113)
+    assert np.allclose(free[0], bones[0]) and np.allclose(free[1:, 113], 1) and np.allclose(free.sum(1), 1)
+    assert bones[2, 90] == 1  # the skin below keeps its own
+    joints = np.zeros((114, 3))
+    joints[[39, 75], 1] = 1.42
+    assert [bool(hair.lies_on_the_shoulders(low, joints)) for low in (1.55, 1.38, 1.22)] == [False, False, True]  # short, down to the shoulders, long
+
+
 def test_the_choice_of_four_bones_does_not_jump(merita):
     """Five bones along a line: where the fourth and the fifth change places the surface must not tear"""
     four = part(merita, "under_hair").four_bones
