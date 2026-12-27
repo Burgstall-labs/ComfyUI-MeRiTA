@@ -36,6 +36,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 **A moving face and better hair (optional, workflow 04)**
 - The face of the video moves the face of the character: jaw, lips, tongue, lids, brows and gaze, with teeth, a tongue and eyeballs that the generated mesh does not have.
 - The head keeps its shape, ears and neck. Only the front of the face is replaced, and its colours come from portraits made from your own character sheet.
+- The head is held as in the video. The body estimator alone can be off by 10 degrees and more in how far a head is bowed, so the face in the video and the face of the character are compared and the difference is taken out. This needs workflow 04.
 - The lumpy generated hair becomes a smooth body that carries the hair of the AI-made portraits, with fine strands on top.
 - The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
 - The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator and rendered in Blender; other programs are untested. The colour of the wrinkles uses the optional extension `KHR_animation_pointer`: a program without it shows them a little fainter.
@@ -49,11 +50,11 @@ The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraT
 
 It took from July to December 2026 and more than 200 logged test runs. Three findings did the most:
 
-- **Size the character by its picture, not its surface.** Fitting a dressed character to an unclothed body model quietly shrinks it, by up to 9 % in our tests, and the shoulders then tear the sleeves. Matching the front view instead cut the torn edges on the worst character from 1043 to 348.
+- **Size the character by its picture, not its surface.** Fitting a dressed character to an unclothed body model quietly shrinks it, by up to 9 % in our tests and by a quarter under very big hair, and the shoulders then tear the sleeves. A shrunken character also leans, by up to 5 degrees, so the lean is measured again at the right size and without the hair. Matching the front view instead cut the torn edges on the worst character from 1043 to 348.
 - **Torn armpits start in the source image.** With arms held about 55° out, the model no longer fuses them to the body. No amount of weight fixing did the same.
 - **The rest pose decides the elbows.** One front view cannot show how far a forearm points at the camera, so the arms are fitted to the character before binding.
 
-We also tried and dropped other routes, among them SkinTokens for the skinning, projecting the source pictures straight onto the mesh, and two-pass texturing. What is left is what held up. It is still version 0.1, so please read the [known limits](#known-limits) too.
+We also tried and dropped other routes, among them SkinTokens for the skinning, projecting the source pictures straight onto the mesh, and two-pass texturing. What is left is what held up. It is still version 0.2, so please read the [known limits](#known-limits) too.
 
 ## Before you use the results
 
@@ -132,7 +133,7 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 
 ## Moving face and hair
 
-`04_MeRiTA_Animate_Head` does everything `02_MeRiTA_Animate` does and then works on the head. It needs the character folder and the character sheet that the character was made from.
+`04_MeRiTA_Animate_Head` does everything `02_MeRiTA_Animate` does and then works on the head. It needs the character folder and the character sheet that the character was made from. Use it for characters with short or medium hair; long hair, ponytails and braids are [out of scope](#known-limits).
 
 1. The heads are cut out of the sheet, and Qwen-Image-2.1 turns them into seven larger portraits: front, both sides and back, and the first three once more with the hair tied back. Long hair is measured on the sheet and gets three more pictures that hold all of it. If SAM 3.1 finds glasses, the first three portraits are also made without them.
 2. Google's GNM head model is fitted to the portraits and to the animated character.
@@ -152,11 +153,11 @@ Image models often draw the face a little wider in a small sheet than in the pic
 
 - Faces only move with workflow 04, and there is no cloth simulation: skirts and loose sleeves follow the legs and arms.
 - Workflow 04 was developed on these eleven characters, so expect more small flaws on yours: short, curly and very curly hair, two with hair down to the back, two with a ponytail or braid, full beards, a cap, clear glasses and sunglasses. Other hats and animals are untested. A bald head skips the hair step. Dark sunglasses become one opaque piece, as the portrait shows them. One-sided smiles, raised brows and wide-open eyes come out weaker than in the video. Teeth, tongue and the inside of the mouth are the same set on every character. From close by, the cut-out edge of the hair looks a little ragged, and small marks can stay on the neck, before the ears and on the frame of glasses, and ears that the generator melted into the hair stay misshapen.
-- **Workflow 04 is made for short and medium hair.** Long hair, ponytails and braids do work, but only as one stiff piece: they follow the head and the back and do not swing, a shoulder that rises can come through them, and their ends are ragged from close by.
+- **Long hair is out of scope.** Workflow 04 is made for short and medium hair, wide curls included. Hair below the shoulders, ponytails and braids run through, but only as one stiff piece: they follow the head and the back and do not swing, a shoulder that rises can come through them, and their ends are ragged from close by.
 - Hair has to hang the same way in all four views of the character sheet. When a ponytail lies over the shoulder in the front view and behind the back in the others, the step removes most of the stain that this leaves on the shirt, but pale patches can stay beside the hair.
 - In a full-body video the face is small. The expressions then come out right in general but without fine detail; use a close-up for more.
 - Fingers follow the video only as well as SAM 3D Body sees them.
-- Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM and need about 50 GB of system RAM; Animate peaked at 12 GB of VRAM and 17 GB of RAM.
+- Only a 32 GB graphics card has been tested. There Generate and Full peaked at 27 GB of VRAM. They use more than 50 GB of system RAM with ComfyUI's default settings; started with `--cache-none`, Full peaked at 44 GB. Animate peaked at 12 GB of VRAM and 17 GB of RAM.
 - Legs that the video does not show are not guessed: the character simply stands. It is meant for close-ups and videos cut at the waist.
 - Feet stay within about 1.5 cm of the floor (measured on a squat and a side-stepping dance). Real jumps are only followed when the camera sees the body rise, and the jump arc is approximate.
 - The motion uses the character's own bone lengths, and arms that would sink into a wider body are turned outwards. A hand that lay on the actor's body lies on the character's too. Sleeves and the inside of the upper arm can still overlap the body next to the armpit, and cloth there stretches when the arms reach forward.
