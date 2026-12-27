@@ -52,3 +52,22 @@ def test_the_drop_of_the_jaw_runs_out_over_the_whole_neck(merita):
     assert turned(moves) and not turned(out)
     assert np.array_equal(out[0][fixed], moves[0][fixed])
     assert np.abs(np.diff(out[0][:, 1].reshape(x.shape), axis=0)).max() < 0.0016
+
+
+def test_both_sides_of_a_thin_sheet_go_together(merita):
+    """behind the skin of the chest lies the inside of the collar: when the mouth opened, the skin sank through it and showed patches of cloth"""
+    seam = importlib.import_module(f"{merita.__name__}.moving_head.seam")
+    x, y = np.meshgrid(np.arange(0, 21), np.arange(0, 41))
+    front = np.stack((x.ravel(), -y.ravel(), 0 * x.ravel()), 1) * 0.002
+    at = np.arange(x.size).reshape(x.shape)
+    faces = np.concatenate([np.stack([q.ravel() for q in t], 1) for t in ((at[:-1, :-1], at[1:, :-1], at[1:, 1:]), (at[:-1, :-1], at[1:, 1:], at[:-1, 1:]))])
+    behind = faces[(y.ravel()[faces] > 20).all(1)][:, ::-1] + len(front)  # ends in the middle of the neck, joined to the front at the collar
+    back = front - [0, 0, 0.002] * (y.ravel() < 40)[:, None]
+    points, faces, rows = np.r_[front, back], np.r_[faces, behind], np.r_[y.ravel(), y.ravel()]
+    drop = np.r_[np.clip(1 - y.ravel() / 8, 0, 1), 0 * y.ravel()]
+    moves = np.stack((0 * drop, -0.03 * drop, -0.02 * drop), 1)[None]
+    fixed = (rows < 1) | (rows > 39)
+    out = seam.ease(moves, faces, points, ~fixed)[0]
+    front, back = ((points + out)[k * len(front) :][: len(front)][(y.ravel() > 20) & (y.ravel() < 39)] for k in (0, 1))
+    assert (front - back)[:, 2].min() > 0.001
+    assert out[rows == 20][:, 1].min() < -0.005  # and still give way to the jaw
