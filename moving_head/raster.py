@@ -55,3 +55,17 @@ def tex(im, uv):
 def shade(n, l=(0.25, 0.35, 0.9)):
     l = np.array(l) / np.linalg.norm(l)
     return 0.35 + 0.65 * np.clip(n @ l, 0, 1)
+
+
+def out_of_sight(points, z, corners, depth, triangles, slack, size=1024):
+    """Which points a surface hides in a picture. points: (N, 2) pixels with their depth z (bigger is closer); corners, depth, triangles: the surface; slack: how much closer it has to be"""
+    if not len(triangles):
+        return np.zeros(len(points), bool)
+    face, share = raster(corners[triangles], depth[triangles], size, size)
+    on = face >= 0
+    front = np.full(face.shape, -np.inf)
+    front[on] = (depth[triangles[face[on]]] * share[on]).sum(1)
+    q = np.round(points).astype(int)
+    inside = ((q >= 0) & (q < size)).all(1)
+    q = np.clip(q, 0, size - 1)
+    return inside & (z < front[q[:, 1], q[:, 0]] - slack)

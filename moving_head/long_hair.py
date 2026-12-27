@@ -234,6 +234,18 @@ def stays(points, hair, below, neck, garment, painted, height, near=0.012):
     return out
 
 
+def only_hangs(bare, height, lobe):
+    """Where long hair hangs before bare skin (bare) and does not grow on it: below the ears (lobe: height of their lower end). There the skin gets no hairline from the pictures"""
+    return bare & (height < lobe)
+
+
+def goes_on(neck, skin, over=0.05, least=100):
+    """0 to 1: how much of a new tone the points of the neck take. It ends softly over some centimetres where the bare skin (points of it) goes on beyond the neck, as in a wide collar"""
+    if len(skin) < least:
+        return np.ones(len(neck))
+    return smooth(cKDTree(skin).query(neck, workers=8)[0] / over)
+
+
 def even_skin(points, colours, neck, painted, skin, garment, least=500, cloth=None):
     """Long hair hides parts of the neck from every picture, and the generator left spots of hair there. (which points may change, colour of the painted neck around them).
     painted: how much a point was painted from the pictures; skin, garment: colours of both; cloth: points of the garment beyond the neck, when they are known: a dark spot that does not

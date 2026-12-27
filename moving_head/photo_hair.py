@@ -16,9 +16,9 @@ from . import collar, creases, ear_paint, flat_uv, gnm, hairline, portrait_hair,
 from .glb_edit import Writer, accessor, image, load
 from .hair_labels import label_hair
 from .neck import code, distance, headwear, neck_paint, up_to_the_head
-from .raster import raster
+from .raster import out_of_sight, raster
 from .texels import Texels
-from .long_hair import ARMS, alike, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, hair_material, like_hair, loose_strands, mean_colour, on_the_neck, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, up_to_the_eyes, whole_neck, without_cloth
+from .long_hair import ARMS, alike, below_the_chin, beside_the_face, calm_edge, closed, covers, deep_inside, ends, even_skin, falls, gaps, goes_on, hair_material, hangs_on, like_hair, loose_strands, mean_colour, on_the_neck, only_hangs, own_faces, shows, small_holes, solid, spots, stands_off, stays, strands, unseen, up_to_the_eyes, whole_neck, without_cloth
 from .under_hair import border, buried, calm, cover, four_bones, hairline_holds, hang_from, lies_on_the_shoulders, moving_skin, raise_hair, reach
 
 
@@ -383,6 +383,8 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     low = (fld(low * 1.0, 4.0) > 0.35) & (old | low) & ~EAR & ~HU & (off_skin > 0.003) & (U[:, 1] > chin_y - 0.14)
     if rep.get("garment_in_the_colour_of_the_hair"):
         low &= U[:, 1] > chin_y - 0.03
+    if length is not None:  # on its own on the neck it is skin in the shade
+        low = hangs_on(U, low, U[HU])
     # what the surface looks like: hair, skin or garment (known by the shoulders)
     shoulders = (ow == 0) & ~HU & ~low & (np.abs(U[:, 0] - np.median(gv[sk][:, 0])) > 0.10) & (U[:, 1] < chin_y - 0.02)
     bare = (ow == 0) & ~HU & ~low & ~EAR & (cKDTree(gv[z["hockey_mask"]]).query(U, workers=8)[0] < 0.004)
@@ -1243,7 +1245,7 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
     rim_ = HU | ((cKDTree(U[HU]).query(U, workers=8)[0] < 0.008) & ~EAR & ~garment) | (lump_ > 0)
     bare_neck = region & ~HU if length is not None else np.zeros(len(U), bool)
-    rim_ &= ~(bare_neck & (U[:, 1] < chin_y))  # long hair hangs before the neck and does not grow there: that is no hairline
+    rim_ &= ~only_hangs(bare_neck, U[:, 1], gv[z["ears"]][:, 1].min())
     stands_ = np.maximum(low, HU * (1 - hairline.skin_shines_through(off_skin)))  # a lock before the cheek does not take the colour of the cheek
     if length is not None:
         stands_ = np.maximum(stands_, HU * falls(U[:, 1] - eyes_y))
@@ -1252,8 +1254,12 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
     repaint(rim_, rim_ * 1.0, np.c_[SM, stands_, lump_ * (1 - stands_)], rim_photo)
     painted = True
     skin_in = lambda n: near(I[n], pview(n, U[face_ & SEEN[n]])[0])
+    # through the opening that was cut for the new face the side pictures would see the inner wall of the head
+    face_first = np.cumsum([0] + [d["accessors"][q["attributes"]["POSITION"]]["count"] for q in face_parts])
+    new_face = np.concatenate([np.zeros((0, 3), int)] + [accessor(d, b, q["indices"]).reshape(-1, 3).astype(int) + a for q, a in zip(face_parts, face_first)])
+    open_view = lambda n: SEEN[n] & ~out_of_sight(*pview(n, U), *pview(n, photo_face), new_face, 0.004 / S0)
     views = [
-        (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], SEEN[n], I[n], HM[n] if length is None else HM[n] | loose_strands(I[n], HM[n], PX[n], skin_in(n)), BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
+        (n, lambda X, n=n: pview(n, X)[0], SM @ AX[n][:, 2], open_view(n), I[n], HM[n] if length is None else HM[n] | loose_strands(I[n], HM[n], PX[n], skin_in(n)), BG[n] | (edt(~EM[n]) < 2 * PX[n]) if EM[n].any() else BG[n], PX[n])
         for n in ("right", "left", "back")
     ]
     amount, share, photo, tone, rep["neck"] = neck_paint(U, cU, region, HU, face_, shoulders, HU & (pr > 0.8), photo_face, views, rng, length is not None)
@@ -1286,9 +1292,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
 
             clean_ = bare_neck * like_skin(code(now_))
             change = whole_neck(now_, c_, clean_ * like_skin(code(c_)), lambda x: fld(x * bare_neck, 15.0)) * bare_neck[:, None]
+            cloth_like = distance(LU[some(shoulders)], LU) < distance(face_skin, LU)
+            change[bare_neck] *= goes_on(U[bare_neck], U[below & ~region & ~HU & ~EAR & ~face_ & ~garment & ~cloth_like])[:, None]
             repaint(bare_neck, bare_neck * 1.0, change, retone)
             c_ = np.clip((now_ + 0.02) * np.exp(change) - 0.02, 0, 1)
-            a_, c_ = even_skin(U, c_, bare_neck, clean_, cU[some(face_)], cU[some(shoulders)], cloth=U[below & ~region & ~HU & ~EAR & ~face_ & (distance(LU[some(shoulders)], LU) < distance(face_skin, LU))])
+            a_, c_ = even_skin(U, c_, bare_neck, clean_, cU[some(face_)], cU[some(shoulders)], cloth=U[below & ~region & ~HU & ~EAR & ~face_ & cloth_like])
             rep["neck"]["evened"] = int((a_ > 0.5).sum())
             repaint(bare_neck, a_, c_, lambda P, w, old: (w, spots(old, w)))
     # hair that hangs before the shoulder on one picture of the sheet and behind it on another is only painted on the garment

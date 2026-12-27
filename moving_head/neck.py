@@ -177,26 +177,30 @@ def neck_paint(P, C, region, is_hair, skin, shoulders, hair, face, views, rng, l
     good[i] = (ds < dc) & (ds < dh) & (garment < 0.1) & ~old
     dface = cKDTree(face).query(P, workers=8)[0] if len(face) else np.full(len(P), 1.0)
     done = np.zeros(len(P), bool)
-    layer = []
-    for k, (view, info) in enumerate(zip(views, see)):
-        if info[2].sum() < 100 * info[4] ** 2:
-            layer.append(None)
-            continue
-        project, q, skin_, known, px = info
-        picture = view[4]
-        fill = np.where((edt(~known) < 0.5)[..., None], picture, spread(picture, known, skin_ + 0.1))
-        off = edt(~skin_) / px
-        t = (good | done) & (W[:, k] > 0.1) & (off[q[:, 1], q[:, 0]] < 1)
-        close = t & ((dface < 0.025) | done)
-        t = close if close.sum() >= 150 else t
-        gain = np.ones(3)
-        if t.sum() >= 150:
-            gain = np.exp(np.clip(np.median(np.log(C[t] + 0.02) - np.log(fill[q[t, 1], q[t, 0]] + 0.02), 0), -0.35, 0.35))
-        rep["tone_" + view[0]] = gain.round(2).tolist()
-        m = region & (W[:, k] > 0.3) & (off[q[:, 1], q[:, 0]] < 1)
-        C[m] = fill[q[m, 1], q[m, 0]] * gain
-        done |= m
-        layer.append((project, fill * gain.astype("f4"), sm((40 - edt(~known) / px) / 20 if loose else (6 - edt(~known) / px) / 4).astype("f4")))
+    layer, tones = [None] * len(views), {}
+    for last in (False, True):  # a side that shows too little skin to compare waits for the others and takes their tone
+        for k, (view, info) in enumerate(zip(views, see)):
+            if info[2].sum() < 100 * info[4] ** 2 or layer[k] is not None:
+                continue
+            project, q, skin_, known, px = info
+            off = edt(~skin_) / px
+            t = (good | done) & (W[:, k] > 0.1) & (off[q[:, 1], q[:, 0]] < 1)
+            if t.sum() < 150 and not last:
+                continue
+            close = t & ((dface < 0.025) | done)
+            t = close if close.sum() >= 150 else t
+            picture = view[4]
+            fill = np.where((edt(~known) < 0.5)[..., None], picture, spread(picture, known, skin_ + 0.1))
+            if t.sum() >= 150:
+                gain = np.exp(np.clip(np.median(np.log(C[t] + 0.02) - np.log(fill[q[t, 1], q[t, 0]] + 0.02), 0), -0.35, 0.35))
+                tones[k] = gain
+            else:
+                gain = np.exp(np.mean([np.log(x) for x in tones.values()], 0)) if tones else np.ones(3)
+            rep["tone_" + view[0]] = gain.round(2).tolist()
+            m = region & (W[:, k] > 0.3) & (off[q[:, 1], q[:, 0]] < 1)
+            C[m] = fill[q[m, 1], q[m, 0]] * gain
+            done |= m
+            layer[k] = (project, fill * gain.astype("f4"), sm((40 - edt(~known) / px) / 20 if loose else (6 - edt(~known) / px) / 4).astype("f4"))
     W[:, [k for k, x in enumerate(layer) if x is None]] = 0
 
     def colour(X, w, _old=None):

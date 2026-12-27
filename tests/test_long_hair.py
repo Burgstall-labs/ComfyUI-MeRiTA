@@ -500,6 +500,35 @@ def test_the_generated_neck_keeps_its_picture_and_takes_only_the_tone_of_the_str
     assert np.corrcoef(np.diff(out[:, 0]), np.diff(old[:, 0]))[0, 1] > 0.95  # its own picture
 
 
+def test_the_tone_of_the_neck_ends_softly_where_bare_skin_goes_on(merita):
+    """a wide collar shows more skin than the neck that the pictures repaint: the new tone ended there in a jagged step"""
+    y = np.linspace(-0.10, 0, 201)
+    neck = np.stack((0 * y, y, 0 * y), 1)
+    skin = np.stack((0 * y, y - 0.1005, 0 * y), 1)
+    soft = part(merita, "long_hair").goes_on(neck, skin)
+    assert soft[0] < 0.02 and (soft[y > -0.05] == 1).all()  # nothing at the edge, all of it from five centimetres on
+    assert np.abs(np.diff(soft)).max() < 0.03
+    assert (part(merita, "long_hair").goes_on(neck, skin[:20]) == 1).all()  # a few odd points are no skin
+    assert (part(merita, "long_hair").goes_on(neck, skin[:0]) == 1).all()
+
+
+def test_long_hair_beside_the_neck_is_no_hairline(merita):
+    """between the jaw and the ear the side picture shows the hair that hangs before the neck; painted on the skin it became black marks"""
+    height = np.array([1.48, 1.52, 1.56, 1.60, 1.56])
+    bare = np.array([True, True, True, True, False])
+    assert part(merita, "long_hair").only_hangs(bare, height, lobe=1.575).tolist() == [True, True, True, False, False]
+
+
+def test_dark_skin_apart_from_the_hair_is_no_generated_hair(merita):
+    """in the shade below the ear a few points of the neck look like hair and stand off the skin of the head model: they became a patch of hair on the neck"""
+    z = np.arange(0, 0.02, 0.002)
+    lock = np.stack((0 * z, -z, 0 * z), 1)  # hangs on the hair above it
+    neck = np.array([[0.02, -0.01, 0], [0.021, -0.01, 0], [0.03, -0.02, 0]])
+    points, hair = np.concatenate((lock, neck)), np.array([[0.0, 0.002, 0]])
+    found = part(merita, "long_hair").hangs_on(points, np.ones(len(points), bool), hair)
+    assert found[: len(lock)].all() and not found[len(lock) :].any()
+
+
 def test_a_cap_is_neither_hair_nor_skin(merita):
     rng = np.random.default_rng(0)
     code = part(merita, "neck").code
