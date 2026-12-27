@@ -16,6 +16,7 @@ Checked on 2026-12-18 to 2026-12-23 from the public model cards and repositories
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) | 1.2.2 | Apache-2.0 | Animate, Full (optional eyelid fix) |
 | [ai-edge-litert](https://github.com/google-ai-edge/LiteRT) | 2.5.0 | Apache-2.0 | Animate Head |
 | [opencv-python-headless](https://github.com/opencv/opencv-python) or `opencv-python` | 4.13.0.92 | Apache-2.0 | Animate Head |
+| [threadpoolctl](https://github.com/joblib/threadpoolctl) | 3.6.0 | BSD-3-Clause | Animate Head (without it reading the face of the video takes minutes instead of seconds) |
 
 ## Models
 

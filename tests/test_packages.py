@@ -25,3 +25,12 @@ def test_every_package_that_is_needed_is_named_in_the_install_steps():
     named = {NAMES.get(name, name) for name in re.findall(r"[A-Za-z][\w-]*", steps)} | COMFYUI | sys.stdlib_module_names
     files = [*ROOT.glob("*.py"), *(ROOT / "mhr_binding").rglob("*.py"), *(ROOT / "moving_head").rglob("*.py")]
     assert {(str(file.relative_to(ROOT)), name) for file in files for name in _needed(ast.parse(file.read_text())) if name not in named} == set()
+
+
+def test_every_package_that_helps_is_named_too():
+    """Without threadpoolctl the face motion took a quarter of an hour instead of seconds, and nothing said so"""
+    text = (ROOT / "README.md").read_text() + (ROOT / "requirements.txt").read_text()
+    named = {NAMES.get(name, name) for name in re.findall(r"[A-Za-z][\w-]*", text)} | COMFYUI | sys.stdlib_module_names
+    files = [*ROOT.glob("*.py"), *(ROOT / "mhr_binding").rglob("*.py"), *(ROOT / "moving_head").rglob("*.py")]
+    tries = [(file, node) for file in files for node in ast.walk(ast.parse(file.read_text())) if isinstance(node, ast.Try)]
+    assert {(file.name, name) for file, node in tries for name in _needed(node.body) if name not in named} == set()

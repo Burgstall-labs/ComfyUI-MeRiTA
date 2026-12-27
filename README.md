@@ -96,7 +96,7 @@ Tested on Linux with Python 3.12, PyTorch 2.9.1 (CUDA 13.0) and an RTX 5090 (32 
 5. Optional, for the moving face and hair (workflow 04, Python 3.11 or newer):
 
    ```
-   pip install ai-edge-litert==2.5.0 opencv-python-headless
+   pip install ai-edge-litert==2.5.0 threadpoolctl opencv-python-headless
    ```
 
    Skip `opencv-python-headless` if `import cv2` already works. The face detector runs on the graphics card through Vulkan; without a Vulkan driver it uses the CPU and takes about 2 seconds per frame.
