@@ -29,9 +29,9 @@ from .mhr_binding.glb import read_glb
 from .mhr_binding.grounding import BRIDGE_METADATA_KEY, GROUNDING_METADATA_KEY, prepare_pose_data_for_root_export, solve_ground_motion
 from .mhr_binding.hand_stabilization import stabilize_hand_motion
 from .mhr_binding.hem_weight_fix import fix_hem_weights
-from .mhr_binding.level_pose import level_pose_to_gravity, use_rest_proportions
+from .mhr_binding.level_pose import LEVEL_KEY, level_pose_to_gravity, use_rest_proportions
 from .mhr_binding.neck_weight_blend import blend_neck_weights
-from .mhr_binding.picture_placement import place_by_picture
+from .mhr_binding.picture_placement import place_character
 from .mhr_binding.pipeline import bind_generated_mesh
 from .mhr_binding.reconstructed_hand_rig import apply_reconstructed_hand_rig, compute_reconstructed_hand_rig
 from .mhr_binding.rest_arm_fit import fit_rest_arms
@@ -122,13 +122,13 @@ class MeRiTA_LevelPoseToGravity(io.ComfyNode):
 
 
 def _place_character(mesh, sam3d_body_model, rest_pose_data, picture):
-    """(MHR rest surface, 4x4 character-to-MHR matrix, report): rotation and depth from the surfaces, size and position from the picture."""
+    """(MHR rest surface, 4x4 character-to-MHR matrix, report): lean and depth from the surfaces, size and position from the picture."""
     with TemporaryDirectory(prefix="merita_", dir=folder_paths.get_temp_directory()) as directory:
         source_path = Path(directory, "mhr_rest.glb")
         source_path.write_bytes(build_glb_skeletal(rest_pose_data, sam3d_body_model, camera_translation="off"))
         source = load_skinned_mesh_frame(source_path, animation_index=0, time=0.0)
-    aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z")
-    placement, report = place_by_picture(aligned.vertices, rest_pose_data["frames"][0][0], picture)
+    aligned = align_generated_mesh_to_mhr(mesh, source, orientation_policy="front_positive_z", metrics_sample_count=5000)
+    placement, report = place_character(aligned.vertices, source, rest_pose_data["frames"][0][0], picture)
     return source, placement @ aligned.transform.matrix, report
 
 
@@ -168,9 +168,9 @@ def bridge_length(hold, bridge, fps):
     return tuple(max(1, round(n * (fps or 24.0) / 24.0)) for n in (hold, bridge))
 
 
-def mark_motion_start(path, frame, touch=None):
-    """The animation tells its later steps at which of its frames the motion video begins, and what the hands lay on (hand_touch)"""
-    notes = {"merita_first_motion_frame": None if frame is None else int(frame), TOUCH_KEY: touch}
+def mark_motion_start(path, frame, touch=None, level=None):
+    """The animation tells its later steps at which of its frames the motion video begins, what the hands lay on (hand_touch), and how the motion was levelled"""
+    notes = {"merita_first_motion_frame": None if frame is None else int(frame), TOUCH_KEY: touch, LEVEL_KEY: level}
     notes = {key: value for key, value in notes.items() if value is not None}
     if not notes:
         return
@@ -281,7 +281,7 @@ class MeRiTA_BindCharacter(io.ComfyNode):
             touch = hand_touch(motion, source_frame.faces, source_frame.joint_indices, source_frame.weights, parents, first_frame)
             if touch is None:
                 logging.warning("MeRiTA: what the hands touched is not noted: the motion does not hold the surface the character was bound with")
-            mark_motion_start(animated_path, first_frame, touch)
+            mark_motion_start(animated_path, first_frame, touch, motion_pose_data.get(LEVEL_KEY))
             for name, path in (("rest_validation", rest_path), ("animated_validation", animated_path)):
                 metrics[name] = validate_bound_glb(path)
                 if not metrics[name]["valid"]:

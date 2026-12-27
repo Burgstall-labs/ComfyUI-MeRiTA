@@ -10,6 +10,9 @@ from .mesh import GeneratedHumanMesh
 from .skinning import SkinnedMeshFrame
 
 
+NECK = .84  # of the body height
+
+
 @dataclass
 class SimilarityTransform:
     matrix: np.ndarray
@@ -238,7 +241,7 @@ def _alignment_metrics(distances, body_height):
     }
 
 
-def _refine_similarity_icp(points, mhr_source, initial, iterations, sample_count):
+def _refine_similarity_icp(points, mhr_source, initial, iterations, sample_count, with_scale=True):
     matrix = initial.matrix.copy()
     if len(points) > sample_count:
         indices = np.linspace(0, len(points) - 1, sample_count, dtype=np.int64)
@@ -255,7 +258,7 @@ def _refine_similarity_icp(points, mhr_source, initial, iterations, sample_count
         keep = distances <= cutoff
         if keep.sum() < 3:
             break
-        delta = estimate_similarity_transform(transformed[keep], closest[keep], with_scale=True, method="similarity_icp")
+        delta = estimate_similarity_transform(transformed[keep], closest[keep], with_scale=with_scale, method="similarity_icp")
         matrix = delta.matrix @ matrix
         completed += 1
         current = float(np.median(distances[keep]))
@@ -263,6 +266,14 @@ def _refine_similarity_icp(points, mhr_source, initial, iterations, sample_count
             break
         previous = current
     return SimilarityTransform(matrix, f"{initial.method}+similarity_icp"), completed
+
+
+def turn_to_body(vertices, mhr_source):
+    """4x4 matrix that lays a character of the right size along its MHR body. Hair is left out: it is no part of that body"""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    neck = mhr_source.posed_vertices[:, 1].min() + NECK * mhr_source.height
+    start = SimilarityTransform(np.eye(4), "picture")
+    return _refine_similarity_icp(vertices[vertices[:, 1] < neck], mhr_source, start, 40, 5000, with_scale=False)[0].matrix
 
 
 def _alignment_candidate_metrics(points, mhr_source, transform, sample_count):
@@ -284,6 +295,7 @@ def align_generated_mesh_to_mhr(
     icp_iterations=8,
     icp_sample_count=5000,
     orientation_policy="auto",
+    metrics_sample_count=None,
 ) -> AlignmentResult:
     """Align a generated mesh to MHR without silently changing semantic facing.
 
@@ -352,7 +364,8 @@ def align_generated_mesh_to_mhr(
             )
     vertices = transform.apply(mesh.vertices)
     normals = transform.apply_normals(mesh.normals)
-    _, _, distances, _ = closest_surface_points(mhr_source, vertices)
+    measured = vertices[::-(-len(vertices) // metrics_sample_count)] if metrics_sample_count else vertices  # over a minute for all of them
+    _, _, distances, _ = closest_surface_points(mhr_source, measured)
     metrics = _alignment_metrics(distances, mhr_source.height)
     metrics["initial_method"] = initial.method
     metrics["final_method"] = transform.method

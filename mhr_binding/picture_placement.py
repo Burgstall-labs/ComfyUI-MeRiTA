@@ -2,16 +2,21 @@
 
 The surface fit compares a dressed character with the unclothed MHR body and makes up for hair, shoes and loose clothes by
 shrinking the character, which leaves the shoulder joints on its surface. The rest pose already matches the front view through
-its camera, so the character must cover the same picture. The surface fit still supplies the rotation and the depth."""
+its camera, so the character must cover the same picture. The surface fit still supplies the rotation and the depth, once more when the
+size is known: a character that was fitted too small leans to fill the body."""
 import numpy as np
 from scipy import ndimage
 from scipy.optimize import minimize
+from scipy.spatial.transform import Rotation
+
+from .correspondence import turn_to_body
 
 CAMERA_FROM_MHR = np.array((1., -1., -1.))
 MASK_THRESHOLD = .08  # colour distance from the border, as the rest pose detection uses
 KEPT_ROWS = .9  # white shoes do not show on a white sheet
 MASK_SIDE, SAMPLES = 640, 200_000
-MIN_OVERLAP, MAX_SCALE_CHANGE = .85, .25
+MIN_OVERLAP = .85  # this tells a picture of something else
+MAX_SCALE_CHANGE = .5  # hair as wide as the shoulders shrinks the surface fit by a quarter
 
 
 def _figure_mask(picture):
@@ -64,3 +69,19 @@ def place_by_picture(vertices, person, picture):
     matrix[:3, :3] *= scale
     matrix[:3, 3] = (center * (1. - scale) + shift + (scale - 1.) * cam_t) * CAMERA_FROM_MHR
     return matrix, {"status": "placed", "scale": scale, "shift_m": shift[:2].tolist(), "overlap": [before, after]}
+
+
+def place_character(vertices, mhr_source, person, picture):
+    """Return (4x4 matrix, report): size, position and lean of a character that was fitted to the surface of ``mhr_source``."""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    placement, report = place_by_picture(vertices, person, picture)
+    if report["status"] != "placed":
+        return placement, report
+    turn = turn_to_body(vertices @ placement[:3, :3].T + placement[:3, 3], mhr_source) @ placement
+    again, turned = place_by_picture(vertices @ turn[:3, :3].T + turn[:3, 3], person, picture)
+    if turned["status"] != "placed":
+        return placement, report
+    matrix = again @ turn
+    scale = float(np.cbrt(np.linalg.det(matrix[:3, :3])))
+    return matrix, {**report, "scale": scale, "overlap": [report["overlap"][0], turned["overlap"][1]],
+                    "turned_deg": Rotation.from_matrix(matrix[:3, :3] / scale).as_rotvec(degrees=True).round(2).tolist()}
