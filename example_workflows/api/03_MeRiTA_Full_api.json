@@ -554,11 +554,27 @@
   }
  },
  "33": {
+  "class_type": "FillHoles",
+  "inputs": {
+   "max_perimeter": 0.03,
+   "weld_epsilon_rel": 1e-05,
+   "max_vertices": 16,
+   "fill_chains": false,
+   "mesh": [
+    "32",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "FillHoles"
+  }
+ },
+ "34": {
   "class_type": "MeshSmoothNormals",
   "inputs": {
    "crease_angle": 180,
    "mesh": [
-    "32",
+    "33",
     0
    ]
   },
@@ -566,7 +582,7 @@
    "title": "MeshSmoothNormals"
   }
  },
- "34": {
+ "35": {
   "class_type": "UnwrapMesh",
   "inputs": {
    "segmenter": "pec",
@@ -574,7 +590,7 @@
    "padding": 1,
    "weld_distance": 0,
    "mesh": [
-    "33",
+    "34",
     0
    ]
   },
@@ -582,7 +598,7 @@
    "title": "UnwrapMesh"
   }
  },
- "35": {
+ "36": {
   "class_type": "UNETLoader",
   "inputs": {
    "unet_name": "flux-2-klein-base-9b-fp8.safetensors",
@@ -592,13 +608,13 @@
    "title": "UNETLoader"
   }
  },
- "36": {
+ "37": {
   "class_type": "UltraTexLoraLoader",
   "inputs": {
    "lora_name": "ultratex_flux2.safetensors",
    "strength": 1,
    "model": [
-    "35",
+    "36",
     0
    ]
   },
@@ -606,7 +622,7 @@
    "title": "UltraTexLoraLoader"
   }
  },
- "37": {
+ "38": {
   "class_type": "VAELoader",
   "inputs": {
    "vae_name": "flux2-vae.safetensors"
@@ -615,12 +631,12 @@
    "title": "VAELoader"
   }
  },
- "38": {
+ "39": {
   "class_type": "UltraTexForegroundDecoder",
   "inputs": {
    "decoder_name": "ultratex_flux2_decoder.pt",
    "vae": [
-    "37",
+    "38",
     0
    ]
   },
@@ -628,7 +644,7 @@
    "title": "UltraTexForegroundDecoder"
   }
  },
- "39": {
+ "40": {
   "class_type": "CLIPLoader",
   "inputs": {
    "clip_name": "qwen_3_8b_fp8mixed.safetensors",
@@ -639,12 +655,12 @@
    "title": "CLIPLoader"
   }
  },
- "40": {
+ "41": {
   "class_type": "CLIPTextEncode",
   "inputs": {
    "text": "",
    "clip": [
-    "39",
+    "40",
     0
    ]
   },
@@ -652,11 +668,11 @@
    "title": "Empty prompt (leave empty)"
   }
  },
- "41": {
+ "42": {
   "class_type": "MeRiTA_MeshToTrimesh",
   "inputs": {
    "mesh": [
-    "34",
+    "35",
     0
    ]
   },
@@ -664,7 +680,7 @@
    "title": "MeRiTA_MeshToTrimesh"
   }
  },
- "42": {
+ "43": {
   "class_type": "UltraTexPrep",
   "inputs": {
    "mesh_path": "",
@@ -682,7 +698,7 @@
     0
    ],
    "trimesh": [
-    "41",
+    "42",
     0
    ]
   },
@@ -690,7 +706,7 @@
    "title": "UltraTexPrep"
   }
  },
- "43": {
+ "44": {
   "class_type": "UltraTexSampler",
   "inputs": {
    "resolution": 2048,
@@ -704,19 +720,19 @@
    "token_chunk": 8192,
    "denoise": 1,
    "model": [
-    "36",
+    "37",
     0
    ],
    "vae": [
-    "38",
+    "39",
     0
    ],
    "positive": [
-    "40",
+    "41",
     0
    ],
    "prep": [
-    "42",
+    "43",
     0
    ]
   },
@@ -724,7 +740,7 @@
    "title": "UltraTexSampler"
   }
  },
- "44": {
+ "45": {
   "class_type": "UltraTexBake",
   "inputs": {
    "texture_size": 4096,
@@ -739,11 +755,11 @@
    "hole_fill": "mesh",
    "views_2_weight": 0.6,
    "prep": [
-    "42",
+    "43",
     0
    ],
    "albedo_views": [
-    "43",
+    "44",
     0
    ]
   },
@@ -751,7 +767,7 @@
    "title": "UltraTexBake"
   }
  },
- "45": {
+ "46": {
   "class_type": "MeRiTA_AlignTexturedMesh",
   "inputs": {
    "reference_mesh": [
@@ -759,7 +775,7 @@
     0
    ],
    "textured_glb": [
-    "44",
+    "45",
     4
    ]
   },
@@ -767,12 +783,12 @@
    "title": "MeRiTA_AlignTexturedMesh"
   }
  },
- "46": {
+ "47": {
   "class_type": "MeRiTA_SaveCharacter",
   "inputs": {
    "filename_prefix": "merita/character",
    "character_glb": [
-    "45",
+    "46",
     0
    ],
    "front": [
@@ -780,7 +796,7 @@
     0
    ],
    "alignment": [
-    "45",
+    "46",
     1
    ]
   },
@@ -788,7 +804,7 @@
    "title": "RESULT: reusable character folder"
   }
  },
- "47": {
+ "48": {
   "class_type": "LoadVideo",
   "inputs": {
    "file": "motion.mp4"
@@ -797,11 +813,11 @@
    "title": "Motion video (one person, full body)"
   }
  },
- "48": {
+ "49": {
   "class_type": "GetVideoComponents",
   "inputs": {
    "video": [
-    "47",
+    "48",
     0
    ]
   },
@@ -809,7 +825,7 @@
    "title": "GetVideoComponents"
   }
  },
- "49": {
+ "50": {
   "class_type": "SAM3DBody_Loader",
   "inputs": {
    "model_file": "sam_3d_body_dinov3_int8_convrot.safetensors"
@@ -818,7 +834,7 @@
    "title": "SAM3DBody_Loader"
   }
  },
- "50": {
+ "51": {
   "class_type": "SAM3DBodyMod_DetectShape",
   "inputs": {
    "preset": "real_human",
@@ -831,11 +847,11 @@
    "auto_mask_threshold": 0.08,
    "recognition_exaggeration": 1,
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "image": [
-    "46",
+    "47",
     1
    ]
   },
@@ -843,18 +859,18 @@
    "title": "Body shape and rest pose from the front view"
   }
  },
- "51": {
+ "52": {
   "class_type": "SAM3DBody_Predict",
   "inputs": {
    "run_hand_refinement": true,
    "fov": 0,
    "batch_size": 64,
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "image": [
-    "48",
+    "49",
     0
    ]
   },
@@ -862,7 +878,7 @@
    "title": "SAM3DBody_Predict"
   }
  },
- "52": {
+ "53": {
   "class_type": "SAM3DBodyMod_ApplyShape",
   "inputs": {
    "shape_strength": 1,
@@ -871,15 +887,15 @@
    "anchor": "pelvis",
    "batch_size": 16,
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "mhr_pose_data": [
-    "51",
+    "52",
     0
    ],
    "shape_profile": [
-    "50",
+    "51",
     0
    ]
   },
@@ -887,7 +903,7 @@
    "title": "SAM3DBodyMod_ApplyShape"
   }
  },
- "53": {
+ "54": {
   "class_type": "SAM3DBody_Smooth",
   "inputs": {
    "strength": 1,
@@ -895,7 +911,7 @@
    "window": 7,
    "rotation_threshold_degrees": 30,
    "mhr_pose_data": [
-    "52",
+    "53",
     0
    ]
   },
@@ -903,16 +919,16 @@
    "title": "SAM3DBody_Smooth"
   }
  },
- "54": {
+ "55": {
   "class_type": "MeRiTA_LevelPoseToGravity",
   "inputs": {
    "reference": "clip_median",
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "pose_data": [
-    "53",
+    "54",
     0
    ]
   },
@@ -920,23 +936,23 @@
    "title": "MeRiTA_LevelPoseToGravity"
   }
  },
- "55": {
+ "56": {
   "class_type": "MeRiTA_FitRestArms",
   "inputs": {
    "character_glb": [
-    "46",
+    "47",
     0
    ],
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "rest_pose_data": [
-    "50",
+    "51",
     1
    ],
    "front": [
-    "46",
+    "47",
     1
    ]
   },
@@ -944,25 +960,25 @@
    "title": "MeRiTA_FitRestArms"
   }
  },
- "56": {
+ "57": {
   "class_type": "MeRiTA_TPoseBridge",
   "inputs": {
    "hold_frames": 12,
    "bridge_frames": 24,
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "rest_pose_data": [
-    "55",
+    "56",
     0
    ],
    "motion_pose_data": [
-    "54",
+    "55",
     0
    ],
    "fps": [
-    "48",
+    "49",
     2
    ]
   },
@@ -970,16 +986,16 @@
    "title": "MeRiTA_TPoseBridge"
   }
  },
- "57": {
+ "58": {
   "class_type": "MeRiTA_GroundMotion",
   "inputs": {
    "strength": "safe_auto",
    "pose_data": [
-    "56",
+    "57",
     0
    ],
    "fps": [
-    "48",
+    "49",
     2
    ]
   },
@@ -987,27 +1003,27 @@
    "title": "MeRiTA_GroundMotion"
   }
  },
- "58": {
+ "59": {
   "class_type": "MeRiTA_BindCharacter",
   "inputs": {
    "character_glb": [
-    "46",
+    "47",
     0
    ],
    "sam3d_body_model": [
-    "49",
+    "50",
     0
    ],
    "rest_pose_data": [
-    "55",
+    "56",
     0
    ],
    "motion_pose_data": [
-    "57",
+    "58",
     0
    ],
    "fps": [
-    "48",
+    "49",
     2
    ]
   },
@@ -1015,7 +1031,7 @@
    "title": "MeRiTA_BindCharacter"
   }
  },
- "59": {
+ "60": {
   "class_type": "MeRiTA_FinishCharacter",
   "inputs": {
    "contact_ik": true,
@@ -1025,7 +1041,7 @@
    "eyelid_relax": true,
    "filename_prefix": "merita/animated",
    "animated_glb": [
-    "58",
+    "59",
     0
    ]
   },

@@ -57,7 +57,8 @@ def generate():
         "refine": ("MeRiTA_Hi3DDirectRefine", {"model": ["hi3d", 0], "image": ["split", 0], "background_mask": ["background", 0], "mesh": ["coarse", 0],
                                                "resolution": "1536", "steps": 25, "seed": 0}, None, "detail"),
         "decimate": ("DecimateMesh", {"mesh": ["refine", 0], "target_face_count": 700000, "placement_mode": "midpoint"}, None, "detail"),
-        "normals": ("MeshSmoothNormals", {"mesh": ["decimate", 0], "crease_angle": 180.0}, None, "detail"),
+        "close": ("FillHoles", {"mesh": ["decimate", 0], "max_perimeter": 0.03, "weld_epsilon_rel": 1e-5, "max_vertices": 16, "fill_chains": False}, None, "detail"),
+        "normals": ("MeshSmoothNormals", {"mesh": ["close", 0], "crease_angle": 180.0}, None, "detail"),
         "unwrap": ("UnwrapMesh", {"mesh": ["normals", 0], "segmenter": "pec", "resolution": 4096, "padding": 1, "weld_distance": 0.0}, None, "detail"),
         # texture
         "flux": ("UNETLoader", {"unet_name": "flux-2-klein-base-9b-fp8.safetensors", "weight_dtype": "default"}, None, "texture"),

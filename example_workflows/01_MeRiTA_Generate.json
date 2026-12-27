@@ -1,8 +1,8 @@
 {
- "id": "c0f94687-e7ba-4013-b9f1-e969384d1f5a",
+ "id": "7bbdc390-c4cb-4d32-a295-6b01b83c11bf",
  "revision": 0,
- "last_node_id": 47,
- "last_link_id": 79,
+ "last_node_id": 48,
+ "last_link_id": 80,
  "nodes": [
   {
    "id": 1,
@@ -13,7 +13,7 @@
    ],
    "size": [
     340,
-    102
+    326
    ],
    "flags": {},
    "order": 0,
@@ -155,8 +155,8 @@
       3,
       10,
       56,
-      66,
-      78
+      67,
+      79
      ]
     },
     {
@@ -902,7 +902,7 @@
      "slot_index": null,
      "links": [
       57,
-      67
+      68
      ]
     }
    ],
@@ -3388,7 +3388,7 @@
      "slot_index": null,
      "links": [
       58,
-      75
+      76
      ]
     }
    ],
@@ -3826,14 +3826,14 @@
   },
   {
    "id": 33,
-   "type": "MeshSmoothNormals",
+   "type": "FillHoles",
    "pos": [
     3320,
     642
    ],
    "size": [
     340,
-    58
+    130
    ],
    "flags": {},
    "order": 39,
@@ -3854,6 +3854,143 @@
      "type": "MESH",
      "pos": null,
      "link": 60
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "max_perimeter",
+     "locked": null,
+     "name": "max_perimeter",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "max_perimeter"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "weld_epsilon_rel",
+     "locked": null,
+     "name": "weld_epsilon_rel",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "FLOAT",
+     "widget": {
+      "name": "weld_epsilon_rel"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "max_vertices",
+     "locked": null,
+     "name": "max_vertices",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "INT",
+     "widget": {
+      "name": "max_vertices"
+     },
+     "link": null
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "fill_chains",
+     "locked": null,
+     "name": "fill_chains",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "fill_chains"
+     },
+     "link": null
+    }
+   ],
+   "outputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mesh",
+     "locked": null,
+     "name": "mesh",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MESH",
+     "pos": null,
+     "slot_index": null,
+     "links": [
+      61
+     ]
+    }
+   ],
+   "title": "FillHoles",
+   "properties": {
+    "Node name for S&R": "FillHoles"
+   },
+   "widgets_values": [
+    0.03,
+    1e-05,
+    16,
+    false
+   ],
+   "widgets_values_named": {
+    "max_perimeter": 0.03,
+    "weld_epsilon_rel": 1e-05,
+    "max_vertices": 16,
+    "fill_chains": false
+   }
+  },
+  {
+   "id": 34,
+   "type": "MeshSmoothNormals",
+   "pos": [
+    3320,
+    832
+   ],
+   "size": [
+    340,
+    58
+   ],
+   "flags": {},
+   "order": 40,
+   "mode": 0,
+   "showAdvanced": null,
+   "inputs": [
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "mesh",
+     "locked": null,
+     "name": "mesh",
+     "nameLocked": null,
+     "removable": null,
+     "shape": null,
+     "type": "MESH",
+     "pos": null,
+     "link": 61
     },
     {
      "color_off": null,
@@ -3889,7 +4026,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      61
+      62
      ]
     }
    ],
@@ -3905,18 +4042,18 @@
    }
   },
   {
-   "id": 34,
+   "id": 35,
    "type": "UnwrapMesh",
    "pos": [
     3320,
-    760
+    950
    ],
    "size": [
     340,
     130
    ],
    "flags": {},
-   "order": 40,
+   "order": 41,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -3933,7 +4070,7 @@
      "shape": null,
      "type": "MESH",
      "pos": null,
-     "link": 61
+     "link": 62
     },
     {
      "color_off": null,
@@ -4020,7 +4157,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      65
+      66
      ]
     }
    ],
@@ -4042,7 +4179,7 @@
    }
   },
   {
-   "id": 35,
+   "id": 36,
    "type": "UNETLoader",
    "pos": [
     3760,
@@ -4108,7 +4245,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      62
+      63
      ]
     }
    ],
@@ -4126,7 +4263,7 @@
    }
   },
   {
-   "id": 36,
+   "id": 37,
    "type": "UltraTexLoraLoader",
    "pos": [
     3760,
@@ -4154,7 +4291,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 62
+     "link": 63
     },
     {
      "color_off": null,
@@ -4207,7 +4344,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      69
+      70
      ]
     }
    ],
@@ -4225,7 +4362,7 @@
    }
   },
   {
-   "id": 37,
+   "id": 38,
    "type": "VAELoader",
    "pos": [
     3760,
@@ -4274,7 +4411,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      63
+      64
      ]
     }
    ],
@@ -4290,7 +4427,7 @@
    }
   },
   {
-   "id": 38,
+   "id": 39,
    "type": "UltraTexForegroundDecoder",
    "pos": [
     3760,
@@ -4318,7 +4455,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 63
+     "link": 64
     },
     {
      "color_off": null,
@@ -4354,7 +4491,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      70
+      71
      ]
     }
    ],
@@ -4370,7 +4507,7 @@
    }
   },
   {
-   "id": 39,
+   "id": 40,
    "type": "CLIPLoader",
    "pos": [
     4140,
@@ -4453,7 +4590,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      64
+      65
      ]
     }
    ],
@@ -4473,7 +4610,7 @@
    }
   },
   {
-   "id": 40,
+   "id": 41,
    "type": "CLIPTextEncode",
    "pos": [
     4140,
@@ -4501,7 +4638,7 @@
      "shape": null,
      "type": "CLIP",
      "pos": null,
-     "link": 64
+     "link": 65
     },
     {
      "color_off": null,
@@ -4537,7 +4674,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      71
+      72
      ]
     }
    ],
@@ -4553,7 +4690,7 @@
    }
   },
   {
-   "id": 41,
+   "id": 42,
    "type": "MeRiTA_MeshToTrimesh",
    "pos": [
     4140,
@@ -4564,7 +4701,7 @@
     26
    ],
    "flags": {},
-   "order": 41,
+   "order": 42,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4581,7 +4718,7 @@
      "shape": null,
      "type": "MESH",
      "pos": null,
-     "link": 65
+     "link": 66
     }
    ],
    "outputs": [
@@ -4600,7 +4737,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      68
+      69
      ]
     }
    ],
@@ -4610,7 +4747,7 @@
    }
   },
   {
-   "id": 42,
+   "id": 43,
    "type": "UltraTexPrep",
    "pos": [
     4140,
@@ -4621,7 +4758,7 @@
     218
    ],
    "flags": {},
-   "order": 42,
+   "order": 43,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4638,7 +4775,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 66
+     "link": 67
     },
     {
      "color_off": null,
@@ -4653,7 +4790,7 @@
      "shape": 7,
      "type": "MASK",
      "pos": null,
-     "link": 67
+     "link": 68
     },
     {
      "color_off": null,
@@ -4668,7 +4805,7 @@
      "shape": 7,
      "type": "TRIMESH",
      "pos": null,
-     "link": 68
+     "link": 69
     },
     {
      "color_off": null,
@@ -4789,8 +4926,8 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      72,
-      73
+      73,
+      74
      ]
     },
     {
@@ -4848,7 +4985,7 @@
    }
   },
   {
-   "id": 43,
+   "id": 44,
    "type": "UltraTexSampler",
    "pos": [
     4520,
@@ -4859,7 +4996,7 @@
     418
    ],
    "flags": {},
-   "order": 43,
+   "order": 44,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -4876,7 +5013,7 @@
      "shape": null,
      "type": "MODEL",
      "pos": null,
-     "link": 69
+     "link": 70
     },
     {
      "color_off": null,
@@ -4891,7 +5028,7 @@
      "shape": null,
      "type": "VAE",
      "pos": null,
-     "link": 70
+     "link": 71
     },
     {
      "color_off": null,
@@ -4906,7 +5043,7 @@
      "shape": null,
      "type": "CONDITIONING",
      "pos": null,
-     "link": 71
+     "link": 72
     },
     {
      "color_off": null,
@@ -4921,7 +5058,7 @@
      "shape": null,
      "type": "ULTRATEX_PREP",
      "pos": null,
-     "link": 72
+     "link": 73
     },
     {
      "color_off": null,
@@ -5155,7 +5292,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      74
+      75
      ]
     },
     {
@@ -5223,7 +5360,7 @@
    }
   },
   {
-   "id": 44,
+   "id": 45,
    "type": "UltraTexBake",
    "pos": [
     4520,
@@ -5234,7 +5371,7 @@
     398
    ],
    "flags": {},
-   "order": 44,
+   "order": 45,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5251,7 +5388,7 @@
      "shape": null,
      "type": "ULTRATEX_PREP",
      "pos": null,
-     "link": 73
+     "link": 74
     },
     {
      "color_off": null,
@@ -5266,7 +5403,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 74
+     "link": 75
     },
     {
      "color_off": null,
@@ -5596,7 +5733,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      76
+      77
      ]
     },
     {
@@ -5648,7 +5785,7 @@
    }
   },
   {
-   "id": 45,
+   "id": 46,
    "type": "MeRiTA_AlignTexturedMesh",
    "pos": [
     4960,
@@ -5659,7 +5796,7 @@
     46
    ],
    "flags": {},
-   "order": 45,
+   "order": 46,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5676,7 +5813,7 @@
      "shape": null,
      "type": "MESH",
      "pos": null,
-     "link": 75
+     "link": 76
     },
     {
      "color_off": null,
@@ -5691,7 +5828,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 76
+     "link": 77
     }
    ],
    "outputs": [
@@ -5710,7 +5847,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      77
+      78
      ]
     },
     {
@@ -5728,7 +5865,7 @@
      "pos": null,
      "slot_index": null,
      "links": [
-      79
+      80
      ]
     }
    ],
@@ -5738,7 +5875,7 @@
    }
   },
   {
-   "id": 46,
+   "id": 47,
    "type": "MeRiTA_SaveCharacter",
    "pos": [
     4960,
@@ -5749,7 +5886,7 @@
     98
    ],
    "flags": {},
-   "order": 46,
+   "order": 47,
    "mode": 0,
    "showAdvanced": null,
    "inputs": [
@@ -5766,7 +5903,7 @@
      "shape": null,
      "type": "FILE_3D_GLB",
      "pos": null,
-     "link": 77
+     "link": 78
     },
     {
      "color_off": null,
@@ -5781,7 +5918,7 @@
      "shape": null,
      "type": "IMAGE",
      "pos": null,
-     "link": 78
+     "link": 79
     },
     {
      "color_off": null,
@@ -5796,7 +5933,7 @@
      "shape": null,
      "type": "STRING",
      "pos": null,
-     "link": 79
+     "link": 80
     },
     {
      "color_off": null,
@@ -5878,7 +6015,7 @@
    }
   },
   {
-   "id": 47,
+   "id": 48,
    "type": "MarkdownNote",
    "pos": [
     20,
@@ -6397,145 +6534,153 @@
   ],
   [
    62,
-   35,
-   0,
-   36,
-   0,
-   "MODEL"
-  ],
-  [
-   63,
-   37,
-   0,
-   38,
-   0,
-   "VAE"
-  ],
-  [
-   64,
-   39,
-   0,
-   40,
-   0,
-   "CLIP"
-  ],
-  [
-   65,
    34,
    0,
-   41,
+   35,
    0,
    "MESH"
   ],
   [
-   66,
-   2,
-   0,
-   42,
-   0,
-   "IMAGE"
-  ],
-  [
-   67,
-   9,
-   0,
-   42,
-   1,
-   "MASK"
-  ],
-  [
-   68,
-   41,
-   0,
-   42,
-   2,
-   "TRIMESH"
-  ],
-  [
-   69,
+   63,
    36,
    0,
-   43,
+   37,
    0,
    "MODEL"
   ],
   [
-   70,
+   64,
    38,
    0,
+   39,
+   0,
+   "VAE"
+  ],
+  [
+   65,
+   40,
+   0,
+   41,
+   0,
+   "CLIP"
+  ],
+  [
+   66,
+   35,
+   0,
+   42,
+   0,
+   "MESH"
+  ],
+  [
+   67,
+   2,
+   0,
    43,
+   0,
+   "IMAGE"
+  ],
+  [
+   68,
+   9,
+   0,
+   43,
+   1,
+   "MASK"
+  ],
+  [
+   69,
+   42,
+   0,
+   43,
+   2,
+   "TRIMESH"
+  ],
+  [
+   70,
+   37,
+   0,
+   44,
+   0,
+   "MODEL"
+  ],
+  [
+   71,
+   39,
+   0,
+   44,
    1,
    "VAE"
   ],
   [
-   71,
-   40,
+   72,
+   41,
    0,
-   43,
+   44,
    2,
    "CONDITIONING"
   ],
   [
-   72,
-   42,
-   0,
-   43,
-   3,
-   "ULTRATEX_PREP"
-  ],
-  [
    73,
-   42,
+   43,
    0,
    44,
-   0,
+   3,
    "ULTRATEX_PREP"
   ],
   [
    74,
    43,
    0,
+   45,
+   0,
+   "ULTRATEX_PREP"
+  ],
+  [
+   75,
    44,
+   0,
+   45,
    1,
    "IMAGE"
   ],
   [
-   75,
+   76,
    29,
    0,
-   45,
+   46,
    0,
    "MESH"
   ],
   [
-   76,
-   44,
-   4,
-   45,
-   1,
-   "FILE_3D_GLB"
-  ],
-  [
    77,
    45,
-   0,
+   4,
    46,
-   0,
+   1,
    "FILE_3D_GLB"
   ],
   [
    78,
+   46,
+   0,
+   47,
+   0,
+   "FILE_3D_GLB"
+  ],
+  [
+   79,
    2,
    0,
-   46,
+   47,
    1,
    "IMAGE"
   ],
   [
-   79,
-   45,
-   1,
+   80,
    46,
+   1,
+   47,
    2,
    "STRING"
   ]
@@ -6549,7 +6694,7 @@
     0,
     0,
     460,
-    592
+    816
    ],
    "color": "#3f789e",
    "flags": {}
@@ -6585,7 +6730,7 @@
     3300,
     0,
     380,
-    930
+    1120
    ],
    "color": "#3f789e",
    "flags": {}

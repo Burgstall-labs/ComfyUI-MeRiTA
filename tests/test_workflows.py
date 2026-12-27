@@ -129,3 +129,13 @@ def test_everything_after_the_portraits_works_without_glasses():
     assert head[head[find]["inputs"]["conditioning"][0]]["inputs"]["text"] == "glasses"
     fit = nodes_of(head, "MeRiTA_FitHead")[0]
     assert fit["portraits"] == [clean, 0] and fit["glasses"] == [clean, 1] and fit["head_crops"] == nodes_of(head, "MeRiTA_PhotoHair")[0]["head_crops"]
+
+
+def test_small_holes_are_closed_before_the_texture_is_made():
+    """Decimation leaves holes of single triangles; later they show as dark dots on the skin, and only here they still get their own place in the texture"""
+    for name in ("01_MeRiTA_Generate", "03_MeRiTA_Full"):
+        graph = api(name)
+        smooth = graph[nodes_of(graph, "UnwrapMesh")[0]["mesh"][0]]
+        close = graph[smooth["inputs"]["mesh"][0]]
+        assert close["class_type"] == "FillHoles" and graph[close["inputs"]["mesh"][0]]["class_type"] == "DecimateMesh"
+        assert close["inputs"]["fill_chains"] is False and close["inputs"]["max_perimeter"] == 0.03  # about 3 cm on a grown person: a cuff stays open
