@@ -1584,7 +1584,11 @@ def photo_hair(src, bent, warp, first, photo_fit, models, portraits, crops, hair
             by_face[a : a + len(r)][r] = (skin_ & (way_ < 0.025))[off[k] : off[k + 1]]
             bare[a : a + len(r)][r] = skin_[off[k] : off[k + 1]]
     y, moved = creases.smooth_out(all_v, all_, by_face)
-    y, evened = creases.even_out(y, all_, bare)
+    covered = None
+    if len(face_front):
+        size = np.cumsum([0] + [d["accessors"][q["attributes"]["POSITION"]]["count"] for q in face_parts])
+        covered = creases.under(y, photo_face, np.concatenate([accessor(d, b, q["indices"]).reshape(-1, 3).astype(int) + a for q, a in zip(face_parts, size)]))
+    y, evened = creases.even_out(y, all_, bare, covered)
     moved |= evened
     touched = np.zeros(len(y), bool)
     touched[all_[moved[all_].any(1)]] = True

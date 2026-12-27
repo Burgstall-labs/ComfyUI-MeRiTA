@@ -130,15 +130,56 @@ def test_even_skin_keeps_a_texture_seam_closed(merita):
     assert moved.any() and np.allclose(out[used], out[used + len(points)], atol=1e-9)
 
 
-def test_the_open_edge_of_lumpy_skin_stays_where_it_is(merita):
+def test_the_covered_edge_of_lumpy_skin_stays_where_it_is(merita):
     """Under the chin the skin of the neck ends below the new face and moves with it. Drawn back by 4 mm it came out there when the mouth opened"""
     creases = part(merita)
     points, faces = sheet()
     even = points[:, 2].copy()
     points[:, 2] += 0.0008 * np.random.default_rng(0).standard_normal(len(points))
-    edge = np.isin(points[:, 0], (points[:, 0].min(), points[:, 0].max())) | np.isin(points[:, 1], (points[:, 1].min(), points[:, 1].max()))
+    left = points[:, 0] == points[:, 0].min()
 
-    out, moved = creases.even_out(points, faces, np.ones(len(points), bool))
+    out, moved = creases.even_out(points, faces, np.ones(len(points), bool), left)
 
-    assert np.array_equal(out[edge], points[edge]) and not moved[edge].any()
-    assert np.abs(out[:, 2] - even)[~edge].mean() < 0.6 * np.abs(points[:, 2] - even)[~edge].mean()
+    assert np.array_equal(out[left], points[left]) and not moved[left].any()
+    assert np.abs(out[:, 2] - even)[~left].mean() < 0.6 * np.abs(points[:, 2] - even)[~left].mean()
+
+
+def test_the_rim_of_a_small_hole_goes_with_the_skin_around_it(merita):
+    """left behind, it would be a pit"""
+    creases = part(merita)
+    points, faces = sheet()
+    middle = 12 * 24 + 12
+    around = np.linalg.norm(points - points[middle], axis=1)
+    points[:, 2] += 0.003 * np.exp(-((around / 0.004) ** 2))
+    faces = np.delete(faces, np.flatnonzero((faces == middle).any(1))[0], axis=0)
+
+    out, moved = creases.even_out(points, faces, np.ones(len(points), bool), points[:, 0] == points[:, 0].min())
+
+    assert moved[middle] and out[middle, 2] < points[middle, 2] - 0.001
+
+
+def test_only_the_edge_is_held(merita):
+    """skin inside the surface is evened out also where something lies over it"""
+    creases = part(merita)
+    points, faces = sheet()
+    points[:, 2] += 0.0008 * np.random.default_rng(0).standard_normal(len(points))
+    everywhere = np.ones(len(points), bool)
+
+    out, moved = creases.even_out(points, faces, everywhere, everywhere)
+
+    assert moved[12 * 24 + 5 : 12 * 24 + 19].mean() > 0.8
+
+
+def test_evening_out_turns_no_triangle_over(merita):
+    """thin triangles, as the generated surface has them, turned over where one corner went further than the others"""
+    creases = part(merita)
+    points, faces = sheet(41, 1.2e-3)
+    rng = np.random.default_rng(2)
+    points[:, :2] += rng.uniform(-5.8e-4, 5.8e-4, (len(points), 2))
+    points[:, 2] += 0.0012 * np.sin(points[:, 0] * 900) * np.sin(points[:, 1] * 700)
+    points, _ = creases.smooth_out(points, faces)
+    assert not creases.flipped(points, faces).any()
+
+    out, moved = creases.even_out(points, faces, points[:, 0] > 0.02)
+
+    assert moved.any() and not creases.flipped(out, faces).any()

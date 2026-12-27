@@ -4,6 +4,7 @@ Beside the new face the generated skin may also be lumpy, with no triangle the w
 
 import numpy as np
 from scipy.sparse import coo_matrix
+from scipy.spatial import cKDTree
 
 COHERENT = 0.6  # how much the triangles around one must agree on a direction before it can be called wrong
 ROUNDS = 40
@@ -12,6 +13,7 @@ LEAN = np.cos(np.radians(30))  # next to the new face a triangle that leans this
 REACH = 0.006  # metres: lumps narrower than about twice this are evened out
 LUMP = 0.00015  # skin that stays closer than this to its even shape is left alone
 MOST = 0.004
+COVER = 0.004  # metres: skin that ends this close to the new face ends under it
 
 
 def weld(points):
@@ -53,11 +55,20 @@ def open_edge(faces, count):
     return out
 
 
-def even_out(points, faces, where):
+def under(points, corners, faces):
+    """Which points lie at the surface of another mesh"""
+    t = corners[faces]
+    return cKDTree(np.concatenate([corners, t.mean(1), *((t[:, k] + t[:, k - 1]) / 2 for k in range(3))])).query(points, workers=8)[0] < COVER
+
+
+def even_out(points, faces, where, covered=None):
     """-> points with the lumps and pits of skin that should be smooth evened out, which points moved. Only points of `where` move, and even skin stays as it is.
-    So does the open edge: it has neighbours on one side only, which would draw it back from what covers it"""
+    So does the open edge where something else covers it: it has neighbours on one side only, which would draw it back from there"""
     same, f, links, count = _links(points, faces)
-    k = np.flatnonzero((np.bincount(same, weights=where, minlength=len(points)) > 0) & (np.bincount(f.ravel(), minlength=len(points)) > 0) & ~open_edge(f, len(points)))
+    free = (np.bincount(same, weights=where, minlength=len(points)) > 0) & (np.bincount(f.ravel(), minlength=len(points)) > 0)
+    if covered is not None:
+        free &= ~(open_edge(f, len(points)) & covered)
+    k = np.flatnonzero(free)
     if not len(k):
         return points.copy(), np.zeros(len(points), bool)
     near = links[k]
@@ -80,7 +91,17 @@ def even_out(points, faces, where):
     much = np.clip(height / LUMP - 1, 0, 1)
     much = much * much * (3 - 2 * much)
     move *= (much * np.minimum(1, MOST / np.maximum(np.linalg.norm(move, axis=1), 1e-12)))[:, None]
-    return (points + move)[same] if much.any() else points.copy(), (much > 0)[same]
+    if not much.any():
+        return points.copy(), much > 0
+    # thin triangles turn over where one corner goes further than the others: there the corners go the way of their neighbours
+    before = flipped(points, f)
+    for _ in range(ROUNDS):
+        turned = np.unique(f[flipped(points + move, f) & ~before])
+        turned = turned[free[turned]]
+        if not len(turned):
+            break
+        move[turned] = (move[turned] + (links[turned] @ move) / count[turned, None]) / 2
+    return (points + move)[same], (np.abs(move).max(1) > 0)[same]
 
 
 def smooth_out(points, faces, soft=None):
