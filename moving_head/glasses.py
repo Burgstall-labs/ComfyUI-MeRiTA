@@ -357,7 +357,7 @@ def temple(view, mask, hinge, back, surface, skin, thick):
     high = part[:, used].sum(0)
     usual = np.median(high)
     # next to the frame the rim hangs down from it
-    top, low = part[:, used].argmax(0), SIZE - part[::-1, used].argmax(0)
+    low = SIZE - part[::-1, used].argmax(0)
     good = high < 1.4 * usual
     line = np.polyfit(used[good], low[good], 1)
     limit = np.where(good, low, np.minimum(low, np.polyval(line, used) + 0.5 * view.px))

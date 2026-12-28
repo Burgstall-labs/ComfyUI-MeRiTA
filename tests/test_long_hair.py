@@ -287,7 +287,7 @@ def test_a_stain_is_repaired_also_where_no_picture_shows_it(merita):
 
 
 def test_the_edge_of_the_sheet_of_hair_is_smooth(merita):
-    module, rng = part(merita, "long_hair"), np.random.default_rng(5)
+    module = part(merita, "long_hair")
     n = 80
     at = np.stack(np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij"), -1).reshape(-1, 2) * 0.001
     k = np.arange(n * n)

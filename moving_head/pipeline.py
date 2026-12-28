@@ -358,7 +358,7 @@ def finish_glasses(glb, head, glasses, models):
 
 
 def make_hair(glb, head, portraits, crops, hair_masks, ear_masks, models, out, face_portraits=None):
-    """Replace the generated hair by a body with the photographed hair and fine strands.
+    """Replace the generated hair by a body with the hair of the portraits and fine strands.
     For long hair the crops have the larger pictures under "hair" and the head has the portraits that the cameras belong to; portraits and masks are then the larger ones."""
     head = Path(head)
     step = str(out) + ".part"

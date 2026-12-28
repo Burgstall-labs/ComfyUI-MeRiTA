@@ -138,8 +138,8 @@ Copy the whole folder under `input/merita/` or `output/merita/` of any ComfyUI t
 1. The heads are cut out of the sheet, and Qwen-Image-2.1 turns them into seven larger portraits: front, both sides and back, and the first three once more with the hair tied back. Long hair is measured on the sheet and gets three more pictures that hold all of it. If SAM 3.1 finds glasses, the first three portraits are also made without them.
 2. Google's GNM head model is fitted to the portraits and to the animated character.
 3. The face in the motion video is measured frame by frame. For better expressions connect a close-up that starts at the same moment to *Follow Face in Video*, and its frame rate to `fps`. A longer close-up is cut, after a shorter one the face goes back to rest. Moments in which the face cannot be seen are bridged, but at least half of the frames must show it. The face should rest in the first five frames. If the video does not start at rest, connect one picture of the same person with a calm face and a closed mouth to `rest` of the same node, for example a frame from elsewhere in the video. When the character is the person in the video, the character's own front picture is the better `rest`: the face then takes the look of every frame as it is, not only the change from one frame of the video.
-4. *Build Moving Face* replaces the front of the face, *Photo Hair* the hair. Leave *Photo Hair* out if you want to keep the generated hair.
-5. Glasses would bend with every smile if they stayed part of the face. *Take Off Glasses* gives the face step the portraits without them, and *Photo Hair* puts a stiff pair back on, shaped and coloured after the portraits. It keeps clear of the cheeks when they rise in a laugh.
+4. *Build Moving Face* replaces the front of the face, *Portrait Hair* the hair. Leave *Portrait Hair* out if you want to keep the generated hair.
+5. Glasses would bend with every smile if they stayed part of the face. *Take Off Glasses* gives the face step the portraits without them, and *Portrait Hair* puts a stiff pair back on, shaped and coloured after the portraits. It keeps clear of the cheeks when they rise in a laugh.
 
 Look at the portraits before you use the result: the character gets the face they show. Every run draws new ones; set the four seeds to *fixed* when you like them.
 
@@ -176,7 +176,7 @@ This package is free software under the **GNU AGPL-3.0-or-later** (see [LICENSE]
 
 ## Upstream projects and licences
 
-This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each licence covers the part named on its row and nothing else, whatever licence this package has. Holders are named as in each project's own licence or notice; "not named" means the licence file leaves the holder blank. Checked on 2026-12-20.
+This package holds only its own code. It calls the projects below when you have installed them, and it neither includes nor downloads their code or weights. Each licence covers the part named on its row and nothing else, whatever licence this package has. Holders are named as in each project's own licence or notice; "not named" means the licence file leaves the holder blank. Checked on 2026-12-20 to 2026-12-23.
 
 **Powered by Hi3D 1.0**: [hi3d.ai](http://hi3d.ai/)
 
@@ -226,6 +226,7 @@ This package holds only its own code. It calls the projects below when you have 
 | [rtree](https://github.com/Toblerity/rtree) | Sean C. Gillies, Howard Butler and contributors | MIT | Python library |
 | [LiteRT](https://github.com/google-ai-edge/LiteRT) (`ai-edge-litert`) | Google | Apache-2.0 | runs the face detector of workflow 04 |
 | [OpenCV](https://github.com/opencv/opencv-python) | OpenCV team and contributors | Apache-2.0 | picture processing in workflow 04 |
+| [threadpoolctl](https://github.com/joblib/threadpoolctl) | threadpoolctl contributors | BSD-3-Clause | keeps the threads of workflow 04 from waiting for each other |
 
 ### Conditions to know
 

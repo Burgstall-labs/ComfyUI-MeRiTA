@@ -1,4 +1,4 @@
-"""Nodes of the optional Head stage: portraits of the character + a face video -> moving face and photographed hair."""
+"""Nodes of the optional Head stage: portraits of the character + a face video -> moving face, and hair from the portraits."""
 from io import BytesIO
 from importlib.util import find_spec
 import json
@@ -246,11 +246,11 @@ class MeRiTA_BuildFace(io.ComfyNode):
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 
 
-class MeRiTA_PhotoHair(io.ComfyNode):
+class MeRiTA_PortraitHair(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         return io.Schema(
-            node_id="MeRiTA_PhotoHair", display_name="Photo Hair",
+            node_id="MeRiTA_PortraitHair", display_name="Portrait Hair",
             description="Replace the lumpy generated hair with a smooth body that carries the hair of the portraits, with fine strands on top. Glasses are put on here too.",
             category=CATEGORY, is_input_list=True,
             inputs=[io.File3DGLB.Input("animated_glb", tooltip="From Build Moving Face."), Head.Input("head"), Crops.Input("head_crops"), io.Image.Input("back_portrait"),
@@ -275,4 +275,4 @@ class MeRiTA_PhotoHair(io.ComfyNode):
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 
 
-HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_TakeOffGlasses, MeRiTA_FitHead, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PhotoHair]
+HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_TakeOffGlasses, MeRiTA_FitHead, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PortraitHair]

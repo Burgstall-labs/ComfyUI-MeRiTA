@@ -879,7 +879,7 @@
   }
  },
  "48": {
-  "class_type": "MeRiTA_PhotoHair",
+  "class_type": "MeRiTA_PortraitHair",
   "inputs": {
    "animated_glb": [
     "47",
@@ -915,7 +915,7 @@
    ]
   },
   "_meta": {
-   "title": "MeRiTA_PhotoHair"
+   "title": "MeRiTA_PortraitHair"
   }
  },
  "49": {

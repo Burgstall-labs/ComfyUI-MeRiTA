@@ -70,7 +70,7 @@ def test_the_head_nodes_save_repaired_files(merita, folders, tmp_path, monkeypat
     monkeypatch.setattr(nodes, "_problem", lambda: None)
     picture, mask, head = torch.zeros(1, 1024, 1024, 3), torch.zeros(1, 1024, 1024), {"folder": str(tmp_path), "portraits": {}}
     face = nodes.MeRiTA_BuildFace.execute([head], [None], [picture] * 3).result
-    hair = nodes.MeRiTA_PhotoHair.execute([Types.File3D(BytesIO(data), file_format="glb")], [head], [None], [picture], [mask] * 3, [mask] * 3, [mask], [mask]).result
+    hair = nodes.MeRiTA_PortraitHair.execute([Types.File3D(BytesIO(data), file_format="glb")], [head], [None], [picture], [mask] * 3, [mask] * 3, [mask], [mask]).result
     for saved, report in (face, hair):
         document, _ = glb.read_glb_bytes(saved.get_bytes())
         assert "samplers" not in document

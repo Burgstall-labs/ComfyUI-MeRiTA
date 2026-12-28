@@ -62,7 +62,7 @@ def test_a_side_without_skin_to_compare_takes_the_tone_of_the_other_side(merita)
     out = np.stack((np.sin(a), 0 * a, np.cos(a)), 1)
     n = len(points)
     noise = lambda c, k=n: np.clip(np.array(c) + rng.normal(0, 0.004, (k, 3)), 0, 1)
-    colours, everything = noise((0.5, 0.35, 0.25)), np.ones(n, bool)
+    colours = noise((0.5, 0.35, 0.25))
     more = np.array([[1.0, 0, 0]] * 600)  # samples of garment and hair far away
     points, out = np.concatenate((points, more, more + 1)), np.concatenate((out, more * 0, more * 0))
     colours = np.concatenate((colours, noise((0.2, 0.3, 0.8), 600), noise((0.05, 0.05, 0.05), 600)))

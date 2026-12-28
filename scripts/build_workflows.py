@@ -124,7 +124,7 @@ NO_GLASSES = ("Same photo of the same person, but without glasses: the whole eye
 
 
 def head():
-    """Animated GLB (node "finish") + character sheet -> moving face and photographed hair. `face_views` is a list: the nodes after it run once per view."""
+    """Animated GLB (node "finish") + character sheet -> moving face, and hair from the portraits. `face_views` is a list: the nodes after it run once per view."""
     def portrait(name, image, text, title, seed, latent=None):
         return {
             f"say_{name}": ("TextEncodeQwenImage21", {"clip": ["qwen_clip", 0], "vae": ["qwen_vae", 0], "prompt": text, "negative_prompt": "", "resolution": 1024,
@@ -160,7 +160,7 @@ def head():
         "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["clean", 0], "head_crops": ["crops", 2], "device": "gpu", "glasses": ["clean", 1]}, None, "head"),
         "follow": ("MeRiTA_FollowFace", {"head": ["fit", 0], "frames": ["frames", 0], "device": "gpu", "fps": ["frames", 2]}, None, "head"),
         "face": ("MeRiTA_BuildFace", {"head": ["fit", 0], "face_motion": ["follow", 0], "tied_portraits": ["tied", 0]}, None, "head"),
-        "photo_hair": ("MeRiTA_PhotoHair", {"animated_glb": ["face", 0], "head": ["fit", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
+        "photo_hair": ("MeRiTA_PortraitHair", {"animated_glb": ["face", 0], "head": ["fit", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
                                             "ear_masks": ["ears", 0], "back_hair_mask": ["back_hair", 0], "back_ear_mask": ["back_ears", 0]}, None, "head"),
         "save_head": ("SaveGLB", {"mesh": ["photo_hair", 0], "filename_prefix": "merita/animated_head"}, "RESULT: animated GLB with a moving face", "head"),
     }

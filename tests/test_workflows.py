@@ -128,7 +128,7 @@ def test_everything_after_the_portraits_works_without_glasses():
     assert readers == {clean, ask, find} and "without glasses" in head[ask]["inputs"]["prompt"]
     assert head[head[find]["inputs"]["conditioning"][0]]["inputs"]["text"] == "glasses"
     fit = nodes_of(head, "MeRiTA_FitHead")[0]
-    assert fit["portraits"] == [clean, 0] and fit["glasses"] == [clean, 1] and fit["head_crops"] == nodes_of(head, "MeRiTA_PhotoHair")[0]["head_crops"]
+    assert fit["portraits"] == [clean, 0] and fit["glasses"] == [clean, 1] and fit["head_crops"] == nodes_of(head, "MeRiTA_PortraitHair")[0]["head_crops"]
 
 
 def test_small_holes_are_closed_before_the_texture_is_made():
