@@ -2,7 +2,8 @@
 
 The MHR skeleton holds its pelvis at the height of its standard body in the rest pose. With the shorter legs of an estimated
 person the soles end centimetres above zero, and a viewer with a ground plane there shows the character floating.
-The whole skeleton is moved by one amount through the node above it: the motion itself stays as it is.
+The whole skeleton is moved by one amount through the node above it, in its fixed place and in its animated one: the motion itself
+stays as it is.
 """
 import struct
 
@@ -41,7 +42,7 @@ def stand_on_floor(source, output):
         output.write_bytes(data_out)
         return report
     n_json = struct.unpack("<I", data[12:16])[0]
-    times, local_t, local_r, parent, _ = _tracks(data, document, 20 + n_json + 8)
+    times, local_t, local_r, parent, channels = _tracks(data, document, 20 + n_json + 8)
     rot, pos = _world(local_t, local_r, parent, np.array([n.get("scale", [1, 1, 1]) for n in document["nodes"]], float))
     nodes = np.array(skin["joints"])
     world = np.concatenate([rot[:, nodes], pos[:, nodes, :, None]], 3)[:, :, 1]  # only the row that gives the height
@@ -56,5 +57,14 @@ def stand_on_floor(source, output):
     node = document["nodes"][top]
     x, y, z = node.get("translation", (0., 0., 0.))
     node["translation"] = [x, y - drop, z]
+    if (top, "translation") in channels:  # an animated place overrides the fixed one
+        start, count, width = channels[top, "translation"]
+        start -= 20 + n_json + 8
+        place = np.frombuffer(binary, np.float32, count * width, start).reshape(count, width).copy()
+        place[:, 1] -= drop
+        binary = binary[:start] + place.tobytes() + binary[start + place.nbytes:]
+        samplers = document["animations"][0]["samplers"]
+        track = next(c["sampler"] for c in document["animations"][0]["channels"] if c["target"] == {"node": top, "path": "translation"})
+        document["accessors"][samplers[track]["output"]].update(min=place.min(0).tolist(), max=place.max(0).tolist())
     _write_glb(output, document, binary)
     return {"status": "accepted", "lowered_m": round(drop, 4)}
