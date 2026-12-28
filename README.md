@@ -2,12 +2,26 @@
 
 **Me**sh, **Ri**g, **T**exturize, **A**nimate. One character sheet and one motion video become a textured, rigged and animated GLB, with ordinary ComfyUI workflows.
 
+> [!IMPORTANT]
+> ## Version 0.2.0 is a MAJOR update: now the face acts too
+>
+> In the first release the body followed the video, but the face did not move at all. Now **one ordinary video drives both the body and the face**. Any video of a person, any character of yours, one GLB out.
+>
+> - **A living face:** jaw, lips, tongue, eyelids, brows and gaze follow the actor, and the character gets the teeth, tongue and eyeballs that the generated mesh does not have.
+> - **Much better hair:** made from AI-made portraits of your own character. Glasses, caps and beards work too.
+> - **A better body:** trousers stay in one piece in a high kick, hands rest on the body where the actor's do, feet stand on the floor, and big hair no longer shrinks the character.
+> - **Still free, open source and fully local:** no mocap suit, no markers, no manual rigging, no cloud. It all runs on your own graphics card.
+>
+> The moving face is the new workflow `04_MeRiTA_Animate_Head`. It is experimental and made for short and medium hair; [long hair is out of scope](#known-limits). Characters made with 0.1.0 work as they are: just run Animate again. The AI models keep their own licences, and [two of them are not for commercial use](#before-you-use-the-results).
+>
+> **[Download 0.2.0 and read what changed](https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/tag/v0.2.0)** · [Install](#install) · [How the moving face works](#moving-face-and-hair)
+
 | Workflow | In | Out |
 |---|---|---|
 | `01_MeRiTA_Generate` | character sheet | a reusable character folder |
 | `02_MeRiTA_Animate` | character folder + motion video | animated GLB |
 | `03_MeRiTA_Full` | character sheet + motion video | both, in one Run |
-| `04_MeRiTA_Animate_Head` | character folder + its character sheet + motion video | animated GLB with a moving face and hair from AI-made portraits (optional, experimental) |
+| `04_MeRiTA_Animate_Head` **(new)** | character folder + its character sheet + motion video | animated GLB with a moving face and hair from AI-made portraits (optional, experimental) |
 
 Create a character once. After that only Animate runs: no new geometry, no new texture, and it needs none of the generation models or node packs.
 
