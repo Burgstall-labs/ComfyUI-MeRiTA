@@ -181,6 +181,7 @@ def test_the_new_face_is_built_into_the_corrected_animation(merita, tilt, figure
     used = []
     monkeypatch.setattr(pipeline, "head_mesh", lambda source, build: used.append(source))
     monkeypatch.setattr(pipeline, "pull_to_photo", lambda *a: None)
+    monkeypatch.setattr(pipeline, "grin", lambda models: np.zeros(383, np.float32))
     monkeypatch.setattr(pipeline, "build_face", lambda source, *a, **k: used.append(source))
     class Enough(Exception): pass
     def export(source, *a):

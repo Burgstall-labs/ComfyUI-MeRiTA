@@ -22,7 +22,7 @@ from .mouth_light import wall_colour
 from .neck import code, distance
 from .raster import raster, tex
 
-TEETH_BOTTOM = 0.86  # where the edge of the upper front teeth is in the open mouth of OPEN_MOUTH, as a share of the opening from the lower lip up
+TEETH_BOTTOM = 0.86  # where the edge of the upper front teeth is in the grin of pipeline.GRIN, as a share of the opening from the lower lip up
 
 
 def between_eyes(points, left, right):
@@ -62,7 +62,7 @@ def build_face(
 ):
     """src: animated GLB; folder: work folder with char.npz, fit.npz and groups.npz; portraits, tied: view name -> uint8 picture, as they are and with the hair tied back.
     drive: expression of every clip frame, relative to rest; rows after frames_in_clip are not part of the clip and are not smoothed.
-    mouth_row: row with an open mouth that places the teeth.
+    mouth_row: row with a grin that places the teeth.
     Without a drive only the wrapped head is written (first_wrap.npy)."""
     rep = {}
 

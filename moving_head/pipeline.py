@@ -44,9 +44,8 @@ from .warp_head import warp_head
 from .wrinkles import add_wrinkles
 
 FACE_VIEWS = ("front", "right", "left")
-OPEN_MOUTH = Path(__file__).with_name(
-    "open_mouth.npy"
-)  # one GNM expression with an open mouth, relative to rest: it places the teeth of every character
+# A broad grin that bares the upper teeth, as shares of GNM's own named expressions (left and right alike).
+GRIN = {"lip_corner_puller": 0.7, "lip_stretcher": 0.5, "upper_lip_raiser": 1.0, "lower_lip_depressor": 0.5}
 GAZE_FACE_PX = 200  # the gaze is followed only when the face is at least this tall in the clip
 
 
@@ -307,6 +306,16 @@ def place_clip(count, frames, begin):
     return begin, min(count, room)
 
 
+def grin(models):
+    """GRIN in the expression numbers of the fit, relative to rest: this row places the teeth of every character."""
+    named, basis = gnm.shape(models, gnm.SHAPE_OPENXR), gnm.shape(models).expression_basis
+    wanted = sum(share * named.expression_basis[named.expression_names.index(f"{name}_{side}")].astype(float) for name, share in GRIN.items() for side in "lr")
+    basis = basis.reshape(len(basis), -1).astype(float)
+    square = basis @ basis.T
+    calm = 1e-3 * np.trace(square) / len(square) * np.eye(len(square))  # keeps the numbers small where many of them could do the same
+    return np.linalg.solve(square + calm, basis @ wanted.ravel()).astype(np.float32)
+
+
 def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None):
     """Build the new face, put it into the animated character and finish it.
 
@@ -326,7 +335,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
         source = work / "held.glb"
     head_mesh(str(source), str(build))
     pull_to_photo(head / "bent.npz", first, build)
-    rows, gaze = np.concatenate([motion["expression"][:n], np.load(OPEN_MOUTH)[None]]), motion["gaze"][:n]
+    rows, gaze = np.concatenate([motion["expression"][:n], grin(models)[None]]), motion["gaze"][:n]
     report = {
         "build": build_face(str(source), str(build), str(models), portraits, tied, str(first / "photo_fit.npz"), rows, n, n, lids_of_actor=motion["lids"][:n] if "lids" in motion else None),
         "first_frame": start,
