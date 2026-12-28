@@ -21,6 +21,7 @@ from .mhr_binding.bridge import bridge_t_pose_to_motion
 from .mhr_binding.conform import conform_glb
 from .mhr_binding.contact_ik import apply_contact_ik
 from .mhr_binding.correspondence import align_generated_mesh_to_mhr
+from .mhr_binding.crotch_weight_fix import fix_crotch_weights
 from .mhr_binding.export import _write_glb, build_animated_glb
 from .mhr_binding.floor import stand_on_floor
 from .mhr_binding.hand_touch import TOUCH_KEY, hand_touch
@@ -300,7 +301,7 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
             inputs=[io.File3DGLB.Input("animated_glb"),
                     io.Boolean.Input("contact_ik", default=True, tooltip="Plant the feet, and stand the character on y = 0."),
                     io.Boolean.Input("neck_blend", default=True, tooltip="Smooth the weight seam between spine and head."),
-                    io.Boolean.Input("hem_fix", default=True, tooltip="Keep an untucked shirt hem from following a raised thigh."),
+                    io.Boolean.Input("hem_fix", default=True, tooltip="Keep an untucked shirt hem and the crotch of the trousers from following a raised thigh."),
                     io.Boolean.Input("arm_clearance", default=True, tooltip="Turn the arms out where they would sink into the character's body."),
                     io.Boolean.Input("eyelid_relax", default=True,
                                      tooltip="Needs the mediapipe package and models/mediapipe/face_landmarker.task; skipped with a warning without them."),
@@ -322,7 +323,8 @@ class MeRiTA_FinishCharacter(io.ComfyNode):
                 current = Path(directory, "neck.glb")
             if hem_fix:
                 metrics["hem_fix"] = fix_hem_weights(current, Path(directory, "hem.glb"))
-                current = Path(directory, "hem.glb")
+                metrics["crotch_fix"] = fix_crotch_weights(Path(directory, "hem.glb"), Path(directory, "crotch.glb"))
+                current = Path(directory, "crotch.glb")
             if arm_clearance:
                 data, metrics["arm_clearance"] = apply_arm_clearance(current.read_bytes(), comfy.model_management.throw_exception_if_processing_interrupted)
                 current = Path(directory, "arms.glb")

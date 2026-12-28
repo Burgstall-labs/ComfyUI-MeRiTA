@@ -29,7 +29,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - Planted feet stay put, crouches stay on the ground, and feet roll over the toes when they leave it.
 - If the video never shows the legs, the character stands on them instead of kicking about at random.
 - Arms that would sink into a wider body are turned out of it.
-- A shirt hem follows the hips instead of flapping along with the thighs, and the neck and arms bend without hard seams.
+- A shirt hem follows the hips instead of flapping along with the thighs, the crotch of the trousers stays on the pelvis in a high kick, and the neck and arms bend without hard seams.
 - Protruding eyelid rims are smoothed.
 - Every run writes a report of what these steps changed.
 
