@@ -2,6 +2,12 @@
 
 **Me**sh, **Ri**g, **T**exturize, **A**nimate. One character sheet and one motion video become a textured, rigged and animated GLB, with ordinary ComfyUI workflows.
 
+<p align="center">
+  <a href="https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/download/v0.2.0/ComfyUI-MeRiTA-0.2.0-video.mp4"><img src="docs/preview.webp" width="480" alt="MeRiTA 0.2.0: a video of a person beside the 3D character that moves its body and face in the same way, then the characters doing karate kicks"></a><br>
+  <b><a href="https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/download/v0.2.0/ComfyUI-MeRiTA-0.2.0-video.mp4">▶ Get the whole video (1 minute, 29 MB, sound on!)</a></b><br>
+  <sub>Characters, motion videos and music are AI-generated. Powered by Hi3D 1.0.</sub>
+</p>
+
 > [!IMPORTANT]
 > ## Version 0.2.0 is a MAJOR update: now the face acts too
 >
