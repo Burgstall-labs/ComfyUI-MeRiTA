@@ -329,3 +329,33 @@ def test_a_moving_camera_is_no_jump_when_the_legs_are_unseen():
 
     assert report["airborne_frames"] == 0
     assert np.abs(_world_soles(grounded, soles)).max() < 0.002
+
+
+def test_a_jerky_height_of_the_floor_foot_does_not_cost_the_feet_their_floor():
+    # A deep fighting stance; during a fast spin the measured sole jumps by 3 cm from frame to frame.
+    depth = _bump(120, 20, 90, 0.25)
+    depth[45:57] += 0.015 * (-1.0) ** np.arange(12)
+    soles = np.stack([depth, depth], axis=1)
+    pose = _standing_pose(soles, camera_heights=-depth)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted", report["decision"]
+    assert report["vertical_root"] == "softened"
+    lowest = _world_soles(grounded, soles).min(axis=1)
+    assert lowest.min() > -0.001 and lowest.max() <= 0.01 * report["body_height_m"]  # the solver's own limits
+    assert np.abs(lowest[70:]).max() < 0.01
+
+
+def test_a_softened_height_leaves_a_jump_alone():
+    tuck = _bump(120, 30, 46, 0.2)
+    shake = np.zeros(120)
+    shake[70:82] = 0.015 * (1 + (-1.0) ** np.arange(12))
+    soles = np.stack([tuck + shake, tuck + shake], axis=1)
+    pose = _standing_pose(soles, _bump(120, 28, 48, 0.35) - shake)
+
+    grounded, report = solve_ground_motion(pose, fps=24.0)
+
+    assert report["status"] == "accepted" and report["vertical_root"] == "softened", report["decision"]
+    assert report["airborne_frames"] >= 8
+    assert _world_soles(grounded, soles)[38].min() > 0.1

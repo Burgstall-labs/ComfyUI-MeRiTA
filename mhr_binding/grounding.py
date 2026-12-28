@@ -296,6 +296,26 @@ def _least_squares_root(sole_tracks, contacts, held, grounded, camera, camera_av
     return root
 
 
+def _softened_height(height, support, grounded, ground_height, body_height):
+    """The calmest height of the root that keeps the lower sole of every grounded frame on the floor.
+
+    In a fast spin the measured soles jump by centimetres from frame to frame and the root would jump with them. The sole
+    may rise by almost the limit of "feet_on_floor"; within that room the squared acceleration is made as small as
+    possible (accelerated projected gradient). Frames in the air keep their height."""
+    lowest = np.where(grounded, ground_height - support, height)
+    highest = np.where(grounded, lowest + body_height * 0.0095, height)
+    result = ahead = np.clip(height, lowest, highest)
+    pull, momentum = 0.03, 1.0  # the pull brings the sole back to the floor within about a quarter of a second
+    for _ in range(4000):
+        acceleration = np.diff(ahead, 2)
+        gradient = np.convolve(acceleration, (1.0, -2.0, 1.0)) + pull * (ahead - height)
+        moved = np.clip(ahead - gradient / (16.0 + pull), lowest, highest)  # 16: the largest curvature of a squared second difference
+        following = (1.0 + np.sqrt(1.0 + 4.0 * momentum ** 2)) / 2.0
+        ahead = moved + (momentum - 1.0) / following * (moved - result)
+        result, momentum = moved, following
+    return result
+
+
 def _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, body_height, fps):
     world = sole_tracks + root[None]
     penetration = np.maximum(ground_height - np.min(world[:, :, 1], axis=0), 0.0)
@@ -429,9 +449,12 @@ def solve_ground_motion(
         fps,
     )
     baseline_metrics = _motion_metrics(np.zeros_like(root), sole_tracks, contacts, held, grounded, ground_height, body_height, fps)
-    for horizontal in ("solved", "rejected"):  # an impossible horizontal path must not cost the feet their floor
+    # an impossible horizontal path must not cost the feet their floor, and neither must a jerky height
+    for horizontal, vertical in (("solved", "solved"), ("rejected", "solved"), ("rejected", "softened")):
         if horizontal == "rejected":
             root = root * (0.0, 1.0, 0.0)
+        if vertical == "softened":
+            root[:, 1] = _softened_height(root[:, 1], support, grounded, ground_height, body_height)
         candidate_metrics = _motion_metrics(root, sole_tracks, contacts, held, grounded, ground_height, body_height, fps)
         decision = _accept_candidate(
             ground_motion_preset,
@@ -447,6 +470,7 @@ def solve_ground_motion(
     report.update({
         "status": "accepted" if decision["accepted"] else "rolled_back",
         "horizontal_root": horizontal,
+        "vertical_root": vertical,
         "person_index": int(person_index),
         "fps": fps,
         "body_height_m": body_height,
