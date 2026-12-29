@@ -116,6 +116,8 @@ def four_bones(weights):
     if share.shape[1] == 5:
         share = share[:, :4] - share[:, 4:]
         order = order[:, :4]
+    elif lacking := max(4 - share.shape[1], 0):  # short hair may follow fewer bones than that
+        share, order = (np.pad(x, ((0, 0), (0, lacking))) for x in (share, order))
     return order, share / np.maximum(share.sum(1, keepdims=True), 1e-12)
 
 

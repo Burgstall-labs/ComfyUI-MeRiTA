@@ -116,6 +116,10 @@ def test_the_choice_of_four_bones_does_not_jump(merita):
     few = np.array([[0.7, 0.3, 0, 0, 0]])
     bones, share = four(few)
     assert sorted(bones[0, share[0] > 0]) == [0, 1] and np.allclose(sorted(share[0]), [0, 0, 0.3, 0.7])
+    for n in (1, 2, 3, 4):  # short hair can follow the head and the neck alone; the file still wants four
+        bones, share = four(np.eye(n))
+        assert bones.shape == share.shape == (n, 4) and bones.max() < n
+        assert np.allclose(share.sum(1), 1) and (bones[np.arange(n), share.argmax(1)] == np.arange(n)).all()
 
 
 def test_what_lies_deep_under_the_hair_is_found(merita):
