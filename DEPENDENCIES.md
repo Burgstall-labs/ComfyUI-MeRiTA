@@ -43,11 +43,16 @@ Folders are under `ComfyUI/models/`. Nothing is downloaded automatically.
 | `qwen_image_2.1_vae_bf16.safetensors` | `vae` | same | **Qwen Research License** | Animate Head |
 | `qwen3vl_8b_int8_convrot.safetensors` | `text_encoders` | same | Qwen3-VL-8B is Apache-2.0; the repository says Qwen Research License. **REVIEW** | Animate Head |
 | `sam3.1_multiplex_fp16.safetensors` | `checkpoints` | [Comfy-Org/sam3.1](https://huggingface.co/Comfy-Org/sam3.1) | SAM License; it also bounds some uses | Animate Head |
+| `ideogram_4.6_int8_convrot.safetensors` | `diffusion_models` | [ideogram-ai/Ideogram-4.6-dev-Comfy](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy) (accept the terms there) | **Ideogram Non-Commercial Model Agreement** | Animate Head (optional skin group) |
+| `ideogram-4.6-schematic-albedo-lora.safetensors`, `ideogram-4.6-schematic-surface-normal-lora.safetensors` | `loras/Ideogram` | [MatatabiAI/ideogram-4.6-schematic-lora](https://huggingface.co/MatatabiAI/ideogram-4.6-schematic-lora), folder `loras` | **Ideogram Non-Commercial Model Agreement** | Animate Head (optional skin group) |
+
+The optional skin group also uses `qwen3vl_8b_int8_convrot.safetensors` and `flux2-vae.safetensors` from the table.
 
 ### What this means in practice
 
 - **Generate and Full use FLUX.2 Klein base 9B.** Its licence is non-commercial. Results may be used for any purpose except training a competing model, but running the model commercially needs a licence from Black Forest Labs. It also asks for a content filter or a review of results before sharing.
 - **Animate Head uses Qwen-Image-2.1.** Its licence covers research and evaluation only; commercial use needs a separate licence from its makers. The other workflows do not use it.
+- **The skin group of Animate Head uses Ideogram 4.6** and two LoRAs for it, all non-commercial. It is optional and saved switched off.
 - **Hi3D** allows commercial use. A commercial product or service that integrates it must show "Powered by Hi3D 1.0" with a link to http://hi3d.ai/, and large products need a separate licence (200,000 monthly users or USD 1,000,000 monthly revenue). A finished 3D file alone does not carry the display duty.
 - **SAM 3D Body and SAM 3.1** have their own licence with use restrictions and terms for redistribution.
 - **Your inputs** need their own rights: the character sheet, the person in the motion video, and the video itself.
@@ -81,4 +86,7 @@ cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d  diffusion_mode
 bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9  vae/qwen_image_2.1_vae_bf16.safetensors
 8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f  text_encoders/qwen3vl_8b_int8_convrot.safetensors
 9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03  checkpoints/sam3.1_multiplex_fp16.safetensors
+065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af  diffusion_models/ideogram_4.6_int8_convrot.safetensors
+a0267d942c42d0883a7fae96c64ecca7c694d3497b095ea5d6b0e8ea60ddbe28  loras/Ideogram/ideogram-4.6-schematic-albedo-lora.safetensors
+ed3528a013a24d8d75195fa253caaf89f9354266ee23ec83b1172717c371010a  loras/Ideogram/ideogram-4.6-schematic-surface-normal-lora.safetensors
 ```

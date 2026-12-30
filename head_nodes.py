@@ -54,10 +54,14 @@ def _face_and_hair(images):
     return (images[:n], images[n:]) if len(images) == 2 * n else (images, None)
 
 
-def _portraits(images, names):
+def _views(images, names):
     if len(images) != len(names):
         raise ValueError(f"Expected {len(names)} portraits in the order {', '.join(names)}, got {len(images)}.")
-    pictures = {name: _picture(image) for name, image in zip(names, images)}
+    return {name: _picture(image) for name, image in zip(names, images)}
+
+
+def _portraits(images, names):
+    pictures = _views(images, names)
     for name, picture in pictures.items():
         if picture.shape[:2] != (1024, 1024):
             raise ValueError(f"The {name} portrait must be 1024 x 1024 pixels, not {picture.shape[1]} x {picture.shape[0]}.")
@@ -195,6 +199,46 @@ class MeRiTA_FitHead(io.ComfyNode):
         return io.NodeOutput({"folder": str(folder), "portraits": portraits, "larger": larger, "glasses": glasses[0]}, json.dumps(report, indent=1, default=float))
 
 
+class MeRiTA_TakeOutLight(io.ComfyNode):
+    """Optional: bypassed, the head and the tied portraits pass unchanged and nothing before it is made"""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="MeRiTA_TakeOutLight", display_name="Take Out Light",
+            description="Optional. Paint the face and the hair from portraits without shine and shadow, and give the skin of the moving face folds and pores that react to light. "
+                        "Bypass this node and the group before it to paint from the portraits as they are.",
+            category=CATEGORY, is_input_list=True,
+            inputs=[Head.Input("head"), io.Image.Input("tied_portraits", tooltip="The portraits with the hair tied back: front, right, left."),
+                    io.Image.Input("base_colours", tooltip="The portraits that went into Fit Face to Character as base colour maps, in the same order."),
+                    io.Image.Input("tied_base_colours", tooltip="The portraits with the hair tied back as base colour maps, in the same order."),
+                    io.Image.Input("normals", tooltip="Surface normal maps of the same portraits as base_colours: red to the right, green up, blue to the camera."),
+                    io.Mask.Input("hair_masks", tooltip="Hair in the portraits.")],
+            outputs=[Head.Output("head"), io.Image.Output("tied_portraits", is_output_list=True)],
+        )
+
+    @classmethod
+    def execute(cls, head, tied_portraits, base_colours, tied_base_colours, normals, hair_masks):
+        from .moving_head.pipeline import plain_portraits
+        head, sets = head[0], []
+        for images in (base_colours, tied_base_colours, normals):
+            face, larger = _face_and_hair(images)
+            sets.append([_views(face, FACE_VIEWS), larger and _views(larger, FACE_VIEWS)])
+        hair, larger_hair = _face_and_hair(hair_masks)
+        hair = _masks(hair, FACE_VIEWS)
+        tied, larger_tied = _face_and_hair(tied_portraits)
+        plain = lambda *a: plain_portraits(head["folder"], _models(), *a)
+        portraits, tied = plain(head["portraits"], sets[0][0], hair), plain(_portraits(tied, FACE_VIEWS), sets[1][0])
+        larger = head.get("larger")
+        if larger:
+            if not (sets[0][1] and larger_hair):
+                raise ValueError("Long hair has six portraits: base_colours and hair_masks need all of them.")
+            larger = plain_portraits(None, None, larger, sets[0][1], _masks(larger_hair, FACE_VIEWS))
+        skin = {"portraits": head["portraits"], "normals": sets[2][0], "hair": hair}
+        tied = [torch.from_numpy(tied[name].astype(np.float32) / 255)[None] for name in FACE_VIEWS]
+        return io.NodeOutput({**head, "portraits": portraits, "larger": larger, "skin": skin}, [*tied, *(larger_tied or [])])
+
+
 class MeRiTA_FollowFace(io.ComfyNode):
     @classmethod
     def define_schema(cls):
@@ -241,7 +285,7 @@ class MeRiTA_BuildFace(io.ComfyNode):
         with TemporaryDirectory(prefix="merita_face_", dir=_temp()) as folder:
             out = Path(folder, "face.glb")
             report = make_face(head["folder"], folder, face_motion[0], head["portraits"], tied, _models(), out,
-                               comfy.model_management.throw_exception_if_processing_interrupted)
+                               comfy.model_management.throw_exception_if_processing_interrupted, head.get("skin"))
             data, report["glb_repairs"] = conform_glb(out.read_bytes())
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 
@@ -275,4 +319,4 @@ class MeRiTA_PortraitHair(io.ComfyNode):
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 
 
-HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_TakeOffGlasses, MeRiTA_FitHead, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PortraitHair]
+HEAD_NODES = [MeRiTA_HeadCrops, MeRiTA_TakeOffGlasses, MeRiTA_FitHead, MeRiTA_TakeOutLight, MeRiTA_FollowFace, MeRiTA_BuildFace, MeRiTA_PortraitHair]

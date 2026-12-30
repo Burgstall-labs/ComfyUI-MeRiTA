@@ -30,8 +30,14 @@ def shape(graph, skip=()):
 @pytest.mark.parametrize("name", NAMES)
 def test_ui_and_api_files_hold_the_same_nodes(name):
     ui = json.loads((WORKFLOWS / f"{name}.json").read_text())
-    assert sorted((str(n["id"]), n["type"]) for n in ui["nodes"] if n["type"] != "MarkdownNote") == sorted((k, n["class_type"]) for k, n in api(name).items())
-    assert all(n["mode"] == 0 for n in ui["nodes"])
+    used = [n for n in ui["nodes"] if n["mode"] == 0]
+    assert sorted((str(n["id"]), n["type"]) for n in used if n["type"] != "MarkdownNote") == sorted((k, n["class_type"]) for k, n in api(name).items())
+    # only the group that says so is saved bypassed, and all of it
+    spots = [g["bounding"] for g in ui["groups"] if g["title"].startswith("OPTIONAL")]
+    inside = lambda n: any(x <= n["pos"][0] < x + w and y <= n["pos"][1] < y + h for x, y, w, h in spots)
+    assert len(spots) == (name == "04_MeRiTA_Animate_Head")
+    assert {n["id"] for n in ui["nodes"] if n["mode"] == 4} == {n["id"] for n in ui["nodes"] if inside(n) and n["type"] != "MarkdownNote"}
+    assert all(n["mode"] in (0, 4) for n in ui["nodes"])
     titles = [g["title"] for g in ui["groups"]]
     assert any(t.startswith("INPUT") for t in titles) and any(t.startswith("RESULT") for t in titles)
 
@@ -48,6 +54,20 @@ def test_the_head_workflow_says_how_to_check_the_portraits_and_names_the_licence
     group = next(g["bounding"] for g in ui["groups"] if g["title"].startswith("Portraits"))
     text = [n["widgets_values"][0] for n in notes if group[0] <= n["pos"][0] < group[0] + group[2]]
     assert len(text) == 1 and "Preview Image" in text[0] and "research" in text[0] and "seed" in text[0]
+
+
+def test_the_optional_skin_group_runs_only_when_it_is_switched_on():
+    """bypassed, a node hands on its first input of the same kind: the head and the tied portraits must stand first"""
+    graph, ui = api("04_MeRiTA_Animate_Head"), json.loads((WORKFLOWS / "04_MeRiTA_Animate_Head.json").read_text())
+    assert not [n for n in graph.values() if n["class_type"] == "MeRiTA_TakeOutLight" or "ideogram" in json.dumps(n["inputs"]).lower()]
+    fit = next(k for k, n in graph.items() if n["class_type"] == "MeRiTA_FitHead")
+    assert nodes_of(graph, "MeRiTA_BuildFace")[0]["head"] == nodes_of(graph, "MeRiTA_PortraitHair")[0]["head"] == [fit, 0]
+    node = next(n for n in ui["nodes"] if n["type"] == "MeRiTA_TakeOutLight")
+    first = {i["type"]: i["name"] for i in reversed(node["inputs"])}
+    assert [first[o["type"]] for o in node["outputs"]] == ["head", "tied_portraits"]
+    kinds = {n["type"] for n in ui["nodes"] if n["mode"] == 4}
+    assert {"UNETLoader", "LoraLoaderModelOnly", "ReferenceMultiLatent", "Ideogram4Scheduler", "MeRiTA_TakeOutLight"} <= kinds
+    assert any(n["type"] == "MarkdownNote" and "Ctrl+B" in n["widgets_values"][0] and "non-commercial" in n["widgets_values"][0] for n in ui["nodes"])
 
 
 def test_the_readme_counts_the_nodes_right():

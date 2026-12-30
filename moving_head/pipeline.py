@@ -316,9 +316,22 @@ def grin(models):
     return np.linalg.solve(square + calm, basis @ wanted.ravel()).astype(np.float32)
 
 
-def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None):
+def plain_portraits(head, models, portraits, colours, hair=None):
+    """Portraits without the light of their picture. head: folder of the fitted head, or None for pictures that it was not fitted to; colours: their base colours; hair: masks, or None when it is tied back"""
+    from .skin_light import eyes_in_portraits, take_out_light
+
+    eyes = {}
+    if head is not None:
+        first = Path(head) / "first"
+        with np.load(first / "photo_fit.npz") as fit, np.load(first / "groups.npz") as groups:
+            eyes = eyes_in_portraits(dict(fit), dict(groups), gnm.shape(models).triangles)
+    return take_out_light(portraits, colours, eyes, hair)
+
+
+def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None, skin=None):
     """Build the new face, put it into the animated character and finish it.
 
+    skin: the portraits with their light, pictures of their surface normals and hair masks, for folds and pores in the skin; or None.
     The clip starts with the motion video: over the last frames before it (the bridge from the rest pose) the face leads from rest to its first expression.
     """
     head, work = Path(head), Path(work)
@@ -353,9 +366,16 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     colour_teeth(step(4), str(build), str(models), step(5))
     tone_eye_white(step(5), str(build), step(6))
     light_mouth(step(6), str(build), step(7))
-    tidy(step(7), str(out))
-    for k in range(8):
-        Path(step(k)).unlink()
+    last = step(7)
+    if skin:
+        from .skin_detail import add_skin_detail
+
+        checkpoint()
+        report["skin"] = add_skin_detail(last, str(build), str(first), skin["portraits"], skin["normals"], skin["hair"], step(8))
+        last = step(8)
+    tidy(last, str(out))
+    for k in range(9):
+        Path(step(k)).unlink(missing_ok=True)
     (work / "held.glb").unlink(missing_ok=True)
     return report
 

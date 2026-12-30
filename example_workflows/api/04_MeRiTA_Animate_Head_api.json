@@ -858,7 +858,7 @@
    "title": "MeRiTA_FollowFace"
   }
  },
- "47": {
+ "74": {
   "class_type": "MeRiTA_BuildFace",
   "inputs": {
    "head": [
@@ -878,11 +878,11 @@
    "title": "MeRiTA_BuildFace"
   }
  },
- "48": {
+ "75": {
   "class_type": "MeRiTA_PortraitHair",
   "inputs": {
    "animated_glb": [
-    "47",
+    "74",
     0
    ],
    "head": [
@@ -918,12 +918,12 @@
    "title": "MeRiTA_PortraitHair"
   }
  },
- "49": {
+ "76": {
   "class_type": "SaveGLB",
   "inputs": {
    "filename_prefix": "merita/animated_head",
    "mesh": [
-    "48",
+    "75",
     0
    ]
   },

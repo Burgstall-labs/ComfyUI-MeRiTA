@@ -23,6 +23,8 @@ code from the projects below; it calls them when they are installed.
   MediaPipe (Apache-2.0)            https://github.com/google-ai-edge/mediapipe
   GNM (Apache-2.0)                  https://github.com/google/GNM
   Qwen-Image-2.1 (Qwen Research)    https://huggingface.co/Qwen/Qwen-Image-2.1
+  Ideogram 4.6 (non-commercial)     https://huggingface.co/ideogram-ai/Ideogram-4.6-dev
+  Ideogram schematic LoRAs (non-commercial) https://huggingface.co/MatatabiAI/ideogram-4.6-schematic-lora
   SAM 3.1 (SAM License)             https://huggingface.co/facebook/sam3.1
 
 Powered by Hi3D 1.0 - http://hi3d.ai/

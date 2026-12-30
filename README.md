@@ -66,7 +66,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 
 ### What is new here
 
-The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 19 nodes that line up the models, each with its own idea of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
+The large models come from others, and they are excellent: Pixal3D, Hi3D, UltraTex and SAM 3D Body are all credited [below](#upstream-projects-and-licences). MeRiTA is what makes them work as one chain: 20 nodes that line up the models, each with its own idea of scale and pose, bind the result to a skeleton, and repair what goes wrong when a generated, dressed character has to move like a real person.
 
 It took from July to December 2026 and more than 200 logged test runs. Three findings did the most:
 
@@ -80,7 +80,7 @@ We also tried and dropped other routes, among them SkinTokens for the skinning, 
 
 The texture step runs **FLUX.2 Klein base 9B**, which Black Forest Labs publishes under a **non-commercial licence**. Read that licence before using Generate or Full for paid work. The other models have their own terms; see [Upstream projects and licences](#upstream-projects-and-licences). Commercial products that integrate Hi3D must show "Powered by Hi3D 1.0".
 
-The optional workflow 04 makes its portraits with **Qwen-Image-2.1**, whose licence allows research and evaluation only. Commercial use needs a licence from its makers.
+The optional workflow 04 makes its portraits with **Qwen-Image-2.1**, whose licence allows research and evaluation only. Commercial use needs a licence from its makers. Its optional skin step, switched off by default, runs **Ideogram 4.6**, which is for non-commercial use only.
 
 ## Install
 
@@ -165,6 +165,12 @@ Look at the portraits before you use the result: the character gets the face the
 
 Image models often draw the face a little wider in a small sheet than in the picture the sheet was made from. If you still have that larger picture of the standing figure, load it with a Load Image node and connect it to `front` of *Crop Heads* in place of the front view of the sheet. On our test character the face was then 3 % narrower and the eyes 2 % closer together, which is nearer to the original picture.
 
+### Better skin (optional)
+
+Portraits come with the light of a photo studio: shine on the forehead, shadow beside the nose. Painted on a face, that light stays when the head turns. The group *OPTIONAL: skin without light* takes it out. **Ideogram 4.6** with two LoRAs makes a base colour picture and a surface normal picture of each portrait, *Take Out Light* paints the face from the first, and *Build Moving Face* turns the second into folds and pores that react to the lights of your scene. The shape and the movement of the face do not change.
+
+The group is saved switched off. Install its models ([DEPENDENCIES.md](DEPENDENCIES.md)), select its nodes and press **Ctrl+B**. It makes nine more pictures, which took about 3 minutes on an RTX 5090. Ideogram 4.6 and the LoRAs are for **non-commercial use only**. The folds are drawn by an image model: look for wrinkles that your character should not have, and change the seed or leave the group off if you find some.
+
 ## Output
 
 `output/merita/animated_00001_.glb` holds the mesh, 4096 px texture, skeleton and animation, in metres. `animated_00001_.json` beside it reports what the finishing steps did. Workflow 04 also saves `animated_head_00001_.glb`, about 240 to 420 MB because of the hair strands and the expressions.
@@ -222,6 +228,8 @@ This package holds only its own code. It calls the projects below when you have 
 | [GNM](https://github.com/google/GNM) head model, GLR and GMR | Google | Apache-2.0 | head shape with mouth, teeth, tongue and eyes, also inside the exported GLB; face landmarks and expressions from pictures | Animate Head |
 | [Qwen-Image-2.1](https://huggingface.co/Qwen/Qwen-Image-2.1) | Hangzhou Tongyi Laboratory Technology Co., Ltd. | **Qwen Research License** | the portraits. Running it is limited to research and evaluation | Animate Head |
 | [Qwen3-VL-8B](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) | Alibaba Cloud | Apache-2.0 | text encoder of the portraits | Animate Head |
+| [Ideogram 4.6](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) | Ideogram | **Ideogram Non-Commercial Model Agreement** | pictures of the skin without light and of its surface | Animate Head (optional, off by default) |
+| [Schematic LoRAs for Ideogram 4.6](https://huggingface.co/MatatabiAI/ideogram-4.6-schematic-lora) | MatatabiAI | **Ideogram Non-Commercial Model Agreement** | the same | Animate Head (optional, off by default) |
 | [SAM 3.1](https://huggingface.co/facebook/sam3.1) | Meta | SAM License, with use restrictions | finds hair and ears in the portraits | Animate Head |
 
 ### Software
@@ -252,6 +260,7 @@ This package holds only its own code. It calls the projects below when you have 
 
 - **FLUX.2 Klein 9B:** only Generate and Full run it; Animate does not. The licence allows the finished results to be used for any purpose, also commercially, except to train a competing model. It requires a content filter or a review of the results before you share them, and an AI disclosure where the law asks for one. Commercial use of the model needs a licence from [Black Forest Labs](https://bfl.ai/licensing).
 - **Qwen-Image-2.1:** only workflow 04 runs it. The licence allows research and evaluation; for commercial use ask its makers for a licence. If you use its results to train or improve an AI model that you distribute, the documentation of that model must say "Built with Qwen" or "Improved using Qwen".
+- **Ideogram 4.6 and the schematic LoRAs:** only the optional skin group of workflow 04 runs them, and it is saved switched off. The licence is non-commercial.
 - **Hi3D:** commercial use is allowed. A commercial product or service that integrates it must show "Powered by Hi3D 1.0" with the link above, and one with over 200,000 monthly users or at least USD 1,000,000 monthly revenue needs a separate licence. A finished 3D file does not carry the display duty.
 - **SAM 3D Body, SAM 3.1 and DINOv3:** commercial use is allowed. Military, weapons, nuclear and espionage uses are not, and a research publication must acknowledge them. Passing the weights on requires their licence text.
 

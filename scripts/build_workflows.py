@@ -123,6 +123,33 @@ NO_GLASSES = ("Same photo of the same person, but without glasses: the whole eye
               "skin tone, skin texture, head angle, head size, position and framing. Even soft frontal lighting without shadows or shiny highlights on the skin. Plain white background.")
 
 
+def without_light():
+    """Optional group: base colours of the portraits and pictures of their surface normals, from two LoRAs for Ideogram 4.6"""
+    say = {"colours": ("albedo", "Generate a base color map of the input image."),
+           "normals": ("surface-normal", "Generate a surface normal map of the input image. Red points right, green points up, and blue points toward the camera; "
+                                         "a surface facing the camera is lavender blue.")}
+    nodes = {
+        "ideo": ("UNETLoader", {"unet_name": "ideogram_4.6_int8_convrot.safetensors", "weight_dtype": "default"}, None, "skin"),
+        "ideo_clip": ("CLIPLoader", {"clip_name": "qwen3vl_8b_int8_convrot.safetensors", "type": "ideogram4", "device": "default"}, None, "skin"),
+        "ideo_vae": ("VAELoader", {"vae_name": "flux2-vae.safetensors"}, None, "skin"),
+        "ideo_noise": ("RandomNoise", {"noise_seed": 1234}, None, "skin"), "ideo_euler": ("KSamplerSelect", {"sampler_name": "euler"}, None, "skin"),
+        "ideo_steps": ("Ideogram4Scheduler", {"steps": 12, "width": 2048, "height": 2048, "mu": 1.25, "std": 2.25, "alpha": 0.25}, None, "skin"),
+        "ideo_size": ("EmptyLatentImage", {"width": 2048, "height": 2048, "batch_size": 1}, None, "skin")}
+    for what, (lora, text) in say.items():
+        nodes[f"lora_{what}"] = ("LoraLoaderModelOnly", {"model": ["ideo", 0], "lora_name": f"Ideogram/ideogram-4.6-schematic-{lora}-lora.safetensors", "strength_model": 1.0}, f"LoRA: {lora}", "skin")
+        nodes[f"text_{what}"] = ("CLIPTextEncode", {"clip": ["ideo_clip", 0], "text": text}, f"Prompt: {lora}", "skin")
+    for name, source, what, title in (("plain", "clean", "colours", "base colours"), ("plain_tied", "tied", "colours", "base colours with the hair tied back"), ("drawn", "clean", "normals", "surface normals")):
+        nodes |= {
+            f"large_{name}": ("ImageScale", {"image": [source, 0], "upscale_method": "lanczos", "width": 2048, "height": 2048, "crop": "disabled"}, None, "skin"),
+            f"look_{name}": ("ReferenceMultiLatent", {"positive": [f"text_{what}", 0], "vae": ["ideo_vae", 0], "resolution": "keep resolution", "images.image0": [f"large_{name}", 0]}, None, "skin"),
+            f"guide_{name}": ("BasicGuider", {"model": [f"lora_{what}", 0], "conditioning": [f"look_{name}", 0]}, None, "skin"),
+            f"s_{name}": ("SamplerCustomAdvanced", {"noise": ["ideo_noise", 0], "guider": [f"guide_{name}", 0], "sampler": ["ideo_euler", 0], "sigmas": ["ideo_steps", 0],
+                                                    "latent_image": ["ideo_size", 0]}, f"Sample {title}", "skin"),
+            name: ("VAEDecode", {"samples": [f"s_{name}", 0], "vae": ["ideo_vae", 0]}, title[0].upper() + title[1:], "skin")}
+    return {**nodes, "no_light": ("MeRiTA_TakeOutLight", {"head": ["fit", 0], "tied_portraits": ["tied", 0], "base_colours": ["plain", 0], "tied_base_colours": ["plain_tied", 0],
+                                                          "normals": ["drawn", 0], "hair_masks": ["hair", 0]}, None, "skin")}
+
+
 def head():
     """Animated GLB (node "finish") + character sheet -> moving face, and hair from the portraits. `face_views` is a list: the nodes after it run once per view."""
     def portrait(name, image, text, title, seed, latent=None):
@@ -159,8 +186,9 @@ def head():
         **find("back_hair", ["back", 0], "say_hair", "Hair, back"), **find("back_ears", ["back", 0], "say_ear", "Ears, back"),
         "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["clean", 0], "head_crops": ["crops", 2], "device": "gpu", "glasses": ["clean", 1]}, None, "head"),
         "follow": ("MeRiTA_FollowFace", {"head": ["fit", 0], "frames": ["frames", 0], "device": "gpu", "fps": ["frames", 2]}, None, "head"),
-        "face": ("MeRiTA_BuildFace", {"head": ["fit", 0], "face_motion": ["follow", 0], "tied_portraits": ["tied", 0]}, None, "head"),
-        "photo_hair": ("MeRiTA_PortraitHair", {"animated_glb": ["face", 0], "head": ["fit", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
+        **without_light(),
+        "face": ("MeRiTA_BuildFace", {"head": ["no_light", 0], "face_motion": ["follow", 0], "tied_portraits": ["no_light", 1]}, None, "head"),
+        "photo_hair": ("MeRiTA_PortraitHair", {"animated_glb": ["face", 0], "head": ["no_light", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
                                             "ear_masks": ["ears", 0], "back_hair_mask": ["back_hair", 0], "back_ear_mask": ["back_ears", 0]}, None, "head"),
         "save_head": ("SaveGLB", {"mesh": ["photo_hair", 0], "filename_prefix": "merita/animated_head"}, "RESULT: animated GLB with a moving face", "head"),
     }
@@ -174,8 +202,10 @@ def workflows():
 
 GROUPS = {"input": "INPUT: character sheet", "views": "Views and masks", "pixal": "Coarse shape (Pixal3D)", "detail": "Surface detail (Hi3D)",
           "texture": "Texture (UltraTex)", "save": "RESULT: reusable character", "input_motion": "INPUT: motion", "motion": "Motion (SAM 3D Body)",
-          "rig": "RESULT: rig and animation", "portraits": "Portraits (Qwen Image 2.1)", "masks": "Glasses, hair and ears (SAM 3)", "head": "RESULT: moving face and hair"}
-COLUMNS = {"input": 1, "views": 2, "pixal": 5, "detail": 1, "texture": 3, "save": 1, "input_motion": 1, "motion": 3, "rig": 1, "portraits": 4, "masks": 2, "head": 1}
+          "rig": "RESULT: rig and animation", "portraits": "Portraits (Qwen Image 2.1)", "masks": "Glasses, hair and ears (SAM 3)", "skin": "OPTIONAL: skin without light, with folds and pores (Ideogram 4.6)",
+          "head": "RESULT: moving face and hair"}
+OFF = {"skin"}  # groups that are saved bypassed
+COLUMNS = {"input": 1, "views": 2, "pixal": 5, "detail": 1, "texture": 3, "save": 1, "input_motion": 1, "motion": 3, "rig": 1, "portraits": 4, "masks": 2, "skin": 5, "head": 1}
 
 
 def api_graph(nodes):
@@ -219,12 +249,17 @@ ARRANGE = """async ([api, plan, notes]) => {
   return [ui, (await window.app.graphToPrompt()).output];
 }"""
 RELOAD = "async (ui) => { await window.app.loadGraphData(ui); await new Promise(r => setTimeout(r, 500)); return [window.app.graph.serialize(), (await window.app.graphToPrompt()).output]; }"
+BYPASS = """async ([ids]) => { for (const id of ids) window.app.graph.getNodeById(id).mode = 4;
+  const ui = window.app.graph.serialize(); ui.extra = {}; return [ui, (await window.app.graphToPrompt()).output]; }"""
 NOTES = {
     "INPUT: character sheet": {"width": 420, "height": 330, "text": "## Character sheet\nOne image, four full-body figures side by side on a plain light background:\n\n**front · right side · back · left side**\n\n"
         "- *Right side* means the character's right side: the nose points to the **right** edge of the image.\n- *Left side*: the nose points to the **left**.\n"
         "- Arms about 55° out from the body, fingers apart, lips closed.\n- The same pose in all four views, with empty background between the figures."},
     "INPUT: motion": {"width": 420, "height": 230, "text": "## Motion\nOne person, whole body and feet in view, one uncut shot.\n\nThe animation keeps the video's frame rate and speed. "
         "It starts with 12 frames of rest pose and 24 frames of transition."},
+    "OPTIONAL: skin without light, with folds and pores (Ideogram 4.6)": {"width": 720, "height": 230, "text": "## Better skin (off)\nTakes shine and shadow out of the portraits before the face is painted, "
+        "and gives the skin folds and pores that react to the light of your scene. About 3 minutes more.\n\nTo use it, select the nodes of this group and press *Ctrl+B*. The model files are listed in the README.\n\n"
+        "**Ideogram 4.6 and the two LoRAs are for non-commercial use only.**"},
     "Portraits (Qwen Image 2.1)": {"width": 720, "height": 250, "text": "## Portraits\nThe character gets the face that these portraits show, and every run draws new ones. "
         "To see them, connect a *Preview Image* node to each *VAE Decode*. When you like them, set the four seeds to *fixed*.\n\n"
         "**Qwen-Image-2.1 is licensed for research and evaluation only.** The model files are listed in the README.\n\n"
@@ -266,6 +301,19 @@ def with_defaults(api, prompt, object_info):
     return {key: {"class_type": n["class_type"], "inputs": prompt[key]["inputs"], "_meta": n["_meta"]} for key, n in api.items()}
 
 
+def without(api, off):
+    """The prompt without bypassed nodes: their readers get what goes into the first input of the same kind"""
+    passes = {"MeRiTA_TakeOutLight": ("head", "tied_portraits")}
+
+    def source(link):
+        while link[0] in off:
+            node = api[link[0]]
+            link = node["inputs"][passes[node["class_type"]][link[1]]]
+        return link
+
+    return {k: {**n, "inputs": {i: source(v) if isinstance(v, list) else v for i, v in n["inputs"].items()}} for k, n in api.items() if k not in off}
+
+
 def main(server, *names):
     from playwright.sync_api import sync_playwright
     TARGET.mkdir(exist_ok=True)
@@ -286,6 +334,13 @@ def main(server, *names):
             ui, prompt = page.evaluate(ARRANGE, [api, plan, NOTES])
             drop_previews(prompt, object_info)
             api = with_defaults(api, prompt, object_info)
+            off = {str(ids[k]) for k, n in nodes.items() if n[3] in OFF}
+            if off:
+                ui, prompt = page.evaluate(BYPASS, [[int(k) for k in off]])
+                drop_previews(prompt, object_info)
+                api = without(api, off)
+                if comparable(prompt) != comparable(api):
+                    raise SystemExit(f"{name}: the frontend bypasses the optional nodes in another way")
             again, reloaded = page.evaluate(RELOAD, ui)
             drop_previews(reloaded, object_info)
             if comparable(reloaded) != comparable(api) or len(again["nodes"]) != len(ui["nodes"]) or len(again["groups"]) != len(ui["groups"]):
