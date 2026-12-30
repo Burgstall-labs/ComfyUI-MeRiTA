@@ -328,10 +328,11 @@ def plain_portraits(head, models, portraits, colours, hair=None):
     return take_out_light(portraits, colours, eyes, hair)
 
 
-def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None, skin=None):
+def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambda: None, skin=None, wrinkle_colour=False):
     """Build the new face, put it into the animated character and finish it.
 
     skin: the portraits with their light, pictures of their surface normals and hair masks, for folds and pores in the skin; or None.
+    wrinkle_colour: darken the wrinkles as they deepen; some programs then play no animation at all.
     The clip starts with the motion video: over the last frames before it (the bridge from the rest pose) the face leads from rest to its first expression.
     """
     head, work = Path(head), Path(work)
@@ -358,7 +359,7 @@ def make_face(head, work, motion, portraits, tied, models, out, checkpoint=lambd
     checkpoint()
     step = lambda k: str(work / f"step{k}.glb")
     export_face(str(source), str(build), str(models), gaze, step(0), start, n, fps)
-    add_wrinkles(step(0), str(build), str(models), step(1), start, n, fps)
+    add_wrinkles(step(0), str(build), str(models), step(1), start, n, fps, wrinkle_colour)
     checkpoint()
     add_cornea(step(1), str(build), step(2))
     colour_lips(step(2), str(build), step(3))

@@ -22,17 +22,17 @@ def load(p):
 def accessor(d, b, i):
     a = d["accessors"][i]
     k = SIZES[a["type"]]
-    if "bufferView" not in a:  # zeros but for the listed ones
+    if "bufferView" in a:
+        v = d["bufferViews"][a["bufferView"]]
+        o = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        assert "byteStride" not in v or v["byteStride"] == k * np.dtype(COMPONENTS[a["componentType"]]).itemsize
+        x = np.frombuffer(b, COMPONENTS[a["componentType"]], a["count"] * k, o).reshape(-1, k).copy()
+    else:
         x = np.zeros((a["count"], k), COMPONENTS[a["componentType"]])
-        if s := a.get("sparse"):
-            part = lambda q, t, n: np.frombuffer(b, COMPONENTS[t], s["count"] * n, d["bufferViews"][q["bufferView"]].get("byteOffset", 0) + q.get("byteOffset", 0))
-            x[part(s["indices"], s["indices"]["componentType"], 1)] = part(s["values"], a["componentType"], k).reshape(-1, k)
-        return x if k > 1 else x.ravel()
-    v = d["bufferViews"][a["bufferView"]]
-    o = v.get("byteOffset", 0) + a.get("byteOffset", 0)
-    assert "byteStride" not in v or v["byteStride"] == k * np.dtype(COMPONENTS[a["componentType"]]).itemsize
-    x = np.frombuffer(b, COMPONENTS[a["componentType"]], a["count"] * k, o)
-    return x.reshape(-1, k).copy() if k > 1 else x.copy()
+    if s := a.get("sparse"):  # only the listed ones differ
+        part = lambda q, t, n: np.frombuffer(b, COMPONENTS[t], s["count"] * n, d["bufferViews"][q["bufferView"]].get("byteOffset", 0) + q.get("byteOffset", 0))
+        x[part(s["indices"], s["indices"]["componentType"], 1)] = part(s["values"], a["componentType"], k).reshape(-1, k)
+    return x if k > 1 else x.ravel()
 
 
 def image(d, b, i=0):
@@ -46,6 +46,7 @@ class Writer:
 
     def __init__(self, d, b):
         self.d, self.b = d, b
+        self.nothing = {}  # bytes per row, bytes -> view of zeros
 
     def view(self, data, target=None):
         while len(self.b) % 4:
@@ -68,14 +69,20 @@ class Writer:
         return len(self.d["accessors"]) - 1
 
     def sparse(self, where, x, count, typ):
-        """an accessor of zeros but for x (float32) at the rows `where` (rising)"""
-        a = {"componentType": 5126, "count": int(count), "type": typ}
+        """an accessor of zeros but for x (float32) at the rows `where` (rising).
+        glTF lets a file leave out the zeros and offsets of 0, but F3D (VTK) then refuses to open it: both are written out, the zeros once for all"""
+        row = 4 * SIZES[typ]
+        size = row, row * int(count)
+        if size not in self.nothing:
+            self.nothing[size] = self.view(bytes(size[1]), 34962)
+            self.d["bufferViews"][-1]["byteStride"] = row
+        a = {"bufferView": self.nothing[size], "byteOffset": 0, "componentType": 5126, "count": int(count), "type": typ}
         if len(where):
             rows = where.astype("<u2" if count <= 65535 else "<u4")
             a["sparse"] = {
                 "count": len(where),
-                "indices": {"bufferView": self.view(rows.tobytes()), "componentType": 5123 if count <= 65535 else 5125},
-                "values": {"bufferView": self.view(np.ascontiguousarray(x, "<f4").tobytes())},
+                "indices": {"bufferView": self.view(rows.tobytes()), "byteOffset": 0, "componentType": 5123 if count <= 65535 else 5125},
+                "values": {"bufferView": self.view(np.ascontiguousarray(x, "<f4").tobytes()), "byteOffset": 0},
             }
         self.d["accessors"].append(a)
         return len(self.d["accessors"]) - 1

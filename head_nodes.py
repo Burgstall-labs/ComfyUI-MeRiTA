@@ -274,18 +274,20 @@ class MeRiTA_BuildFace(io.ComfyNode):
             description="Replace the face of the animated character with one that has a mouth, teeth, tongue, eyes and lids, and let it follow the face motion.",
             category=CATEGORY, is_input_list=True,
             inputs=[Head.Input("head"), FaceMotion.Input("face_motion"),
-                    io.Image.Input("tied_portraits", tooltip="The same three portraits with the hair tied back: front, right, left.")],
+                    io.Image.Input("tied_portraits", tooltip="The same three portraits with the hair tied back: front, right, left."),
+                    io.Boolean.Input("wrinkle_colour", default=False, optional=True, tooltip="Darken the wrinkles as they deepen. This uses the glTF extension KHR_animation_pointer: "
+                                     "some programs, F3D for one, then play no animation at all. Off: the wrinkles are a little fainter, and the file is smaller.")],
             outputs=[io.File3DGLB.Output("animated_glb"), io.String.Output("report")],
         )
 
     @classmethod
-    def execute(cls, head, face_motion, tied_portraits):
+    def execute(cls, head, face_motion, tied_portraits, wrinkle_colour=(False,)):
         from .moving_head.pipeline import make_face
         head, tied = head[0], _portraits(_face_and_hair(tied_portraits)[0], FACE_VIEWS)
         with TemporaryDirectory(prefix="merita_face_", dir=_temp()) as folder:
             out = Path(folder, "face.glb")
             report = make_face(head["folder"], folder, face_motion[0], head["portraits"], tied, _models(), out,
-                               comfy.model_management.throw_exception_if_processing_interrupted, head.get("skin"))
+                               comfy.model_management.throw_exception_if_processing_interrupted, head.get("skin"), wrinkle_colour[0])
             data, report["glb_repairs"] = conform_glb(out.read_bytes())
         return io.NodeOutput(Types.File3D(BytesIO(data), file_format="glb"), json.dumps(report, indent=1, default=float))
 

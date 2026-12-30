@@ -187,7 +187,7 @@ def head():
         "fit": ("MeRiTA_FitHead", {"animated_glb": ["finish", 0], "portraits": ["clean", 0], "head_crops": ["crops", 2], "device": "gpu", "glasses": ["clean", 1]}, None, "head"),
         "follow": ("MeRiTA_FollowFace", {"head": ["fit", 0], "frames": ["frames", 0], "device": "gpu", "fps": ["frames", 2]}, None, "head"),
         **without_light(),
-        "face": ("MeRiTA_BuildFace", {"head": ["no_light", 0], "face_motion": ["follow", 0], "tied_portraits": ["no_light", 1]}, None, "head"),
+        "face": ("MeRiTA_BuildFace", {"head": ["no_light", 0], "face_motion": ["follow", 0], "tied_portraits": ["no_light", 1], "wrinkle_colour": False}, None, "head"),
         "photo_hair": ("MeRiTA_PortraitHair", {"animated_glb": ["face", 0], "head": ["no_light", 0], "head_crops": ["crops", 2], "back_portrait": ["back", 0], "hair_masks": ["hair", 0],
                                             "ear_masks": ["ears", 0], "back_hair_mask": ["back_hair", 0], "back_ear_mask": ["back_ears", 0]}, None, "head"),
         "save_head": ("SaveGLB", {"mesh": ["photo_hair", 0], "filename_prefix": "merita/animated_head"}, "RESULT: animated GLB with a moving face", "head"),

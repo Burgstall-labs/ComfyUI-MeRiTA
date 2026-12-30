@@ -1,5 +1,5 @@
 {
- "id": "c9c44995-d3d4-4b3f-bafc-42c5394ecc14",
+ "id": "6f6b6452-4c50-4bf8-8ae7-7a785dbd4aa4",
  "revision": 0,
  "last_node_id": 79,
  "last_link_id": 158,
@@ -9563,7 +9563,7 @@
    ],
    "size": [
     340,
-    66
+    98
    ],
    "flags": {},
    "order": 76,
@@ -9617,6 +9617,23 @@
      "type": "IMAGE",
      "pos": null,
      "link": 149
+    },
+    {
+     "color_off": null,
+     "color_on": null,
+     "dir": null,
+     "label": null,
+     "localized_name": "wrinkle_colour",
+     "locked": null,
+     "name": "wrinkle_colour",
+     "nameLocked": null,
+     "removable": null,
+     "shape": 7,
+     "type": "BOOLEAN",
+     "widget": {
+      "name": "wrinkle_colour"
+     },
+     "link": null
     }
    ],
    "outputs": [
@@ -9655,14 +9672,20 @@
      "links": null
     }
    ],
-   "title": "MeRiTA_BuildFace"
+   "title": "MeRiTA_BuildFace",
+   "widgets_values": [
+    false
+   ],
+   "widgets_values_named": {
+    "wrinkle_colour": false
+   }
   },
   {
    "id": 75,
    "type": "MeRiTA_PortraitHair",
    "pos": [
     6540,
-    542
+    574
    ],
    "size": [
     340,
@@ -9840,7 +9863,7 @@
    "type": "SaveGLB",
    "pos": [
     6540,
-    768
+    800
    ],
    "size": [
     340,
@@ -11345,7 +11368,7 @@
     6520,
     0,
     380,
-    1358
+    1390
    ],
    "color": "#3f789e",
    "flags": {}

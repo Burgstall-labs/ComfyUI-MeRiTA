@@ -59,7 +59,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - The head is held as in the video. The body estimator alone can be off by 10 degrees and more in how far a head is bowed, so the face in the video and the face of the character are compared and the difference is taken out. This needs workflow 04.
 - The lumpy generated hair becomes a smooth body that carries the hair of the AI-made portraits, with fine strands on top.
 - The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
-- The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator and rendered in Blender; other programs are untested. The colour of the wrinkles uses the optional extension `KHR_animation_pointer`: a program without it shows them a little fainter.
+- The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator, rendered in Blender and opened in F3D; other programs are untested. *Build Moving Face* has a switch `wrinkle_colour`, off by default, that darkens the wrinkles as they deepen. It uses the extension `KHR_animation_pointer`, and some programs, F3D for one, then play no animation at all.
 
 **Make once, reuse**
 - A finished character is a portable folder with checksums. Give it a new video and you get a new animation, without running any of the generation models again.

@@ -861,6 +861,7 @@
  "74": {
   "class_type": "MeRiTA_BuildFace",
   "inputs": {
+   "wrinkle_colour": false,
    "head": [
     "45",
     0

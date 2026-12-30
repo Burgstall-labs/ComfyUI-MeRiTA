@@ -44,7 +44,7 @@ def cheek_fold(side):
     return f'cheek_{"L" if side > 0 else "R"}', np.c_[cheek_x(y, side) * side, y], 11.0, across, strength
 
 
-def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0):
+def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0, colour=False):
     sm = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
     rep = {}
     z = np.load(folder + "/face.npz")
@@ -444,91 +444,93 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
             zr = w.accessor(np.zeros((d["accessors"][x["attributes"]["POSITION"]]["count"], 3), "f4"), "VEC3", AB, True)
             x["targets"] += [{"POSITION": zr}] * n_
     # ---- the colour inside the folds: per fold one see-through strip lying 0.05 mm on the skin; its opacity is animated together with the depth
-    # (KHR_animation_pointer). A viewer without that extension leaves the strip invisible and shows the relief only. Absolute scale: full colour at REF shortening
-    REF = 0.16
-    TOP = 1.15
-    LIFT = 5e-5
-    byl = {}
-    for li, fs_, v_, d_, e_, xl in ST:
-        byl.setdefault(li, []).append((fs_, v_, d_, e_))
-    so = [v_ for q in byl.values() for _, v_, _, _ in q]
-    v_ = np.concatenate(so)
-    im = np.asarray(Image.open(folder + "/face_albedo.png").convert("RGB")).astype(float) / 255
-    cv_ = cu[v_]
-    H_, W_ = im.shape[:2]
-    sc_ = im[np.clip((cv_[:, 1] * H_).astype(int), 0, H_ - 1), np.clip((cv_[:, 0] * W_).astype(int), 0, W_ - 1)]
-    sc_ = np.median(sc_, 0)
-    tl = lambda c: np.where(c < 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    ts = lambda c: np.where(c < 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
-    col = ts(tl(sc_) * np.array([0.48, 0.28, 0.24]))
-    n_t = 128
-    dd_ = (np.arange(n_t) + 0.5) / n_t * HALF
-    ey = 1 - (np.arange(n_t) + 0.5) / n_t
-    al = (
-        SHADE
-        * (0.5 * np.exp(-((dd_ / 0.4) ** 2)) + 0.3 * np.exp(-((dd_ / 0.9) ** 2)) + 0.2 * np.exp(-((dd_ / 1.8) ** 2)))
-        * sm((HALF - dd_) / 0.5)[None]
-        * ey[:, None]
-    )
-    al = al * TOP
-    Image.fromarray((np.dstack([np.broadcast_to(col, (n_t, n_t, 3)), al]) * 255 + 0.5).astype("u1"), "RGBA").save(out[:-4] + "_crease.png")
-    tex_ = w.png(Image.open(out[:-4] + "_crease.png"))
+    # (KHR_animation_pointer). A viewer without that extension leaves the strip invisible and shows the relief only, but F3D (VTK)
+    # then drops the whole animation: without `colour` there are no strips. Absolute scale: full colour at REF shortening
     FA = []
-    rl = {}
-    ns_ = nf_n = 0
-    for li in range(n_):
-        base = 0
-        P_, U_, I_ = [], [], []
-        for fs_, v_, d_, e_ in byl[li]:
-            re = np.full(N, -1)
-            re[v_] = base + np.arange(len(v_))
-            I_.append(re[fs_])
-            base += len(v_)
-            P_.append(v_)
-            U_.append(np.stack((np.clip(d_ / HALF, 0, 1) * 0.98 + 0.01, 1 - (e_ * 0.98 + 0.01)), 1))
-        v_ = np.concatenate(P_)
-        rel = float(AM[names[li]] * np.pi / (FOLD * scale * np.sqrt(REF)))
-        rl[names[li]] = round(rel, 2)
-        ns_ += len(v_)
-        nf_n += sum(map(len, I_))
-        d["materials"].append(
-            {
-                "name": "skin_fold_" + names[li],
-                "alphaMode": "BLEND",
-                "pbrMetallicRoughness": {
-                    "baseColorFactor": [1.0, 1.0, 1.0, 0.0],
-                    "baseColorTexture": {"index": tex_},
-                    "roughnessFactor": 0.8,
-                    "metallicFactor": 0.0,
-                },
-            }
+    if colour:
+        REF = 0.16
+        TOP = 1.15
+        LIFT = 5e-5
+        byl = {}
+        for li, fs_, v_, d_, e_, xl in ST:
+            byl.setdefault(li, []).append((fs_, v_, d_, e_))
+        so = [v_ for q in byl.values() for _, v_, _, _ in q]
+        v_ = np.concatenate(so)
+        im = np.asarray(Image.open(folder + "/face_albedo.png").convert("RGB")).astype(float) / 255
+        cv_ = cu[v_]
+        H_, W_ = im.shape[:2]
+        sc_ = im[np.clip((cv_[:, 1] * H_).astype(int), 0, H_ - 1), np.clip((cv_[:, 0] * W_).astype(int), 0, W_ - 1)]
+        sc_ = np.median(sc_, 0)
+        tl = lambda c: np.where(c < 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        ts = lambda c: np.where(c < 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+        col = ts(tl(sc_) * np.array([0.48, 0.28, 0.24]))
+        n_t = 128
+        dd_ = (np.arange(n_t) + 0.5) / n_t * HALF
+        ey = 1 - (np.arange(n_t) + 0.5) / n_t
+        al = (
+            SHADE
+            * (0.5 * np.exp(-((dd_ / 0.4) ** 2)) + 0.3 * np.exp(-((dd_ / 0.9) ** 2)) + 0.2 * np.exp(-((dd_ / 1.8) ** 2)))
+            * sm((HALF - dd_) / 0.5)[None]
+            * ey[:, None]
         )
-        FA.append((len(d["materials"]) - 1, np.clip(WG[:, li] * rel / TOP, 0, 1)))
-        me["primitives"].append(
-            {
-                "mode": 4,
-                "material": len(d["materials"]) - 1,
-                "attributes": {
-                    "POSITION": w.accessor((Xf[v_] + nf_[v_] * LIFT).astype("f4"), "VEC3", AB, True),
-                    "NORMAL": w.accessor(nf_[v_].astype("f4"), "VEC3", AB),
-                    "TEXCOORD_0": w.accessor(np.concatenate(U_).astype("f4"), "VEC2", AB),
-                    "JOINTS_0": w.accessor(o[v_, :4].astype(jt), "VEC4", AB),
-                    "WEIGHTS_0": w.accessor(ow[v_, :4].astype("f4"), "VEC4", AB),
-                    "JOINTS_1": w.accessor(o[v_, 4:].astype(jt), "VEC4", AB),
-                    "WEIGHTS_1": w.accessor(ow[v_, 4:].astype("f4"), "VEC4", AB),
-                },
-                "indices": w.accessor(np.concatenate(I_).reshape(-1).astype("u4"), "SCALAR", EB),
-                "targets": [{"POSITION": w.accessor(x[v_].astype("f4"), "VEC3", AB, True)} for x in Mf]
-                + [{"POSITION": w.accessor(x[v_].astype("f4"), "VEC3", AB, True)} for x in TG],
-            }
+        al = al * TOP
+        Image.fromarray((np.dstack([np.broadcast_to(col, (n_t, n_t, 3)), al]) * 255 + 0.5).astype("u1"), "RGBA").save(out[:-4] + "_crease.png")
+        tex_ = w.png(Image.open(out[:-4] + "_crease.png"))
+        rl = {}
+        ns_ = nf_n = 0
+        for li in range(n_):
+            base = 0
+            P_, U_, I_ = [], [], []
+            for fs_, v_, d_, e_ in byl[li]:
+                re = np.full(N, -1)
+                re[v_] = base + np.arange(len(v_))
+                I_.append(re[fs_])
+                base += len(v_)
+                P_.append(v_)
+                U_.append(np.stack((np.clip(d_ / HALF, 0, 1) * 0.98 + 0.01, 1 - (e_ * 0.98 + 0.01)), 1))
+            v_ = np.concatenate(P_)
+            rel = float(AM[names[li]] * np.pi / (FOLD * scale * np.sqrt(REF)))
+            rl[names[li]] = round(rel, 2)
+            ns_ += len(v_)
+            nf_n += sum(map(len, I_))
+            d["materials"].append(
+                {
+                    "name": "skin_fold_" + names[li],
+                    "alphaMode": "BLEND",
+                    "pbrMetallicRoughness": {
+                        "baseColorFactor": [1.0, 1.0, 1.0, 0.0],
+                        "baseColorTexture": {"index": tex_},
+                        "roughnessFactor": 0.8,
+                        "metallicFactor": 0.0,
+                    },
+                }
+            )
+            FA.append((len(d["materials"]) - 1, np.clip(WG[:, li] * rel / TOP, 0, 1)))
+            me["primitives"].append(
+                {
+                    "mode": 4,
+                    "material": len(d["materials"]) - 1,
+                    "attributes": {
+                        "POSITION": w.accessor((Xf[v_] + nf_[v_] * LIFT).astype("f4"), "VEC3", AB, True),
+                        "NORMAL": w.accessor(nf_[v_].astype("f4"), "VEC3", AB),
+                        "TEXCOORD_0": w.accessor(np.concatenate(U_).astype("f4"), "VEC2", AB),
+                        "JOINTS_0": w.accessor(o[v_, :4].astype(jt), "VEC4", AB),
+                        "WEIGHTS_0": w.accessor(ow[v_, :4].astype("f4"), "VEC4", AB),
+                        "JOINTS_1": w.accessor(o[v_, 4:].astype(jt), "VEC4", AB),
+                        "WEIGHTS_1": w.accessor(ow[v_, 4:].astype("f4"), "VEC4", AB),
+                    },
+                    "indices": w.accessor(np.concatenate(I_).reshape(-1).astype("u4"), "SCALAR", EB),
+                    "targets": [{"POSITION": w.accessor(x[v_].astype("f4"), "VEC3", AB, True)} for x in Mf]
+                    + [{"POSITION": w.accessor(x[v_].astype("f4"), "VEC3", AB, True)} for x in TG],
+                }
+            )
+        rep.update(
+            fold_strength=rl,
+            strip_vertices=ns_,
+            strip_faces=nf_n,
+            fold_rgb=(col * 255).round().astype(int).tolist(),
+            skin_rgb=(sc_ * 255).round().astype(int).tolist(),
         )
-    rep.update(
-        fold_strength=rl,
-        strip_vertices=ns_,
-        strip_faces=nf_n,
-        fold_rgb=(col * 255).round().astype(int).tolist(),
-        skin_rgb=(sc_ * 255).round().astype(int).tolist(),
-    )
     me["weights"] = [0.0] * (K + n_)
     me.setdefault("extras", {})["targetNames"] = [f"expr_{i:03d}" for i in range(K)] + ["wrinkle_" + x for x in names]
     an = d["animations"][0]
@@ -553,7 +555,8 @@ def add_wrinkles(src, folder, models, out, start, frames_in_clip=None, fps=24.0)
                 },
             }
         )
-    d["extensionsUsed"] = sorted({*d.get("extensionsUsed", []), "KHR_animation_pointer"})
+    if FA:
+        d["extensionsUsed"] = sorted({*d.get("extensionsUsed", []), "KHR_animation_pointer"})
     # drop the data of the replaced primitive
     use = set()
 

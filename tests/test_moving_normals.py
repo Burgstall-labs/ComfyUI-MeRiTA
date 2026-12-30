@@ -70,3 +70,29 @@ def test_the_last_step_keeps_them_and_can_be_repeated(parts, tmp_path):
         for t, u in zip(q["targets"], r["targets"]):
             assert np.array_equal(edit.accessor(*once, t["NORMAL"]), edit.accessor(*twice, u["NORMAL"]))
     assert edit.accessor(*twice, twice[0]["meshes"][0]["primitives"][0]["targets"][0]["NORMAL"]).any()
+
+
+def test_every_accessor_has_its_data_and_offsets_written_out(parts, tmp_path):
+    """F3D (VTK) refuses a file that leaves them out, though glTF allows it"""
+    _, edit, _, tidy = parts
+    d, b, _ = document(edit)
+    edit.Writer(d, b).save(tmp_path / "a.glb")
+    tidy.tidy(str(tmp_path / "a.glb"), str(tmp_path / "b.glb"))
+    d, b = edit.load(tmp_path / "b.glb")
+    assert all("bufferView" in a for a in d["accessors"])
+    lists = [a["sparse"][k] for a in d["accessors"] if "sparse" in a for k in ("indices", "values")]
+    assert lists and all(x["byteOffset"] == 0 for x in lists)
+    zeros = {a["bufferView"] for a in d["accessors"] if "sparse" in a}
+    assert len(zeros) == 1 and d["bufferViews"][zeros.pop()]["byteStride"] == 12  # shared, so it needs a stride
+
+
+def test_a_sparse_accessor_reads_as_written_with_and_without_its_zeros(parts):
+    _, edit, _, _ = parts
+    d, b = {"accessors": [], "bufferViews": []}, bytearray()
+    w, x = edit.Writer(d, b), np.array([[1, 2, 3], [4, 5, 6]], "f4")
+    full = np.zeros((7, 3), "f4")
+    full[[2, 5]] = x
+    i, empty = w.sparse(np.array([2, 5]), x, 7, "VEC3"), w.sparse(np.array([], int), x[:0], 7, "VEC3")
+    assert np.array_equal(edit.accessor(d, b, i), full) and not edit.accessor(d, b, empty).any()
+    del d["accessors"][i]["bufferView"]  # as version 0.2.0 wrote it
+    assert np.array_equal(edit.accessor(d, b, i), full)
