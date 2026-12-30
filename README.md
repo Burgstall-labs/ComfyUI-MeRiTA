@@ -20,7 +20,9 @@
 >
 > The moving face is the new workflow `04_MeRiTA_Animate_Head`. It is experimental and made for short and medium hair; [long hair is out of scope](#known-limits). Characters made with 0.1.0 work as they are: just run Animate again. The AI models keep their own licences, and [two of them are not for commercial use](#before-you-use-the-results).
 >
-> **[Download 0.2.0 and read what changed](https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/tag/v0.2.0)** · [Install](#install) · [How the moving face works](#moving-face-and-hair)
+> **New in 0.2.1:** optional [better skin](#better-skin-optional) with folds and pores, animated heads that open and play in F3D, and a fix for hair that failed on some characters.
+>
+> **[Download 0.2.1 and read what changed](https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/tag/v0.2.1)** · [What 0.2.0 brought](https://github.com/Burgstall-labs/ComfyUI-MeRiTA/releases/tag/v0.2.0) · [Install](#install) · [How the moving face works](#moving-face-and-hair)
 
 | Workflow | In | Out |
 |---|---|---|
@@ -59,7 +61,7 @@ Press Run once and a flat picture of a character gets up and dances. There is no
 - The head is held as in the video. The body estimator alone can be off by 10 degrees and more in how far a head is bowed, so the face in the video and the face of the character are compared and the difference is taken out. This needs workflow 04.
 - The lumpy generated hair becomes a smooth body that carries the hair of the AI-made portraits, with fine strands on top.
 - The border between collar and skin is moved onto the crease of the garment, and crumpled or wrongly coloured single triangles of the generated surface are smoothed or recoloured.
-- The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator, rendered in Blender and opened in F3D; other programs are untested. *Build Moving Face* has a switch `wrinkle_colour`, off by default, that darkens the wrinkles as they deepen. It uses the extension `KHR_animation_pointer`, and some programs, F3D for one, then play no animation at all.
+- The expressions are morph targets in the same GLB, so other programs can drive them too. The file is checked with the Khronos glTF validator, rendered in Blender and played in F3D and in a browser (model-viewer); game engines are untested. *Build Moving Face* has a switch `wrinkle_colour`, off by default, that darkens the wrinkles as they deepen. It uses the extension `KHR_animation_pointer`, and some programs, F3D for one, then play no animation at all.
 
 **Make once, reuse**
 - A finished character is a portable folder with checksums. Give it a new video and you get a new animation, without running any of the generation models again.
@@ -169,7 +171,7 @@ Image models often draw the face a little wider in a small sheet than in the pic
 
 Portraits come with the light of a photo studio: shine on the forehead, shadow beside the nose. Painted on a face, that light stays when the head turns. The group *OPTIONAL: skin without light* takes it out. **Ideogram 4.6** with two LoRAs makes a base colour picture and a surface normal picture of each portrait, *Take Out Light* paints the face from the first, and *Build Moving Face* turns the second into folds and pores that react to the lights of your scene. The shape and the movement of the face do not change.
 
-The group is saved switched off. Install its models ([DEPENDENCIES.md](DEPENDENCIES.md)), select its nodes and press **Ctrl+B**. It makes nine more pictures, which took about 3 minutes on an RTX 5090. Ideogram 4.6 and the LoRAs are for **non-commercial use only**. The folds are drawn by an image model: look for wrinkles that your character should not have, and change the seed or leave the group off if you find some.
+The group is saved switched off. It needs **ComfyUI 0.48.0 or newer**, the first version that runs Ideogram 4.6. Install its models ([DEPENDENCIES.md](DEPENDENCIES.md)), select its nodes and press **Ctrl+B**. It makes nine more pictures, which took about 3 minutes on an RTX 5090. Ideogram 4.6 and the LoRAs are for **non-commercial use only**. The folds are drawn by an image model: look for wrinkles that your character should not have, and change the seed or leave the group off if you find some.
 
 ## Output
 

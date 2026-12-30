@@ -6,8 +6,8 @@ Checked on 2026-12-18 to 2026-12-23 from the public model cards and repositories
 
 | What | Tested version | Licence | Needed by |
 |---|---|---|---|
-| This package | 0.2.0 | AGPL-3.0-or-later, or a separate commercial licence | all |
-| ComfyUI | 0.44.0, commit `fb2b26fd`, frontend 1.58.5 | GPL-3.0 | all |
+| This package | 0.2.1 | AGPL-3.0-or-later, or a separate commercial licence | all |
+| ComfyUI | 0.44.0, commit `fb2b26fd`, frontend 1.58.5; Animate Head also with 0.50.0, frontend 1.62.3 | GPL-3.0 | all; the optional skin group needs 0.48.0 or newer |
 | Python / PyTorch | 3.12.3 / 2.9.1+cu130 | PSF / BSD-3-Clause | all |
 | [ComfyUI-SAM3D-BodyMod](https://github.com/Burgstall-labs/ComfyUI-SAM3D-BodyMod) | 0.2.0, `53574d7` | Apache-2.0 | Animate, Full |
 | [Comfyui-Hi3d-T8](https://github.com/T8mars/Comfyui-Hi3d-T8) | `7384849` | MIT for its own code; bundled Hi3D code: Hi3D Open License 1.0 | Generate, Full |
